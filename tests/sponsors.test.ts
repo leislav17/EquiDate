@@ -163,7 +163,7 @@ test('groupSponsorsByCategory orders groups by category sortOrder, skips empty c
   const items: SponsorItem[] = [
     baseSponsor({ id: 's-none', name: 'Sin Cat', categoryId: null }),
     baseSponsor({ id: 's-haras-1', name: 'Haras A', categoryId: 'cat-haras' }),
-    baseSponsor({ id: 's-fotos-1', name: 'Fotos A', categoryId: 'cat-fotos' }),
+    baseSponsor({ id: 's-fotos-1', name: 'Fotos A', categoryIds: ['cat-fotos', 'cat-haras', 'cat-fotos'] }),
     baseSponsor({ id: 's-orphan', name: 'Cat Borrada', categoryId: 'deleted-id' }),
   ];
 
@@ -175,12 +175,16 @@ test('groupSponsorsByCategory orders groups by category sortOrder, skips empty c
     })),
     [
       { category: 'Fotos & videos', ids: ['s-fotos-1'] },
-      { category: 'Haras', ids: ['s-haras-1'] },
+      { category: 'Haras', ids: ['s-haras-1', 's-fotos-1'] },
       { category: null, ids: ['s-none', 's-orphan'] },
     ]
   );
 
   assert.deepEqual(groupSponsorsByCategory([], categories), []);
+  const slots = ['home_footer', 'event_detail', 'listings_footer'] as const;
+  for (const slot of slots) {
+    assert.equal(resolveSponsorsForSlot(items, { slot }).filter(sponsor => sponsor.id === 's-fotos-1').length, 1);
+  }
 });
 
 test('Sponsors and categories SQL migrations enforce RLS, admin-only writes, and integrity constraints', async (t) => {
@@ -305,6 +309,34 @@ test('Sponsors and categories SQL migrations enforce RLS, admin-only writes, and
           VALUES ('Bad Dates', 'https://cdn.example.com/a.png', 'global', 'home', '2026-12-10', '2026-12-01')
         `)
       );
+    });
+  });
+
+  await t.test('Multiple categories are backfilled, validated and removed independently', async () => {
+    await db.exec(await readFile(
+      new URL('../supabase/migrations/20261202010000_sponsor_multiple_categories.sql', import.meta.url),
+      'utf8'
+    ));
+    await asRole('authenticated', adminClaims, async () => {
+      const assigned = () => db.query<{ category_id: string | null; category_ids: string[] }>(
+        "SELECT category_id, category_ids FROM public.sponsors WHERE name = 'Global Activo'"
+      ).then(result => result.rows[0]);
+      const first = (await assigned()).category_id!;
+      assert.deepEqual((await assigned()).category_ids, [first]);
+      const second = (await db.query<{ id: string }>(
+        "INSERT INTO public.sponsor_categories(name) VALUES ('Transporte') RETURNING id"
+      )).rows[0].id;
+      const set = (ids: string[]) => db.query(
+        "UPDATE public.sponsors SET category_ids = $1 WHERE name = 'Global Activo'", [ids]
+      );
+      await set([first, second, first]);
+      assert.deepEqual((await assigned()).category_ids, [first, second]);
+      await assert.rejects(set([draftEventId]), { code: '23503' });
+      assert.deepEqual((await assigned()).category_ids, [first, second]);
+      await db.query('DELETE FROM public.sponsor_categories WHERE id = $1', [second]);
+      assert.deepEqual((await assigned()).category_ids, [first]);
+      await set([]);
+      assert.deepEqual(await assigned(), { category_id: null, category_ids: [] });
     });
   });
 

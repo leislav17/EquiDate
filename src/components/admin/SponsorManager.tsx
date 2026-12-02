@@ -23,7 +23,9 @@ import {
   SponsorVariant,
 } from '../../types/equestrian';
 import {
+  groupSponsorsByCategory,
   isSponsorActiveOnDate,
+  sponsorCategoryIds,
   safeSponsorUrl,
   SPONSOR_PLACEMENT_LABELS,
   SPONSOR_VARIANT_LABELS,
@@ -41,7 +43,7 @@ interface SponsorFormState {
   id?: string;
   name: string;
   subtitle: string;
-  categoryId: string;
+  categoryIds: string[];
   imageUrl: string;
   mobileImageUrl: string;
   targetUrl: string;
@@ -62,7 +64,7 @@ const buildEmptyForm = (
   return {
     name: '',
     subtitle: '',
-    categoryId: categories[0]?.id || '',
+    categoryIds: categories.slice(0, 1).map(category => category.id),
     imageUrl: '',
     mobileImageUrl: '',
     targetUrl: '',
@@ -104,8 +106,8 @@ export const SponsorManager: React.FC<SponsorManagerProps> = ({
   const sponsorCountByCategory = useMemo(() => {
     const counts = new Map<string, number>();
     for (const s of sponsors) {
-      if (s.categoryId) {
-        counts.set(s.categoryId, (counts.get(s.categoryId) || 0) + 1);
+      for (const id of sponsorCategoryIds(s)) {
+        counts.set(id, (counts.get(id) || 0) + 1);
       }
     }
     return counts;
@@ -180,7 +182,7 @@ export const SponsorManager: React.FC<SponsorManagerProps> = ({
       id: item.id,
       name: item.name,
       subtitle: item.subtitle || '',
-      categoryId: item.categoryId || '',
+      categoryIds: sponsorCategoryIds(item),
       imageUrl: item.imageUrl,
       mobileImageUrl: item.mobileImageUrl || '',
       targetUrl: item.targetUrl || '',
@@ -226,7 +228,7 @@ export const SponsorManager: React.FC<SponsorManagerProps> = ({
     setQuickCategoryBusy(true);
     try {
       const created = await saveSponsorCategory({ name: quickCategoryName });
-      setEditing((prev) => (prev ? { ...prev, categoryId: created.id } : prev));
+      setEditing((prev) => (prev ? { ...prev, categoryIds: [...prev.categoryIds, created.id] } : prev));
       setQuickCategoryName('');
       setShowQuickCategory(false);
       setSuccess(`Categoría «${created.name}» agregada.`);
@@ -277,7 +279,7 @@ export const SponsorManager: React.FC<SponsorManagerProps> = ({
     const count = sponsorCountByCategory.get(category.id) || 0;
     const msg =
       count > 0
-        ? `¿Eliminar la categoría «${category.name}»? Los ${count} sponsor(s) asignados permanecerán cargados sin categoría.`
+        ? `¿Eliminar la categoría «${category.name}»? Se quitará de ${count} sponsor(s) y se conservarán sus otras categorías.`
         : `¿Eliminar la categoría «${category.name}»?`;
     if (!window.confirm(msg)) return;
     setError('');
@@ -285,9 +287,7 @@ export const SponsorManager: React.FC<SponsorManagerProps> = ({
     setCategoryBusy(true);
     try {
       await deleteSponsorCategory(category.id);
-      if (editing?.categoryId === category.id) {
-        setEditing((prev) => (prev ? { ...prev, categoryId: '' } : prev));
-      }
+      setEditing(prev => prev ? { ...prev, categoryIds: prev.categoryIds.filter(id => id !== category.id) } : prev);
       if (editingCategory?.id === category.id) {
         setEditingCategory(null);
       }
@@ -332,7 +332,7 @@ export const SponsorManager: React.FC<SponsorManagerProps> = ({
         id: editing.id,
         name: editing.name.trim(),
         subtitle: editing.subtitle.trim() || undefined,
-        categoryId: editing.categoryId || null,
+        categoryIds: editing.categoryIds,
         imageUrl: editing.imageUrl.trim(),
         mobileImageUrl: editing.mobileImageUrl.trim() || undefined,
         targetUrl: editing.targetUrl.trim() || undefined,
@@ -390,7 +390,7 @@ export const SponsorManager: React.FC<SponsorManagerProps> = ({
           id: editing.id || 'preview',
           name: editing.name.trim() || 'Nombre del sponsor',
           subtitle: editing.subtitle.trim() || undefined,
-          categoryId: editing.categoryId || null,
+          categoryIds: editing.categoryIds,
           imageUrl: editing.imageUrl.trim(),
           mobileImageUrl: safeSponsorUrl(editing.mobileImageUrl)
             ? editing.mobileImageUrl.trim()
@@ -720,12 +720,9 @@ export const SponsorManager: React.FC<SponsorManagerProps> = ({
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="sponsor-category-select"
-                  className="text-xs sm:text-sm font-bold text-neutral-800"
-                >
-                  Categoría
-                </label>
+                <span id="sponsor-category-label" className="text-xs sm:text-sm font-bold text-neutral-800">
+                  Categorías
+                </span>
                 {sponsorCategoriesAvailable && (
                   <button
                     type="button"
@@ -738,20 +735,22 @@ export const SponsorManager: React.FC<SponsorManagerProps> = ({
                 )}
               </div>
 
-              <select
-                id="sponsor-category-select"
-                disabled={!sponsorCategoriesAvailable}
-                value={editing.categoryId}
-                onChange={(e) => setEditing({ ...editing, categoryId: e.target.value })}
-                className={`${inputClass} mt-0`}
-              >
-                <option value="">Sin categoría</option>
-                {sponsorCategories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
+              <fieldset aria-labelledby="sponsor-category-label" disabled={!sponsorCategoriesAvailable}
+                className="flex flex-wrap gap-2">
+                {sponsorCategories.map(category => (
+                  <label key={category.id} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={editing.categoryIds.includes(category.id)}
+                      onChange={event => setEditing({ ...editing, categoryIds: event.target.checked
+                        ? [...editing.categoryIds, category.id]
+                        : editing.categoryIds.filter(id => id !== category.id) })}
+                      className="accent-[#123E59]"
+                    />
+                    {category.name}
+                  </label>
                 ))}
-              </select>
+              </fieldset>
 
               {showQuickCategory && sponsorCategoriesAvailable && (
                 <div className="flex items-center gap-2 pt-1">
@@ -1003,9 +1002,7 @@ export const SponsorManager: React.FC<SponsorManagerProps> = ({
             <div className="p-4 rounded-2xl bg-[#f4f6f8] border border-neutral-200/80 space-y-2">
               <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-500">
                 Vista previa pública
-                {editing.categoryId && categoryNameById.get(editing.categoryId)
-                  ? ` · ${categoryNameById.get(editing.categoryId)}`
-                  : ''}
+                {editing.categoryIds.map(id => categoryNameById.get(id)).filter(Boolean).map(name => ` · ${name}`).join('')}
               </p>
               <div className={previewSponsor.variant === 'logo_card' ? 'max-w-xs' : 'w-full'}>
                 <SponsorCardTile sponsor={previewSponsor} />
@@ -1044,106 +1041,110 @@ export const SponsorManager: React.FC<SponsorManagerProps> = ({
                 : 'Este concurso todavía no tiene sponsors propios.'}
             </div>
           ) : (
-            scopedSponsors.map((item) => {
-              const liveNow = isSponsorActiveOnDate(item);
-              const categoryName = item.categoryId ? categoryNameById.get(item.categoryId) : null;
-              return (
-                <article
-                  key={item.id}
-                  className="bg-white border border-neutral-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0"
-                >
-                  <div className="flex items-center gap-4 min-w-0">
-                    <div className="w-20 h-14 rounded-xl border border-neutral-200 bg-white p-1.5 flex items-center justify-center shrink-0 overflow-hidden">
-                      <img
-                        src={item.imageUrl}
-                        alt={item.name}
-                        className="max-h-full max-w-full object-contain"
-                      />
-                    </div>
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="font-bold text-sm sm:text-base text-[#123E59] break-words">
-                          {item.name}
-                        </h4>
-                        <span
-                          className={`text-[10px] font-black uppercase px-2 py-0.5 rounded tracking-wider ${
-                            liveNow
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : item.active
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-neutral-200 text-neutral-700'
-                          }`}
-                        >
-                          {liveNow ? 'VISIBLE' : item.active ? 'FUERA DE FECHA' : 'PAUSADO'}
-                        </span>
+            groupSponsorsByCategory(scopedSponsors, sponsorCategories).map(({ category, items }) => (
+              <section key={category?.id ?? 'uncategorized'} className="space-y-3">
+                <h3 className="font-bold text-[#123E59]">{category?.name ?? 'Sin categoría'}</h3>
+                {items.map(item => {
+                  const liveNow = isSponsorActiveOnDate(item);
+                  return (
+                    <article
+                      key={item.id}
+                      className="bg-white border border-neutral-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0"
+                    >
+                      <div className="flex items-center gap-4 min-w-0">
+                        <div className="w-20 h-14 rounded-xl border border-neutral-200 bg-white p-1.5 flex items-center justify-center shrink-0 overflow-hidden">
+                          <img
+                            src={item.imageUrl}
+                            alt={item.name}
+                            className="max-h-full max-w-full object-contain"
+                          />
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="font-bold text-sm sm:text-base text-[#123E59] break-words">
+                              {item.name}
+                            </h4>
+                            <span
+                              className={`text-[10px] font-black uppercase px-2 py-0.5 rounded tracking-wider ${
+                                liveNow
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : item.active
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-neutral-200 text-neutral-700'
+                              }`}
+                            >
+                              {liveNow ? 'VISIBLE' : item.active ? 'FUERA DE FECHA' : 'PAUSADO'}
+                            </span>
+                          </div>
+                          {item.subtitle && (
+                            <p className="text-xs text-neutral-600 break-words">{item.subtitle}</p>
+                          )}
+                          <p className="text-xs text-neutral-500 break-words">
+                            Orden {item.sortOrder} ·{' '}
+                            {SPONSOR_VARIANT_LABELS[item.variant]}
+                            {scope === 'global' ? ` · ${SPONSOR_PLACEMENT_LABELS[item.placement]}` : ''}
+                            {(item.startsAt || item.endsAt) &&
+                              ` · Vigencia: ${item.startsAt || 'sin inicio'} a ${item.endsAt || 'sin fin'}`}
+                          </p>
+                          {item.targetUrl && (
+                            <a
+                              href={item.targetUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs text-[#123E59] underline break-all"
+                            >
+                              <span>{item.targetUrl}</span>
+                              <ExternalLink className="w-3 h-3 shrink-0" />
+                            </a>
+                          )}
+                        </div>
                       </div>
-                      {item.subtitle && (
-                        <p className="text-xs text-neutral-600 break-words">{item.subtitle}</p>
-                      )}
-                      <p className="text-xs text-neutral-500 break-words">
-                        {categoryName ? `${categoryName} · ` : ''}Orden {item.sortOrder} ·{' '}
-                        {SPONSOR_VARIANT_LABELS[item.variant]}
-                        {scope === 'global' ? ` · ${SPONSOR_PLACEMENT_LABELS[item.placement]}` : ''}
-                        {(item.startsAt || item.endsAt) &&
-                          ` · Vigencia: ${item.startsAt || 'sin inicio'} a ${item.endsAt || 'sin fin'}`}
-                      </p>
-                      {item.targetUrl && (
-                        <a
-                          href={item.targetUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs text-[#123E59] underline break-all"
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleToggle(item)}
+                          className="inline-flex items-center gap-1.5 min-h-11 px-3 py-2 text-xs font-bold rounded-xl border border-neutral-200 text-neutral-700 hover:bg-neutral-50 cursor-pointer"
                         >
-                          <span>{item.targetUrl}</span>
-                          <ExternalLink className="w-3 h-3 shrink-0" />
-                        </a>
-                      )}
-                    </div>
-                  </div>
+                          {item.active ? (
+                            <>
+                              <EyeOff className="w-3.5 h-3.5" />
+                              <span>Pausar</span>
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Activar</span>
+                            </>
+                          )}
+                        </button>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleToggle(item)}
-                      className="inline-flex items-center gap-1.5 min-h-11 px-3 py-2 text-xs font-bold rounded-xl border border-neutral-200 text-neutral-700 hover:bg-neutral-50 cursor-pointer"
-                    >
-                      {item.active ? (
-                        <>
-                          <EyeOff className="w-3.5 h-3.5" />
-                          <span>Pausar</span>
-                        </>
-                      ) : (
-                        <>
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>Activar</span>
-                        </>
-                      )}
-                    </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => startEdit(item)}
+                          className="inline-flex items-center gap-1.5 min-h-11 px-3 py-2 text-xs font-bold rounded-xl border border-neutral-200 text-[#123E59] hover:bg-neutral-50 cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Editar</span>
+                        </button>
 
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => startEdit(item)}
-                      className="inline-flex items-center gap-1.5 min-h-11 px-3 py-2 text-xs font-bold rounded-xl border border-neutral-200 text-[#123E59] hover:bg-neutral-50 cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Editar</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleDelete(item)}
-                      className="inline-flex items-center gap-1.5 min-h-11 px-3 py-2 text-xs font-bold rounded-xl border border-red-200 text-red-700 hover:bg-red-50 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Eliminar</span>
-                    </button>
-                  </div>
-                </article>
-              );
-            })
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleDelete(item)}
+                          className="inline-flex items-center gap-1.5 min-h-11 px-3 py-2 text-xs font-bold rounded-xl border border-red-200 text-red-700 hover:bg-red-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Eliminar</span>
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </section>
+            ))
           )}
         </div>
       )}

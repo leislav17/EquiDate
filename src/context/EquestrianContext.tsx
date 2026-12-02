@@ -431,7 +431,7 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setClasses((classResponse.data || []).map(entry => ({
           id: entry.id, dayId: entry.day_id, eventId: entry.event_id, arenaId: entry.arena_id || '',
           date: entry.event_date, time: entry.start_time?.slice(0, 5) || '',
-          number: entry.number, name: entry.name, description: entry.description || '', liveFormat: entry.live_format === 'double_round' ? 'double_round' : null, order: entry.sort_order,
+          number: entry.number, name: entry.name, description: entry.description || '', catalog: entry.catalog ?? null, liveFormat: entry.live_format === 'double_round' ? 'double_round' : null, order: entry.sort_order,
           isApproximate: Boolean(entry.is_approximate),
           isContinuous: Boolean(entry.is_continuous),
           participantCount: typeof entry.participant_count === 'number' ? entry.participant_count : null,
@@ -527,6 +527,7 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           mobileImageUrl: row.mobile_image_url || undefined,
           targetUrl: row.target_url || undefined,
           categoryId: row.category_id ? String(row.category_id) : null,
+          categoryIds: Array.isArray(row.category_ids) ? row.category_ids : undefined,
           scope: row.scope,
           eventId: row.event_id ? String(row.event_id) : null,
           placement: row.placement,
@@ -820,14 +821,26 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
 
     if (sponsorCategoriesAvailable) {
-      payload.category_id = entry.categoryId || null;
+      payload.category_id = entry.categoryIds ? entry.categoryIds[0] ?? null : entry.categoryId || null;
+      if (entry.categoryIds) payload.category_ids = entry.categoryIds;
     }
 
     let { error } = entry.id
       ? await supabase.from('sponsors').update(payload).eq('id', entry.id).select('id').single()
       : await supabase.from('sponsors').insert(payload).select('id').single();
 
-    if (error && (error.code === '42703' || error.message?.includes('category_id'))) {
+    if (error && (error.code === '42703' || error.code === 'PGRST204') && error.message?.includes('category_ids')) {
+      if ((entry.categoryIds?.length ?? 0) > 1) {
+        throw new Error('Este ambiente todavía no permite guardar más de una categoría.');
+      }
+      delete payload.category_ids;
+      const retry = entry.id
+        ? await supabase.from('sponsors').update(payload).eq('id', entry.id).select('id').single()
+        : await supabase.from('sponsors').insert(payload).select('id').single();
+      error = retry.error;
+    }
+
+    if (error && (error.code === '42703' || error.code === 'PGRST204') && error.message?.includes('category_id')) {
       const fallbackPayload = { ...payload };
       delete fallbackPayload.category_id;
       const retry = entry.id
@@ -1122,6 +1135,7 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       name: entry.name.trim(),
       description: entry.description.trim(),
       live_format: entry.liveFormat ?? null,
+      ...(entry.catalogSelection ? { catalog: entry.catalogSelection } : {}),
       sort_order: entry.order,
     };
     const payloadWithFlags = {
@@ -1160,7 +1174,7 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // Validate all items before inserting anything
     for (const entry of entries) {
       if (!entry.number.trim()) throw new Error('Ingresá el número de la prueba.');
-      if (!entry.name.trim()) throw new Error('Ingresá el nombre de la prueba.');
+      if (!entry.catalogSelection && !entry.name.trim()) throw new Error('Ingresá el nombre de la prueba.');
       const arena = arenas.find(item => item.id === entry.arenaId && item.eventId === entry.eventId);
       if (!arena) throw new Error('Seleccioná una pista válida para cada prueba.');
     }
@@ -1192,6 +1206,7 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         name: entry.name.trim(),
         description: entry.description.trim(),
         live_format: entry.liveFormat ?? null,
+        ...(entry.catalogSelection ? { catalog: entry.catalogSelection } : {}),
         sort_order: entry.order,
         is_approximate: Boolean(entry.isApproximate),
         is_continuous: Boolean(entry.isContinuous),

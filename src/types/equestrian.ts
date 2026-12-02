@@ -54,6 +54,7 @@ export interface SponsorItem {
   mobileImageUrl?: string;
   targetUrl?: string;
   categoryId?: string | null;
+  categoryIds?: string[];
   scope: SponsorScope;
   eventId: string | null;
   placement: SponsorPlacement;
@@ -106,6 +107,8 @@ export interface CompetitionDay {
 }
 
 export interface CompetitionClass {
+  catalog?: import('../utils/competitionCatalog').ClassCatalog | null;
+  catalogSelection?: import('../utils/competitionCatalog').CatalogSelection;
   arenaId: string;
   id: string;
   dayId: string;

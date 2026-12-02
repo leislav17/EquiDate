@@ -64,6 +64,10 @@ export function sortSponsorCategories(categories: SponsorCategory[]): SponsorCat
   });
 }
 
+export function sponsorCategoryIds(item: SponsorItem): string[] {
+  return [...new Set(item.categoryIds ?? (item.categoryId ? [item.categoryId] : []))];
+}
+
 export function groupSponsorsByCategory(
   items: SponsorItem[],
   categories: SponsorCategory[]
@@ -76,12 +80,12 @@ export function groupSponsorsByCategory(
   const uncategorized: SponsorItem[] = [];
 
   for (const item of items) {
-    if (item.categoryId && categoryIds.has(item.categoryId)) {
-      const existing = buckets.get(item.categoryId);
+    const assigned = sponsorCategoryIds(item).filter(id => categoryIds.has(id));
+    if (!assigned.length) uncategorized.push(item);
+    for (const id of assigned) {
+      const existing = buckets.get(id);
       if (existing) existing.push(item);
-      else buckets.set(item.categoryId, [item]);
-    } else {
-      uncategorized.push(item);
+      else buckets.set(id, [item]);
     }
   }
 

@@ -54,6 +54,7 @@ export interface SponsorItem {
   mobileImageUrl?: string;
   targetUrl?: string;
   categoryId?: string | null;
+  categoryIds?: string[];
   scope: SponsorScope;
   eventId: string | null;
   placement: SponsorPlacement;

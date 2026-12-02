@@ -527,6 +527,7 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           mobileImageUrl: row.mobile_image_url || undefined,
           targetUrl: row.target_url || undefined,
           categoryId: row.category_id ? String(row.category_id) : null,
+          categoryIds: Array.isArray(row.category_ids) ? row.category_ids : undefined,
           scope: row.scope,
           eventId: row.event_id ? String(row.event_id) : null,
           placement: row.placement,
@@ -820,14 +821,26 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
 
     if (sponsorCategoriesAvailable) {
-      payload.category_id = entry.categoryId || null;
+      payload.category_id = entry.categoryIds ? entry.categoryIds[0] ?? null : entry.categoryId || null;
+      if (entry.categoryIds) payload.category_ids = entry.categoryIds;
     }
 
     let { error } = entry.id
       ? await supabase.from('sponsors').update(payload).eq('id', entry.id).select('id').single()
       : await supabase.from('sponsors').insert(payload).select('id').single();
 
-    if (error && (error.code === '42703' || error.message?.includes('category_id'))) {
+    if (error && (error.code === '42703' || error.code === 'PGRST204') && error.message?.includes('category_ids')) {
+      if ((entry.categoryIds?.length ?? 0) > 1) {
+        throw new Error('Este ambiente todavía no permite guardar más de una categoría.');
+      }
+      delete payload.category_ids;
+      const retry = entry.id
+        ? await supabase.from('sponsors').update(payload).eq('id', entry.id).select('id').single()
+        : await supabase.from('sponsors').insert(payload).select('id').single();
+      error = retry.error;
+    }
+
+    if (error && (error.code === '42703' || error.code === 'PGRST204') && error.message?.includes('category_id')) {
       const fallbackPayload = { ...payload };
       delete fallbackPayload.category_id;
       const retry = entry.id

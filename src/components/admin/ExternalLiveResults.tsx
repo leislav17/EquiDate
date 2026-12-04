@@ -4,10 +4,11 @@ import {ManualLiveRow} from './ManualLiveRow';
 import {ManualEntryForm, type LiveEntryEdit} from './ManualEntryForm';
 import {type ManualEntry} from '../../utils/liveMatches';
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, GripVertical, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Copy, GripVertical, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { liveParts } from '../../utils/livePhases';
 import { liveCategoryName, type ClassCatalog } from '../../utils/competitionCatalog';
+import { OBS_PATH, OBS_SIZE } from '../../utils/obsLive';
 import { combinedLiveKeys, moveLivePosition, orderLiveEntries } from '../../utils/liveOrder';
 
 type Participant = {position:number; rider:string; horse:string; category?:string; club?:string};
@@ -165,6 +166,19 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     <p className="text-sm text-neutral-600 break-words">{eventName} · Las marcas se publican como provisorias.</p>
     {loading ? <p>Cargando pruebas…</p> : <>
       <label className="block text-sm font-bold max-w-xl">Prueba<select className={input+' mt-1 max-w-full'} value={classId} onChange={e=>changeClass(e.target.value)}><option value="">Elegí una prueba</option>{classes.map(c=><option key={c.id} value={c.id}>{c.event_date.split('-').reverse().join('/')} · Prueba {c.number} — {c.name}</option>)}</select></label>
+      {chosen && <div className="space-y-2 rounded-lg border border-neutral-200 bg-white p-3">
+        <button type="button" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#123E59]" onClick={async () => {
+          const url = new URL(OBS_PATH + chosen.id, window.location.origin).href;
+          try {
+            await navigator.clipboard.writeText(url);
+            setError(''); setMessage('Enlace para OBS copiado.');
+          } catch {
+            window.prompt('Copiá este enlace para OBS', url);
+          }
+        }}><Copy size={16} aria-hidden="true"/>Copiar enlace para transmisión</button>
+        <a className="ml-4 text-sm font-semibold text-[#123E59] underline" href={OBS_PATH + chosen.id + '?vista'} target="_blank" rel="noopener noreferrer">Ver marcador</a>
+        <p className="text-xs text-neutral-600">En OBS: Fuente de navegador, {OBS_SIZE.width} × {OBS_SIZE.height} px. Solo muestra el vivo cuando lo compartís públicamente.</p>
+      </div>}
       {!classes.length && <p className="text-sm text-neutral-600">No hay pruebas con orden de ingreso publicado.</p>}
       {chosen && !chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs"><button type="button" disabled={starting} onClick={()=>void startLive()} className="inline-flex items-center gap-2 bg-[#A61E4D] text-white px-4 min-h-11 rounded-lg font-bold disabled:opacity-50"><Play size={18}/>{starting?'Iniciando…':'Iniciar carga de resultados en vivo'}</button></div>}
       {chosen && chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs min-w-0">

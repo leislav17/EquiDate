@@ -1,0 +1,45 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { liveStandings, type StandingsEntry, type LiveOutcome } from '../src/utils/liveStandings.ts';
+
+const shot=(key:string, faults:number, seconds:number, extra:Partial<StandingsEntry>={}, second?:[number,number]):StandingsEntry=>({
+  key,rider:key,horse:'Polo',category:'Primera',
+  mark:{obstacle_faults:faults,time_seconds:seconds,phase2_faults:second?.[0]??null,phase2_seconds:second?.[1]??null},...extra,
+});
+test('TD sorts actual total faults then time; ties share their place and categories are separate',()=>{
+  const rows=[shot('a',0,79.03),shot('b',0,77),shot('c',0,77),shot('d',0,42,{category:'Segunda'})];
+  const view=liveStandings({name:'1,30 m · TD'},rows,[],{'1':{sharedAllowed:77}});
+  assert.deepEqual(view.groups.map(g=>g.ranked.map(r=>[r.key,r.rank,r.first.faults])),[[['b',1,0],['c',1,0],['a',3,3]],[['d',1,0]]]);
+});
+
+test('1D ranks completed jump-off separately, keeps waiters unranked and initial round intact',()=>{
+  const rows=[shot('a',0,54,{qualified:true},[4,34]),shot('b',0,66,{qualified:true},[0,40]),shot('c',0,50,{qualified:true}),shot('d',4,67)];
+  const view=liveStandings({name:'1,45 m · 1D'},rows,[],{});
+  assert.deepEqual(view.groups[0].ranked.map(r=>[r.key,r.rank]),[['b',1],['a',2]]);
+  assert.deepEqual(view.groups[0].waiting.map(r=>[r.key,r.rank]),[['c',undefined]]);
+  assert.equal(view.groups[0].initial[0].rank,4);
+  const retired=liveStandings({name:'1,45 m · 1D'},rows,[{entry_key:'b',part:2,status:'retired',known_faults:null}],{});
+  assert.equal(retired.withoutPlace[0].first.seconds,66);
+  assert.equal(retired.withoutPlace[0].rank,undefined);
+});
+
+test('missing category, explicit pending and RET/ELIM do not acquire a scored position',()=>{
+  const rows=[shot('a',4,74,{category:''}),shot('b',0,70,{mark:null}),shot('c',0,70,{mark:null}),shot('d',0,70,{mark:null}),shot('e',0,70,{mark:null})];
+  const outcomes:LiveOutcome[]=[{entry_key:'b',part:1,status:'pending',known_faults:0},{entry_key:'c',part:1,status:'retired',known_faults:null},{entry_key:'d',part:1,status:'eliminated',known_faults:null}];
+  const view=liveStandings({name:'TD'},rows,outcomes,{});
+  assert.deepEqual(view.pending.map(r=>[r.key,r.rank,r.first.faults,r.first.seconds]),[['a',undefined,4,74],['b',undefined,0,null]]);
+  assert.deepEqual(view.withoutPlace.map(r=>[r.key,r.first.status]),[['c','retired'],['d','eliminated']]);
+  assert.equal(view.groups.length,0);
+  assert.equal(liveStandings({name:'TOD'},[shot('f',0,70)],[],{}).groups[0].ranked[0].rank,undefined);
+});
+
+
+test('RET and ELIM follow recording order at the end, even across categories or out of entry order',()=>{
+  const view=liveStandings({name:'TD'},[shot('first',0,45,{mark:null}),shot('second',0,45,{category:'',mark:null}),shot('scored',0,70)],[
+    {entry_key:'first',part:1,status:'retired',known_faults:null,recorded_order:12},
+    {entry_key:'second',part:1,status:'eliminated',known_faults:null,recorded_order:3},
+  ],{});
+  assert.deepEqual(view.groups[0].ranked.map(x=>x.key),['scored']);
+  assert.deepEqual(view.withoutPlace.map(x=>[x.key,x.first.status,x.rank]),[['second','eliminated',undefined],['first','retired',undefined]]);
+  assert.equal(view.pending.length,0);
+});

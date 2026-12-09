@@ -27,7 +27,7 @@ export function RegistryManager() {
   const [reload, setReload] = useState(0);
   const directory = useMemo(() => riderDirectory(events, classes, startHeads, startVersions, resultHeads, resultVersions, associations),
     [events, classes, startHeads, startVersions, resultHeads, resultVersions, associations]);
-  const candidates = useMemo(() => registryCandidates(directory, kind), [directory, kind]);
+  const candidates = useMemo(() => registryCandidates(directory, kind, new Map(classes.map(c=>[c.id,c.date]))), [directory, kind, classes]);
   useEffect(() => {
     let current = true;
     setReading(true); setError(''); setRows([]);
@@ -77,7 +77,7 @@ export function RegistryManager() {
     <button onClick={() => navigate('/admin')} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[#123E59]"><ArrowLeft size={18} />Volver al panel</button>
     <h1 className="font-display text-2xl font-black text-[#123E59]">Padrón de jinetes y caballos</h1>
     <section className="space-y-4 rounded-xl border border-neutral-200 bg-white p-4 sm:p-6">
-      <p className="text-sm text-neutral-600">Incluye fichas del padrón y nombres ya cargados en concursos. Solo se crea una ficha cuando elegís incorporarla. Todavía no se verifica contra la FEA.</p>
+      <p className="text-sm text-neutral-600">Incluye fichas del padrón y nombres ya cargados en concursos. Club y categoría se toman de los resultados si no se completaron en una ficha. Todavía no se verifica contra la FEA.</p>
       <div className="flex flex-wrap gap-2">{([{ key:'rider',title:'Jinetes' },{ key:'horse',title:'Caballos' }] as const).map(x =>
         <button key={x.key} type="button" aria-pressed={kind===x.key} disabled={!!draft || busy} onClick={() => switchKind(x.key)}
           className={kind===x.key ? 'min-h-11 rounded-lg bg-[#123E59] px-4 font-semibold text-white' : borderButton}>{x.title}</button>)}</div>
@@ -104,11 +104,13 @@ export function RegistryManager() {
         <table className="w-full text-left text-sm"><thead className="bg-[#123E59] text-white"><tr>
           {[label,'Club','Categoría','Origen','Acción'].map(title=><th key={title} scope="col" className="px-3 py-2">{title}</th>)}
         </tr></thead><tbody className="divide-y divide-neutral-200">{filtered.slice(visiblePage*PAGE,(visiblePage+1)*PAGE).map(row => row.type === 'saved' ? <tr key={'saved:'+row.record.id}>
-          <td className="px-3 py-2 font-semibold text-[#123E59]">{row.name}</td><td className="px-3 py-2">{row.record.club}</td><td className="px-3 py-2">{row.record.category}</td>
+          <td className="px-3 py-2 font-semibold text-[#123E59]">{row.name}</td><td className="px-3 py-2">{row.club}{row.resultClub && <span className="block text-xs text-neutral-500" title={row.resultClub.date}>De resultados</span>}</td>
+          <td className="px-3 py-2">{row.category}{row.resultCategory && <span className="block text-xs text-neutral-500" title={row.resultCategory.date}>De resultados</span>}</td>
           <td className="px-3 py-2">{row.record.equidate_key?'Vinculado en EquiDate':'Alta local'}</td>
           <td className="px-3 py-2"><button type="button" aria-label={`Editar ${row.name}`} disabled={!!draft || busy} className="inline-flex min-h-11 min-w-11 items-center justify-center text-[#123E59]" onClick={()=>setDraft(row.record)}><Pencil size={16} /></button></td>
         </tr> : <tr key={'contest:'+row.candidate.key}>
-          <td className="px-3 py-2 font-semibold text-[#123E59]">{row.name}</td><td></td><td></td>
+          <td className="px-3 py-2 font-semibold text-[#123E59]">{row.name}</td><td className="px-3 py-2">{row.club}{row.resultClub && <span className="block text-xs text-neutral-500" title={row.resultClub.date}>De resultados</span>}</td>
+          <td className="px-3 py-2">{row.category}{row.resultCategory && <span className="block text-xs text-neutral-500" title={row.resultCategory.date}>De resultados</span>}</td>
           <td className="px-3 py-2">Concursos de EquiDate</td>
           <td className="px-3 py-2"><button type="button" aria-label={`Incorporar ${row.name} al padrón`} className={borderButton} disabled={!!draft || busy} onClick={()=>{
             if (row.candidate.ambiguous && !window.confirm('Esta sugerencia es solo por nombre. ¿Confirmás que corresponde al mismo caballo?')) return;

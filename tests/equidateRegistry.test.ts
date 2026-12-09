@@ -48,3 +48,27 @@ test('empty search lists saved and contest records; filter never adds unrelated 
   assert.deepEqual(filterRegistryList(fichas,concursos,'Club Alemán').map(r=>r.name),['Ana Ávila']);
   assert.deepEqual(filterRegistryList(fichas,concursos,'Sin coincidencias'),[]);
 });
+
+test('club and category use latest published results by competition date; saved values win',()=>{
+  const mk=(classId:string,kind:'start'|'result',club:string,category:string,created_at='2026-12-15')=>({
+    classId,kind,source:classId,identity:'ana',row:{position:1,rider:'Ana',horse:'Nube',club,category},
+    version:{id:classId,class_id:classId,created_at,source_name:'fixture.pdf',entries:[]},
+  });
+  const dates=new Map([['old','2026-11-19'],['latest','2026-12-09'],['order','2026-12-10'],['also','2026-12-09']]);
+  const rider={id:'ana',name:'Ana',horses:['Nube'],clubs:[],records:[
+    mk('latest','result','Club Alemán',''),mk('old','result','Hípico','Segunda'),mk('order','start','Otro','Primera'),
+  ]};
+  const c=registryCandidates([rider],'rider',dates);
+  const [fromResult]=filterRegistryList([],c,'aleman segunda');
+  assert.equal(fromResult.club,'Club Alemán');
+  assert.equal(fromResult.category,'Segunda');
+  assert.equal(fromResult.resultClub?.date,'2026-12-09');
+  const ficha: RegistryRecord={id:'1',kind:'rider',name:'Ana',club:'Club confirmado',category:null,equidate_key:'ana',revision:'1'};
+  const [saved]=filterRegistryList([ficha],c,'confirmado segunda');
+  assert.equal(saved.club,'Club confirmado');
+  assert.equal(saved.resultClub,undefined);
+  assert.equal(saved.category,'Segunda');
+  assert.deepEqual(filterRegistryList([ficha],c,'aleman'),[]);
+  assert.equal(registryCandidates([{...rider,records:[...rider.records,mk('also','result','Otro club','')]}],'rider',dates)[0].resultClub,undefined);
+  assert.equal(registryCandidates([rider],'horse',dates)[0].resultClub,undefined);
+});

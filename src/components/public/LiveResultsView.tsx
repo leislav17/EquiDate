@@ -62,7 +62,7 @@ function ScoreCells({ score }: { score: LiveScore }) {
 }
 
 function ResultsRows({ rows, labels, twoPhases, current }: {
-  rows: (StandingsEntry & { first: LiveScore; second: LiveScore; rank?: number; reason?: string })[];
+  rows: (StandingsEntry & { first: LiveScore; second: LiveScore; rank?: number; reason?: string; section?: string })[];
   labels: { first: string; second: string };
   twoPhases: boolean;
   current?: boolean;
@@ -82,16 +82,19 @@ function ResultsRows({ rows, labels, twoPhases, current }: {
           {twoPhases && <><th scope="col" className="px-0.5 pb-3 text-center">Faltas</th><th scope="col" className="px-0.5 pb-3 text-center rounded-br-lg">Tiempo</th></>}
         </tr>
       </thead>
-      <tbody>{rows.map(row => <tr key={row.key} className={current ? 'bg-rose-200' : ''}>
+      <tbody>{rows.map(row => <React.Fragment key={row.key}>
+        {row.section && <tr><th colSpan={twoPhases ? 5 : 3} className="bg-neutral-100 px-2 py-2 text-xs text-[#123E59]">{row.section}</th></tr>}
+        <tr className={current ? 'bg-rose-200' : ''}>
         <td className="px-2 py-5 border-b border-neutral-200 align-top text-sm sm:text-base leading-snug break-words [overflow-wrap:anywhere]">
           <span className="block font-bold text-[#123E59]">{row.rank != null && <span className="mr-1 text-[#A61E4D]">{row.rank}°</span>}{row.rider}</span>
           <span className="block mt-1 text-neutral-700">{row.horse}</span>
           {row.category && <span className="block mt-1 text-xs sm:text-sm text-neutral-500">{row.category}</span>}
+          {row.club?.trim() && <span className="block mt-1 text-xs sm:text-sm text-neutral-500">{row.club.trim()}</span>}
           {row.reason && row.reason !== row.category && <span className="block mt-1 text-xs font-semibold text-[#A61E4D]">{row.reason}</span>}
         </td>
         <ScoreCells score={row.first}/>
         {twoPhases && <ScoreCells score={row.second}/>}
-      </tr>)}</tbody>
+      </tr></React.Fragment>)}</tbody>
     </table>
   </div>;
 }
@@ -154,15 +157,17 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
           <section className={card}><h2 className={heading}>Clasificación provisoria</h2>
             {results.byFaultsOnly && <p className="text-sm text-neutral-600">Orden provisorio por faltas, sin desempatar por tiempo.</p>}
             {!results.configured && <p className="text-sm text-neutral-600">Marcas sin puesto: la clasificación automática todavía no está definida para este formato.</p>}
-            {!results.groups.length && !results.withoutPlace.length && <p className="text-sm text-neutral-600">Todavía no hay resultados para mostrar.</p>}
+            {!results.groups.length && <p className="text-sm text-neutral-600">Todavía no hay resultados para mostrar.</p>}
             {results.groups.map(group=><div className="mt-4" key={group.label}>
               <h3 className="font-bold text-[#123E59]">{group.label}</h3>
               {group.jumping && <p className="text-sm font-semibold text-[#A61E4D]">Desempate</p>}
-              <ResultsRows rows={group.ranked} labels={results.labels} twoPhases={results.twoPhases}/>
-              {!!group.waiting.length && <><p className="mt-2 text-sm font-semibold">Por correr el desempate</p><ResultsRows rows={group.waiting} labels={results.labels} twoPhases={results.twoPhases}/></>}
-              {!!group.initial.length && <><p className="mt-2 text-sm font-semibold">No clasificados al desempate</p><ResultsRows rows={group.initial} labels={results.labels} twoPhases={results.twoPhases}/></>}
+              <ResultsRows rows={[
+                ...group.ranked,
+                ...group.waiting.map((row, i) => i === 0 ? { ...row, section: 'Por correr el desempate' } : row),
+                ...group.initial.map((row, i) => i === 0 ? { ...row, section: 'No clasificados al desempate' } : row),
+                ...group.terminal,
+              ]} labels={results.labels} twoPhases={results.twoPhases}/>
             </div>)}
-            {!!results.withoutPlace.length && <div className="mt-4"><h3 className="font-bold text-[#123E59]">Sin puesto</h3><ResultsRows rows={results.withoutPlace} labels={results.labels} twoPhases={results.twoPhases}/></div>}
           </section>
           <section className={card}><h2 className={heading}>Resultados pendientes</h2>
             {results.pending.length ? <ResultsRows rows={results.pending} labels={results.labels} twoPhases={results.twoPhases}/> : <p className="text-sm text-neutral-600">No hay resultados pendientes.</p>}

@@ -6,7 +6,7 @@ export const liveStatusLabels = { pending: 'Pendiente', retired: 'RET', eliminat
 export type LiveStatus = keyof typeof liveStatusLabels;
 export type LiveOutcome = { entry_key: string; part: 1 | 2; status: LiveStatus; known_faults: number | null; recorded_order?: number };
 export type StandingsEntry = {
-  key: string; rider: string; horse: string; category?: string; qualified?: boolean; absent?: boolean;
+  key: string; rider: string; horse: string; category?: string; club?: string | null; qualified?: boolean; absent?: boolean;
   mark?: { obstacle_faults: number | null; time_seconds: number | null; phase2_faults: number | null; phase2_seconds: number | null } | null;
 };
 type Rules = { catalog?: ClassCatalog | null; liveFormat?: string | null; name?: string; description?: string };
@@ -57,7 +57,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     return { faults: total === '' ? null : total, seconds: seconds == null ? null : Number(seconds) };
   };
   const pending: Row[] = [];
-  const withoutPlace: { row: Row; order: number }[] = [];
+  const terminal = new Map<string, { label: string; entries: { row: Row; order: number }[] }>();
   const groups = new Map<string, { label: string; rows: Row[] }>();
   for (const entry of entries) {
     if (entry.absent) continue;
@@ -70,8 +70,10 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     }
     const terminalPart = [first, second].findIndex(s => s.status === 'retired' || s.status === 'eliminated');
     if (terminalPart !== -1) {
-      withoutPlace.push({ row: { ...row, reason: label || 'Sin categoría' },
-        order: byOutcome.get(`${entry.key}:${terminalPart + 1}`)?.recorded_order ?? Infinity });
+      const key = categoryKey(label) || label;
+      const group = terminal.get(key) ?? { label, entries: [] };
+      group.entries.push({ row, order: byOutcome.get(`${entry.key}:${terminalPart + 1}`)?.recorded_order ?? Infinity });
+      terminal.set(key, group);
       continue;
     }
     const missingMark = [first, second].some(s => s.status === 'pending' || (attempted(s) && !s.status && !complete(s)));
@@ -85,17 +87,23 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     group.rows.push(row);
     groups.set(key, group);
   }
-  return { labels, twoPhases, byFaultsOnly, configured: jumpOff || againstClock, pending, withoutPlace: withoutPlace.sort((a,b)=>a.order-b.order).map(x=>x.row), groups: [...groups.values()].map(({label, rows}) => {
+  // A category can have only RET/ELIM; it still belongs in the results.
+  for (const [key, group] of terminal) {
+    if (!groups.has(key)) groups.set(key, { label: group.label, rows: [] });
+  }
+  return { labels, twoPhases, byFaultsOnly, configured: jumpOff || againstClock, pending, groups: [...groups].map(([key, {label, rows}]) => {
     const selected = entries.filter(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label));
     const jumping = jumpOff && selected.some(row => attempted(score(row, 2)));
     const eligible = rows.filter(row => byFaultsOnly ? row.first.faults != null : complete(row.first));
+    const lastRows = (count: number) => (terminal.get(key)?.entries ?? []).sort((a,b) => a.order-b.order)
+      .map(({row}, i) => label && (jumpOff || againstClock) ? { ...row, rank: count + i + 1 } : row);
     if (jumping) {
-      return { label, jumping, ranked: sortAndRank(eligible.filter(row => row.qualified && complete(row.second)), 'second'),
+      return { label: label || 'Sin categoría', jumping, ranked: sortAndRank(eligible.filter(row => row.qualified && complete(row.second)), 'second'),
         waiting: eligible.filter(row => row.qualified && !complete(row.second)),
-        initial: sortAndRank(eligible.filter(row => !row.qualified), 'first', selected.length) };
+        initial: sortAndRank(eligible.filter(row => !row.qualified), 'first', selected.length), terminal: lastRows(selected.length + eligible.filter(row => !row.qualified).length) };
     }
-    return { label, jumping, ranked: byFaultsOnly ? [...eligible].sort((a, b) => a.first.faults! - b.first.faults!)
+    return { label: label || 'Sin categoría', jumping, ranked: byFaultsOnly ? [...eligible].sort((a, b) => a.first.faults! - b.first.faults!)
       : jumpOff || againstClock ? sortAndRank(eligible, 'first') : eligible,
-      waiting: [], initial: [] };
+      waiting: [], initial: [], terminal: lastRows(eligible.length) };
   }) };
 }

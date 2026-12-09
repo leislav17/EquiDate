@@ -19,8 +19,8 @@ test('1D ranks completed jump-off separately, keeps waiters unranked and initial
   assert.deepEqual(view.groups[0].waiting.map(r=>[r.key,r.rank]),[['c',undefined]]);
   assert.equal(view.groups[0].initial[0].rank,4);
   const retired=liveStandings({name:'1,45 m · 1D'},rows,[{entry_key:'b',part:2,status:'retired',known_faults:null}],{});
-  assert.equal(retired.withoutPlace[0].first.seconds,66);
-  assert.equal(retired.withoutPlace[0].rank,undefined);
+  assert.equal(retired.groups[0].terminal[0].first.seconds,66);
+  assert.equal(retired.groups[0].terminal[0].rank,5);
 });
 
 test('missing category, explicit pending and RET/ELIM do not acquire a scored position',()=>{
@@ -28,19 +28,21 @@ test('missing category, explicit pending and RET/ELIM do not acquire a scored po
   const outcomes:LiveOutcome[]=[{entry_key:'b',part:1,status:'pending',known_faults:0},{entry_key:'c',part:1,status:'retired',known_faults:null},{entry_key:'d',part:1,status:'eliminated',known_faults:null}];
   const view=liveStandings({name:'TD'},rows,outcomes,{});
   assert.deepEqual(view.pending.map(r=>[r.key,r.rank,r.first.faults,r.first.seconds]),[['a',undefined,4,74],['b',undefined,0,null],['e',undefined,null,null]]);
-  assert.deepEqual(view.withoutPlace.map(r=>[r.key,r.first.status]),[['c','retired'],['d','eliminated']]);
-  assert.equal(view.groups.length,0);
+  assert.deepEqual(view.groups[0].terminal.map(r=>[r.key,r.first.status,r.rank]),[['c','retired',1],['d','eliminated',2]]);
   assert.equal(liveStandings({name:'TOD'},[shot('f',0,70)],[],{}).groups[0].ranked[0].rank,undefined);
 });
 
 
-test('RET and ELIM follow recording order at the end, even across categories or out of entry order',()=>{
-  const view=liveStandings({name:'TD'},[shot('first',0,45,{mark:null}),shot('second',0,45,{category:'',mark:null}),shot('scored',0,70)],[
+test('RET and ELIM close the same results table by recording order; missing category stays separate',()=>{
+  const view=liveStandings({name:'TD'},[shot('first',0,45,{mark:null}),shot('second',0,45,{mark:null}),shot('scored',0,70,{club:'CAE'}),shot('unknown-category',0,45,{category:'',mark:null})],[
     {entry_key:'first',part:1,status:'retired',known_faults:null,recorded_order:12},
     {entry_key:'second',part:1,status:'eliminated',known_faults:null,recorded_order:3},
+    {entry_key:'unknown-category',part:1,status:'retired',known_faults:null,recorded_order:1},
   ],{});
   assert.deepEqual(view.groups[0].ranked.map(x=>x.key),['scored']);
-  assert.deepEqual(view.withoutPlace.map(x=>[x.key,x.first.status,x.rank]),[['second','eliminated',undefined],['first','retired',undefined]]);
+  assert.equal(view.groups[0].ranked[0].club,'CAE');
+  assert.deepEqual(view.groups[0].terminal.map(x=>[x.key,x.first.status,x.rank]),[['second','eliminated',2],['first','retired',3]]);
+  assert.deepEqual(view.groups[1].terminal.map(x=>[x.key,x.rank]),[['unknown-category',undefined]]);
   assert.equal(view.pending.length,0);
 });
 
@@ -65,5 +67,5 @@ test('TOD sorts known faults with no time tie-break or provisional place; unreco
   assert.deepEqual(view.pending.map(r=>[r.key,r.reason]),[
     ['unknown','Pendiente'],['due','Sin resultado'],['missing-category','Sin categoría'],
   ]);
-  assert.deepEqual(view.withoutPlace.map(r=>r.key),['retired']);
+  assert.deepEqual(view.groups[0].terminal.map(r=>[r.key,r.rank]),[['retired',undefined]]);
 });

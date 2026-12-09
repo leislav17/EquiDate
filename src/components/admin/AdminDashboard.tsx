@@ -8,6 +8,7 @@ import { AdminCompetitionCard } from './AdminCompetitionCard';
 import { AdminUsers } from './AdminUsers';
 import { CompetitionCatalogManager } from './CompetitionCatalogManager';
 import { SponsorManager } from './SponsorManager';
+import { RegistryManager } from './RegistryManager';
 
 export const AdminDashboard: React.FC = () => {
   const { events, routeLocation } = useEquestrian();
@@ -16,6 +17,7 @@ export const AdminDashboard: React.FC = () => {
   const currentEventId = queryEvent || new URLSearchParams(legacyQuery).get('event');
   const selectEvent = (id: string, replace = false) => navigate(`/admin/concursos?event=${encodeURIComponent(id)}`, replace);
   const currentPath = routeLocation.pathname.replace(/\/+$/, '');
+  if (currentPath === '/admin/padron') return <RegistryManager />;
   if (currentPath === '/admin/usuarios') return <AdminUsers />;
   if (currentPath === '/admin/catalogos') return <CompetitionCatalogManager onBack={() => navigate('/admin')} />;
   if (currentPath === '/admin/sponsors') return <SponsorManager scope="global" onBack={() => navigate('/admin')} />;
@@ -27,6 +29,7 @@ export const AdminDashboard: React.FC = () => {
   const links = [
     { title: 'Usuarios externos', url: '/admin/usuarios', icon: Users },
     { title: 'Gestionar concursos', url: '/admin/concursos', icon: CalendarDays },
+    { title: 'Padrón de jinetes y caballos', url: '/admin/padron', icon: Users },
     { title: 'Asociaciones de jinetes', url: '/admin/jinetes', icon: Users },
     { title: 'Gestionar información útil', url: '/admin/informacion-util', icon: Link },
     { title: 'Catálogos de pruebas', url: '/admin/catalogos', icon: Award },

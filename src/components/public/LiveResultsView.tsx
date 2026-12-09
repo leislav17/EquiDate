@@ -50,23 +50,50 @@ async function readSnapshot(classId: string, signal: AbortSignal): Promise<State
     outcomes:(outcomes.data ?? []) as LiveOutcome[], limits:limit.data?.settings ?? {} } };
 }
 
-function Mark({ score, label }: {score:LiveScore;label:string}) {
-  if (!score.status && score.faults == null && score.seconds == null) return null;
-  return <div className="text-sm tabular-nums"><span className="font-semibold">{label}: </span>
-    {score.status ? <>{liveStatusLabels[score.status]}{score.faults != null ? ` · ${score.faults} faltas de obstáculos` : ''}</>
-      : <>{score.faults != null ? `${score.faults} faltas` : ''}{score.seconds != null ? ` · ${score.seconds.toFixed(2).replace('.',',')} s` : ''}</>}
-  </div>;
+const emptyScore: LiveScore = { faults: null, seconds: null };
+const valueCell = 'px-0.5 py-5 border-b border-neutral-200 align-top text-center tabular-nums text-xs sm:text-sm break-words';
+
+function ScoreCells({ score }: { score: LiveScore }) {
+  const status = score.status ? liveStatusLabels[score.status] : null;
+  return <>
+    <td className={valueCell}>{score.faults ?? status ?? ''}</td>
+    <td className={valueCell}>{score.seconds != null ? score.seconds.toFixed(2).replace('.', ',') : score.faults != null ? status : ''}</td>
+  </>;
 }
 
-function ResultsRows({ rows, labels }: {rows:(StandingsEntry&{first:LiveScore;second:LiveScore;rank?:number;reason?:string})[]; labels:{first:string;second:string}}) {
-  return <ul className="mt-2 divide-y divide-neutral-200">
-    {rows.map(row => <li key={row.key} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2.5">
-      {row.rank != null && <span className="min-w-8 font-extrabold tabular-nums text-[#A61E4D]">{row.rank}°</span>}
-      <div className="min-w-40 flex-1 break-words"><p className="font-bold text-[#123E59]">{row.rider}</p><p className="text-sm text-neutral-700">{row.horse}</p>
-        {row.reason && <p className="text-sm font-semibold text-[#A61E4D]">{row.reason}</p>}</div>
-      <div className="min-w-32"><Mark score={row.first} label={labels.first}/><Mark score={row.second} label={labels.second}/></div>
-    </li>)}
-  </ul>;
+function ResultsRows({ rows, labels, twoPhases, current }: {
+  rows: (StandingsEntry & { first: LiveScore; second: LiveScore; rank?: number; reason?: string })[];
+  labels: { first: string; second: string };
+  twoPhases: boolean;
+  current?: boolean;
+}) {
+  return <div className="mt-2 w-full min-w-0 overflow-x-auto">
+    <table className="w-full table-fixed border-separate border-spacing-0 text-left text-sm">
+      <colgroup><col className={twoPhases ? 'w-[42%]' : 'w-[56%]'}/><col/><col/>{twoPhases && <><col/><col/></>}</colgroup>
+      <thead className="bg-[#123E59] text-white text-[9px] sm:text-xs uppercase font-semibold">
+        <tr>
+          <th rowSpan={2} scope="col" className="px-2 py-3 rounded-l-lg break-words">Jinete / Caballo / Categoría</th>
+          <th colSpan={2} scope="colgroup" className={twoPhases ? 'px-0.5 pt-3 text-center' : 'px-0.5 pt-3 text-center rounded-tr-lg'}>{labels.first}</th>
+          {twoPhases && <th colSpan={2} scope="colgroup" className="px-0.5 pt-3 text-center rounded-tr-lg">{labels.second}</th>}
+        </tr>
+        <tr>
+          <th scope="col" className="px-0.5 pb-3 text-center">Faltas</th>
+          <th scope="col" className={twoPhases ? 'px-0.5 pb-3 text-center' : 'px-0.5 pb-3 text-center rounded-br-lg'}>Tiempo</th>
+          {twoPhases && <><th scope="col" className="px-0.5 pb-3 text-center">Faltas</th><th scope="col" className="px-0.5 pb-3 text-center rounded-br-lg">Tiempo</th></>}
+        </tr>
+      </thead>
+      <tbody>{rows.map(row => <tr key={row.key} className={current ? 'bg-rose-200' : ''}>
+        <td className="px-2 py-5 border-b border-neutral-200 align-top text-sm sm:text-base leading-snug break-words [overflow-wrap:anywhere]">
+          <span className="block font-bold text-[#123E59]">{row.rank != null && <span className="mr-1 text-[#A61E4D]">{row.rank}°</span>}{row.rider}</span>
+          <span className="block mt-1 text-neutral-700">{row.horse}</span>
+          {row.category && <span className="block mt-1 text-xs sm:text-sm text-neutral-500">{row.category}</span>}
+          {row.reason && row.reason !== row.category && <span className="block mt-1 text-xs font-semibold text-[#A61E4D]">{row.reason}</span>}
+        </td>
+        <ScoreCells score={row.first}/>
+        {twoPhases && <ScoreCells score={row.second}/>}
+      </tr>)}</tbody>
+    </table>
+  </div>;
 }
 
 export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?:()=>void}> = ({classId,embedded=false,onBack}) => {
@@ -123,7 +150,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
             <Link2 size={16} aria-hidden="true"/>Copiar enlace al vivo
           </button>
           <span className="ml-2 text-sm text-neutral-700" role="status">{copiedClass === classId ? 'Enlace copiado' : ''}</span>
-          <section className={card+' bg-rose-50'}><h2 className={heading}>En pista</h2>{snap.current ? <p className="mt-1 font-bold text-[#123E59]">{snap.current.rider} · {snap.current.horse}</p>:<p className="text-sm text-neutral-600">Sin binomio en pista.</p>}</section>
+          <section className={card+' bg-rose-50'}><h2 className={heading}>En pista</h2>{snap.current ? <ResultsRows rows={[{...snap.current, first: emptyScore, second: emptyScore}]} labels={results.labels} twoPhases={results.twoPhases} current/>:<p className="text-sm text-neutral-600">Sin binomio en pista.</p>}</section>
           <section className={card}><h2 className={heading}>Clasificación provisoria</h2>
             {results.byFaultsOnly && <p className="text-sm text-neutral-600">Orden provisorio por faltas, sin desempatar por tiempo.</p>}
             {!results.configured && <p className="text-sm text-neutral-600">Marcas sin puesto: la clasificación automática todavía no está definida para este formato.</p>}
@@ -131,14 +158,14 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
             {results.groups.map(group=><div className="mt-4" key={group.label}>
               <h3 className="font-bold text-[#123E59]">{group.label}</h3>
               {group.jumping && <p className="text-sm font-semibold text-[#A61E4D]">Desempate</p>}
-              <ResultsRows rows={group.ranked} labels={results.labels}/>
-              {!!group.waiting.length && <><p className="mt-2 text-sm font-semibold">Por correr el desempate</p><ResultsRows rows={group.waiting} labels={results.labels}/></>}
-              {!!group.initial.length && <><p className="mt-2 text-sm font-semibold">No clasificados al desempate</p><ResultsRows rows={group.initial} labels={results.labels}/></>}
+              <ResultsRows rows={group.ranked} labels={results.labels} twoPhases={results.twoPhases}/>
+              {!!group.waiting.length && <><p className="mt-2 text-sm font-semibold">Por correr el desempate</p><ResultsRows rows={group.waiting} labels={results.labels} twoPhases={results.twoPhases}/></>}
+              {!!group.initial.length && <><p className="mt-2 text-sm font-semibold">No clasificados al desempate</p><ResultsRows rows={group.initial} labels={results.labels} twoPhases={results.twoPhases}/></>}
             </div>)}
-            {!!results.withoutPlace.length && <div className="mt-4"><h3 className="font-bold text-[#123E59]">Sin puesto</h3><ResultsRows rows={results.withoutPlace} labels={results.labels}/></div>}
+            {!!results.withoutPlace.length && <div className="mt-4"><h3 className="font-bold text-[#123E59]">Sin puesto</h3><ResultsRows rows={results.withoutPlace} labels={results.labels} twoPhases={results.twoPhases}/></div>}
           </section>
           <section className={card}><h2 className={heading}>Resultados pendientes</h2>
-            {results.pending.length ? <ResultsRows rows={results.pending} labels={results.labels}/> : <p className="text-sm text-neutral-600">No hay resultados pendientes.</p>}
+            {results.pending.length ? <ResultsRows rows={results.pending} labels={results.labels} twoPhases={results.twoPhases}/> : <p className="text-sm text-neutral-600">No hay resultados pendientes.</p>}
           </section>
         </div> : <p className="py-6 text-sm text-neutral-600" role={state.status==='error'?'alert':'status'}>{
           state.status==='loading'?'Consultando resultados…':state.status==='official'?'Los resultados oficiales ya están disponibles en el programa del concurso.':

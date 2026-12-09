@@ -29,7 +29,7 @@ async function readSnapshot(classId: string, signal: AbortSignal): Promise<State
   const [marks, tracking, manual, manualTracking, qualifiers, limit, outcomes] = await Promise.all([
     id ? supabase.from('provisional_live_results').select('position,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal) : {data:[],error:null},
     id ? supabase.from('live_tracking').select('current_position,no_shows').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal).maybeSingle() : {data:null,error:null},
-    supabase.from('manual_live_entries').select('id,rider,horse,category,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).order('created_at').abortSignal(signal),
+    supabase.from('manual_live_entries').select('id,rider,horse,category,club,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).order('created_at').abortSignal(signal),
     supabase.from('manual_live_tracking').select('current_manual_id,no_shows').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('live_second_round_qualifiers').select('entry_key').eq('class_id',classId).abortSignal(signal),
     supabase.from('live_time_limits').select('settings').eq('class_id',classId).abortSignal(signal).maybeSingle(),

@@ -6,7 +6,7 @@ import {ManualLiveRow} from './ManualLiveRow';
 import {ManualEntryForm, type LiveEntryEdit} from './ManualEntryForm';
 import {type ManualEntry} from '../../utils/liveMatches';
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Copy, GripVertical, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Copy, GripVertical, Pencil, Play, Pause, Plus, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { liveParts } from '../../utils/livePhases';
 import { liveCategoryName, type ClassCatalog } from '../../utils/competitionCatalog';
@@ -19,6 +19,8 @@ type LiveClass = {catalog?: ClassCatalog | null; started:boolean;publicVisible:b
 export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; onBack:()=>void}> = ({eventId,eventName,onBack}) => {
   const [classes,setClasses]=useState<LiveClass[]>([]);
   const [classId,setClassId]=useState('');
+  const [trackStatus,setTrackStatus]=useState<{classId:string;active:boolean}|null>(null);
+  const [trackBusy,setTrackBusy]=useState(false);
   const [outcomeState,setOutcomeState]=useState<{classId:string;rows:LiveOutcome[]}|null>(null);
   const [drafts,setDrafts]=useState<Record<number,{faults:string;seconds:string;secondFaults:string;secondSeconds:string}>>({});
   const [loading,setLoading]=useState(true), [busy,setBusy]=useState<number|null>(null);
@@ -38,6 +40,32 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
   useEffect(()=>{void load();},[eventId]);
   const chosen=classes.find(c=>c.id===classId);
   const started=chosen?.started===true;
+  const currentTrackStatus=trackStatus?.classId===classId ? trackStatus : null;
+  useEffect(()=>{
+    if(!classId || !started) return;
+    let active=true;
+    void (async()=>{
+      try {
+        const { data,error }=await supabase.rpc('equidate_live_track_maintenance',{target_class:classId});
+        if(!active) return;
+        if(error || typeof data!=='boolean') throw new Error('maintenance read failed');
+        setTrackStatus({classId,active:data});
+      } catch {if(active) setError('No se pudo consultar el acondicionamiento de pista.');}
+    })();
+    return ()=>{active=false;};
+  },[classId,started]);
+  const toggleTrackMaintenance=async()=>{
+    if(!currentTrackStatus || trackBusy) return;
+    setTrackBusy(true);setError('');setMessage('');
+    try {
+      const { data,error }=await supabase.rpc('equidate_live_track_maintenance',{target_class:classId,new_state:!currentTrackStatus.active});
+      if(error || typeof data!=='boolean') throw new Error('maintenance write failed');
+      setTrackStatus({classId,active:data});
+      setMessage(data?'Acondicionamiento de pista activado.':'Prueba reanudada.');
+    } catch {setError('No se pudo cambiar el acondicionamiento de pista. Intentá nuevamente.');}
+    finally {setTrackBusy(false);}
+  };
+
   const outcomes=outcomeState?.classId===classId ? outcomeState.rows : [];
   const getOutcomes=async(id:string)=>{
     const {data,error}=await supabase.rpc('equidate_live_outcome',{target_class:id});
@@ -178,7 +206,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     else {await load();setMessage('Orden del vivo actualizado.');}
     setBusy(null);
   };
-  const changeClass=(id:string)=>{setPreviewOrder(null);setClassId(id);setEditing(null);setDrafts({});setError('');setMessage('');};
+  const changeClass=(id:string)=>{setTrackStatus(null);setPreviewOrder(null);setClassId(id);setEditing(null);setDrafts({});setError('');setMessage('');};
   const change=(pos:number,key:'faults'|'seconds'|'secondFaults'|'secondSeconds',value:string,mark?:Mark)=>setDrafts(current=>({...current,[pos]:{...(current[pos] || {faults:mark?.obstacle_faults?.toString()||'0',seconds:mark?.time_seconds?.toString()||'',secondFaults:mark?.phase2_faults?.toString() ?? '',secondSeconds:mark?.phase2_seconds?.toString() ?? ''}),[key]:value}}));
   const save=async(row:Participant,mark?:Mark)=>{
     if(!chosen)return;
@@ -208,7 +236,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     <h1 className="text-2xl font-display font-black text-[#123E59]">Resultados en vivo</h1>
     <p className="text-sm text-neutral-600 break-words">{eventName} · Las marcas se publican como provisorias.</p>
     {loading ? <p>Cargando pruebas…</p> : <>
-      <label className="block text-sm font-bold max-w-xl">Prueba<select className={input+' mt-1 max-w-full'} value={classId} onChange={e=>changeClass(e.target.value)}><option value="">Elegí una prueba</option>{classes.map(c=><option key={c.id} value={c.id}>{c.event_date.split('-').reverse().join('/')} · Prueba {c.number} — {c.name}</option>)}</select></label>
+      <label className="block text-sm font-bold max-w-xl">Prueba<select className={input+' mt-1 max-w-full'} value={classId} disabled={trackBusy} onChange={e=>changeClass(e.target.value)}><option value="">Elegí una prueba</option>{classes.map(c=><option key={c.id} value={c.id}>{c.event_date.split('-').reverse().join('/')} · Prueba {c.number} — {c.name}</option>)}</select></label>
       {chosen && <div className="space-y-2 rounded-lg border border-neutral-200 bg-white p-3">
         <button type="button" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#123E59]" onClick={async () => {
           const url = new URL(OBS_PATH + chosen.id, window.location.origin).href;
@@ -225,6 +253,14 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
       {!classes.length && <p className="text-sm text-neutral-600">No hay pruebas con orden de ingreso publicado.</p>}
       {chosen && !chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs"><button type="button" disabled={starting} onClick={()=>void startLive()} className="inline-flex items-center gap-2 bg-[#A61E4D] text-white px-4 min-h-11 rounded-lg font-bold disabled:opacity-50"><Play size={18}/>{starting?'Iniciando…':'Iniciar carga de resultados en vivo'}</button></div>}
       {chosen && chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs min-w-0">
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <button type="button" disabled={!currentTrackStatus || trackBusy} onClick={()=>void toggleTrackMaintenance()}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#123E59] px-3 text-sm font-bold text-[#123E59] disabled:opacity-50">
+            {currentTrackStatus?.active ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
+            {currentTrackStatus?.active ? 'Reanudar prueba' : 'Acondicionamiento de pista'}
+          </button>
+          {currentTrackStatus?.active && <span className="text-sm font-semibold text-[#A61E4D]">Acondicionamiento activo</span>}
+        </div>
         <LiveTimeLimitsForm key={chosen.id} eventId={eventId} classId={chosen.id}
           height={chosen.catalog?.heightCm ?? liveClassHeight(chosen.name, chosen.description)}
           secondHeight={chosen.catalog?.secondHeightCm ?? undefined}

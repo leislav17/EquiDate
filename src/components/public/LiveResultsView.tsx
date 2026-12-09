@@ -6,11 +6,13 @@ import type { StartEntry } from '../../utils/startLists';
 import type { ManualEntry } from '../../utils/liveMatches';
 import type { LiveTimeLimits } from '../../utils/liveTimeLimits';
 import { liveStandings, liveStatusLabels, type LiveOutcome, type LiveScore, type StandingsEntry } from '../../utils/liveStandings';
+import { LiveTrackStatus } from './LiveTrackStatus';
 import { SponsorSection } from './SponsorSection';
 
 type Snapshot = {
   entries: StandingsEntry[];
   current?: StandingsEntry;
+  maintenance: boolean;
   outcomes: LiveOutcome[];
   limits: LiveTimeLimits;
 };
@@ -26,7 +28,7 @@ async function readSnapshot(classId: string, signal: AbortSignal): Promise<State
   if (official.data || pdf.data?.length) return { status: 'official' };
   if (!snap.data) return { status: 'closed' };
   const id = snap.data.version_id;
-  const [marks, tracking, manual, manualTracking, qualifiers, limit, outcomes] = await Promise.all([
+  const [marks, tracking, manual, manualTracking, qualifiers, limit, outcomes, maintenance] = await Promise.all([
     id ? supabase.from('provisional_live_results').select('position,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal) : {data:[],error:null},
     id ? supabase.from('live_tracking').select('current_position,no_shows').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal).maybeSingle() : {data:null,error:null},
     supabase.from('manual_live_entries').select('id,rider,horse,category,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).order('created_at').abortSignal(signal),
@@ -34,8 +36,9 @@ async function readSnapshot(classId: string, signal: AbortSignal): Promise<State
     supabase.from('live_second_round_qualifiers').select('entry_key').eq('class_id',classId).abortSignal(signal),
     supabase.from('live_time_limits').select('settings').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('live_result_outcomes').select('entry_key,part,status,known_faults,recorded_order').eq('class_id',classId).abortSignal(signal),
+    supabase.from('live_track_maintenance').select('class_id').eq('class_id',classId).abortSignal(signal).maybeSingle(),
   ]);
-  if ([marks,tracking,manual,manualTracking,qualifiers,limit,outcomes].some(value=>value.error)) return { status: 'error' };
+  if ([marks,tracking,manual,manualTracking,qualifiers,limit,outcomes,maintenance].some(value=>value.error)) return { status: 'error' };
   const byPosition = new Map((marks.data ?? []).map(mark => [mark.position,mark]));
   const qualified = new Set((qualifiers.data ?? []).map(row => row.entry_key));
   const entries: StandingsEntry[] = [
@@ -46,7 +49,7 @@ async function readSnapshot(classId: string, signal: AbortSignal): Promise<State
   ];
   const currentKey = manualTracking.data?.current_manual_id ? 'm:'+manualTracking.data.current_manual_id
     : tracking.data?.current_position != null ? 'p:'+tracking.data.current_position : null;
-  return { status: 'live', snapshot: { entries, current:entries.find(row=>row.key===currentKey && !row.absent),
+  return { status: 'live', snapshot: { entries, maintenance:!!maintenance.data, current:entries.find(row=>row.key===currentKey && !row.absent),
     outcomes:(outcomes.data ?? []) as LiveOutcome[], limits:limit.data?.settings ?? {} } };
 }
 
@@ -101,7 +104,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
         <h1 className="font-display text-2xl font-bold text-[#123E59] break-words">{entry?.name || 'Resultados en vivo'}</h1>
         <p className="mt-2 text-sm font-bold text-[#A61E4D]">Resultados provisorios · No oficiales</p>
         {results && snap ? <div className="mt-5 space-y-4">
-          <section className={card+' bg-rose-50'}><h2 className={heading}>En pista</h2>{snap.current ? <p className="mt-1 font-bold text-[#123E59]">{snap.current.rider} · {snap.current.horse}</p>:<p className="text-sm text-neutral-600">Sin binomio en pista.</p>}</section>
+          <LiveTrackStatus maintenance={snap.maintenance} current={snap.current} />
           <section className={card}><h2 className={heading}>Clasificación provisoria</h2>
             {!results.configured && <p className="text-sm text-neutral-600">Marcas sin puesto: la clasificación automática todavía no está definida para este formato.</p>}
             {!results.groups.length && !results.withoutPlace.length && <p className="text-sm text-neutral-600">Todavía no hay resultados para mostrar.</p>}

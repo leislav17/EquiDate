@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Link2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useEquestrian } from '../../context/EquestrianContext';
 import type { StartEntry } from '../../utils/startLists';
@@ -73,6 +73,24 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
   const {classes,events,setSelectedEventId}=useEquestrian();
   const entry=classes.find(c=>c.id===classId);
   const [state,setState] = useState<State>({status:'loading'});
+  const [copiedClass, setCopiedClass] = useState<string | null>(null);
+  const copyLiveLink = async () => {
+    const url = new URL(window.location.href);
+    const event = events.find(item => item.id === entry?.eventId);
+    if (event?.slug) {
+      url.pathname = `/${encodeURIComponent(event.slug)}/live-results/${classId}`;
+      url.search = '';
+      url.hash = '';
+    } else {
+      url.hash = `live-results/${classId}`;
+    }
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setCopiedClass(classId);
+    } catch {
+      window.prompt('Copiá el enlace al vivo', url.href);
+    }
+  };
   useEffect(()=>{
     let active=true;
     let controller:AbortController;
@@ -101,8 +119,13 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
         <h1 className="font-display text-2xl font-bold text-[#123E59] break-words">{entry?.name || 'Resultados en vivo'}</h1>
         <p className="mt-2 text-sm font-bold text-[#A61E4D]">Resultados provisorios · No oficiales</p>
         {results && snap ? <div className="mt-5 space-y-4">
+          <button type="button" onClick={copyLiveLink} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm font-bold text-[#123E59]">
+            <Link2 size={16} aria-hidden="true"/>Copiar enlace al vivo
+          </button>
+          <span className="ml-2 text-sm text-neutral-700" role="status">{copiedClass === classId ? 'Enlace copiado' : ''}</span>
           <section className={card+' bg-rose-50'}><h2 className={heading}>En pista</h2>{snap.current ? <p className="mt-1 font-bold text-[#123E59]">{snap.current.rider} · {snap.current.horse}</p>:<p className="text-sm text-neutral-600">Sin binomio en pista.</p>}</section>
           <section className={card}><h2 className={heading}>Clasificación provisoria</h2>
+            {results.byFaultsOnly && <p className="text-sm text-neutral-600">Orden provisorio por faltas, sin desempatar por tiempo.</p>}
             {!results.configured && <p className="text-sm text-neutral-600">Marcas sin puesto: la clasificación automática todavía no está definida para este formato.</p>}
             {!results.groups.length && !results.withoutPlace.length && <p className="text-sm text-neutral-600">Todavía no hay resultados para mostrar.</p>}
             {results.groups.map(group=><div className="mt-4" key={group.label}>

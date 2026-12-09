@@ -27,7 +27,7 @@ test('missing category, explicit pending and RET/ELIM do not acquire a scored po
   const rows=[shot('a',4,74,{category:''}),shot('b',0,70,{mark:null}),shot('c',0,70,{mark:null}),shot('d',0,70,{mark:null}),shot('e',0,70,{mark:null})];
   const outcomes:LiveOutcome[]=[{entry_key:'b',part:1,status:'pending',known_faults:0},{entry_key:'c',part:1,status:'retired',known_faults:null},{entry_key:'d',part:1,status:'eliminated',known_faults:null}];
   const view=liveStandings({name:'TD'},rows,outcomes,{});
-  assert.deepEqual(view.pending.map(r=>[r.key,r.rank,r.first.faults,r.first.seconds]),[['a',undefined,4,74],['b',undefined,0,null]]);
+  assert.deepEqual(view.pending.map(r=>[r.key,r.rank,r.first.faults,r.first.seconds]),[['a',undefined,4,74],['b',undefined,0,null],['e',undefined,null,null]]);
   assert.deepEqual(view.withoutPlace.map(r=>[r.key,r.first.status]),[['c','retired'],['d','eliminated']]);
   assert.equal(view.groups.length,0);
   assert.equal(liveStandings({name:'TOD'},[shot('f',0,70)],[],{}).groups[0].ranked[0].rank,undefined);
@@ -42,4 +42,28 @@ test('RET and ELIM follow recording order at the end, even across categories or 
   assert.deepEqual(view.groups[0].ranked.map(x=>x.key),['scored']);
   assert.deepEqual(view.withoutPlace.map(x=>[x.key,x.first.status,x.rank]),[['second','eliminated',undefined],['first','retired',undefined]]);
   assert.equal(view.pending.length,0);
+});
+
+test('TOD sorts known faults with no time tie-break or provisional place; unrecorded pairs stay pending',()=>{
+  const rows=[
+    shot('four',4,65),shot('zero-slow',0,72),shot('zero-fast',0,57),
+    shot('zero-no-time',0,0,{mark:null}),shot('eight',8,50),
+    shot('unknown',0,0,{mark:null}),shot('due',0,0,{mark:null}),
+    shot('missing-category',0,50,{category:''}),shot('retired',0,0,{mark:null}),
+    shot('no-show',0,0,{mark:null,absent:true}),
+  ];
+  const view=liveStandings({name:'0,90 m · TOD'},rows,[
+    {entry_key:'zero-no-time',part:1,status:'pending',known_faults:0},
+    {entry_key:'unknown',part:1,status:'pending',known_faults:null},
+    {entry_key:'retired',part:1,status:'retired',known_faults:null},
+  ],{});
+  assert.equal(view.byFaultsOnly,true);
+  assert.deepEqual(view.groups[0].ranked.map(r=>[r.key,r.rank,r.first.faults,r.first.seconds]),[
+    ['zero-slow',undefined,0,72],['zero-fast',undefined,0,57],['zero-no-time',undefined,0,null],
+    ['four',undefined,4,65],['eight',undefined,8,50],
+  ]);
+  assert.deepEqual(view.pending.map(r=>[r.key,r.reason]),[
+    ['unknown','Pendiente'],['due','Sin resultado'],['missing-category','Sin categoría'],
+  ]);
+  assert.deepEqual(view.withoutPlace.map(r=>r.key),['retired']);
 });

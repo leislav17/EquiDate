@@ -29,6 +29,8 @@ function sortAndRank(rows: Row[], part: 'first' | 'second', offset = 0): Row[] {
 export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes: LiveOutcome[], limits: LiveTimeLimits) {
   const { jumpOff, qualifiedSecond, twoPhases } = liveParts(rules);
   const behavior = rules.catalog?.definition.behavior;
+  const byFaultsOnly = behavior === 'TOD' || (!behavior && !twoPhases &&
+    /(?:^|[^a-z])(?:tod|tiempo [oó]ptimo directo)(?:$|[^a-z])/i.test(`${rules.name ?? ''} ${rules.description ?? ''}`));
   // Do not guess the judging formula for legacy/other formats.
   const againstClock = behavior === 'TD' || (!behavior && !twoPhases &&
     /(?:^|[^a-z])(?:td|tiempo directo)(?:$|[^a-z])/i.test(`${rules.name ?? ''} ${rules.description ?? ''}`));
@@ -60,9 +62,12 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   for (const entry of entries) {
     if (entry.absent) continue;
     const first = score(entry, 1), second = score(entry, 2);
-    if (!attempted(first) && !attempted(second)) continue;
     const label = category(entry);
     const row: Row = { ...entry, category: label, first, second };
+    if (!attempted(first) && !attempted(second)) {
+      pending.push({ ...row, reason: 'Sin resultado' });
+      continue;
+    }
     const terminalPart = [first, second].findIndex(s => s.status === 'retired' || s.status === 'eliminated');
     if (terminalPart !== -1) {
       withoutPlace.push({ row: { ...row, reason: label || 'Sin categoría' },
@@ -70,7 +75,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
       continue;
     }
     const missingMark = [first, second].some(s => s.status === 'pending' || (attempted(s) && !s.status && !complete(s)));
-    if (!label || missingMark) {
+    if (!label || (missingMark && !(byFaultsOnly && first.faults != null))) {
       row.reason = [!label ? 'Sin categoría' : '', missingMark ? 'Pendiente' : ''].filter(Boolean).join(' · ');
       pending.push(row);
       continue;
@@ -80,16 +85,17 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     group.rows.push(row);
     groups.set(key, group);
   }
-  return { labels, twoPhases, configured: jumpOff || againstClock, pending, withoutPlace: withoutPlace.sort((a,b)=>a.order-b.order).map(x=>x.row), groups: [...groups.values()].map(({label, rows}) => {
+  return { labels, twoPhases, byFaultsOnly, configured: jumpOff || againstClock, pending, withoutPlace: withoutPlace.sort((a,b)=>a.order-b.order).map(x=>x.row), groups: [...groups.values()].map(({label, rows}) => {
     const selected = entries.filter(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label));
     const jumping = jumpOff && selected.some(row => attempted(score(row, 2)));
-    const eligible = rows.filter(row => complete(row.first));
+    const eligible = rows.filter(row => byFaultsOnly ? row.first.faults != null : complete(row.first));
     if (jumping) {
       return { label, jumping, ranked: sortAndRank(eligible.filter(row => row.qualified && complete(row.second)), 'second'),
         waiting: eligible.filter(row => row.qualified && !complete(row.second)),
         initial: sortAndRank(eligible.filter(row => !row.qualified), 'first', selected.length) };
     }
-    return { label, jumping, ranked: jumpOff || againstClock ? sortAndRank(eligible, 'first') : eligible,
+    return { label, jumping, ranked: byFaultsOnly ? [...eligible].sort((a, b) => a.first.faults! - b.first.faults!)
+      : jumpOff || againstClock ? sortAndRank(eligible, 'first') : eligible,
       waiting: [], initial: [] };
   }) };
 }

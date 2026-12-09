@@ -4,8 +4,8 @@ import { useEquestrian } from '../../context/EquestrianContext';
 import { useRiderAssociations } from '../../hooks/useRiderAssociations';
 import { supabase } from '../../lib/supabase';
 import { navigate } from '../../utils/navigation';
-import { normalizeRider, riderDirectory } from '../../utils/riders';
-import { registryCandidates, registryExactNames, type RegistryKind, type RegistryRecord } from '../../utils/registry';
+import { riderDirectory } from '../../utils/riders';
+import { filterRegistryList, registryCandidates, registryExactNames, type RegistryKind, type RegistryRecord } from '../../utils/registry';
 
 const borderButton = 'min-h-11 rounded-lg border border-neutral-200 px-3 font-semibold text-[#123E59] disabled:opacity-50';
 const input = 'mt-1 block min-h-11 w-full rounded-lg border border-neutral-300 px-3 text-neutral-900';
@@ -45,10 +45,10 @@ export function RegistryManager() {
     })().catch(e => { if (current) setError(errorText(e)); }).finally(() => { if (current) setReading(false); });
     return () => { current = false; };
   }, [kind, reload]);
-  const needle = normalizeRider(query);
-  const filtered = rows.filter(v => normalizeRider([v.name,v.club,v.category].filter(Boolean).join(' ')).includes(needle));
-  const suggestions = needle && !matchingLoading && !matchingError ? candidates.filter(v => normalizeRider(v.name).includes(needle) &&
-    !rows.some(r => r.equidate_key === v.key)).slice(0,10) : [];
+  const filtered = useMemo(() => filterRegistryList(rows, matchingLoading || matchingError ? [] : candidates, query),
+    [rows, matchingLoading, matchingError, candidates, query]);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE));
+  const visiblePage = Math.min(page, pageCount - 1);
   const label = kind === 'rider' ? 'Jinete' : 'Caballo';
   async function save() {
     if (!draft || busy || !draft.name.trim()) return;
@@ -70,13 +70,14 @@ export function RegistryManager() {
     finally { setBusy(false); }
   }
   function switchKind(value: RegistryKind) {
-    setKind(value); setPage(0); setMessage(''); setError('');
+    if (value === kind) return;
+    setKind(value); setRows([]); setReading(true); setPage(0); setMessage(''); setError('');
   }
   return <main className="equidate-container space-y-4 py-5 sm:py-6">
     <button onClick={() => navigate('/admin')} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[#123E59]"><ArrowLeft size={18} />Volver al panel</button>
     <h1 className="font-display text-2xl font-black text-[#123E59]">Padrón de jinetes y caballos</h1>
     <section className="space-y-4 rounded-xl border border-neutral-200 bg-white p-4 sm:p-6">
-      <p className="text-sm text-neutral-600">Padrón interno de EquiDate. Estos registros todavía no se verifican automáticamente con la FEA. Los originales y los resultados históricos no cambian.</p>
+      <p className="text-sm text-neutral-600">Incluye fichas del padrón y nombres ya cargados en concursos. Solo se crea una ficha cuando elegís incorporarla. Todavía no se verifica contra la FEA.</p>
       <div className="flex flex-wrap gap-2">{([{ key:'rider',title:'Jinetes' },{ key:'horse',title:'Caballos' }] as const).map(x =>
         <button key={x.key} type="button" aria-pressed={kind===x.key} disabled={!!draft || busy} onClick={() => switchKind(x.key)}
           className={kind===x.key ? 'min-h-11 rounded-lg bg-[#123E59] px-4 font-semibold text-white' : borderButton}>{x.title}</button>)}</div>
@@ -97,28 +98,28 @@ export function RegistryManager() {
       </form>}
       {error && <p role="alert" className="text-sm font-semibold text-[#A61E4D]">{error}</p>}
       {message && <p role="status" className="text-sm font-semibold text-[#123E59]">{message}</p>}
-      {reading ? <p>Cargando el padrón…</p> : <div className="overflow-x-auto rounded-lg border border-neutral-200">
+      {reading ? <p>Cargando el padrón…</p> : <div className="space-y-2">
+        <p role="status" className="text-sm text-neutral-600">{filtered.length} {filtered.length === 1 ? 'registro' : 'registros'}</p>
+        <div className="overflow-x-auto rounded-lg border border-neutral-200">
         <table className="w-full text-left text-sm"><thead className="bg-[#123E59] text-white"><tr>
-          {[label,'Club','Categoría','Origen','Editar'].map(title=><th key={title} scope="col" className="px-3 py-2">{title}</th>)}
-        </tr></thead><tbody className="divide-y divide-neutral-200">{filtered.slice(page*PAGE,(page+1)*PAGE).map(row => <tr key={row.id}>
-          <td className="px-3 py-2 font-semibold text-[#123E59]">{row.name}</td><td className="px-3 py-2">{row.club}</td><td className="px-3 py-2">{row.category}</td>
-          <td className="px-3 py-2">{row.equidate_key?'Vinculado en EquiDate':'Alta local'}</td>
-          <td className="px-3 py-2"><button type="button" aria-label={`Editar ${row.name}`} disabled={!!draft || busy} className="inline-flex min-h-11 min-w-11 items-center justify-center text-[#123E59]" onClick={()=>setDraft(row)}><Pencil size={16} /></button></td>
+          {[label,'Club','Categoría','Origen','Acción'].map(title=><th key={title} scope="col" className="px-3 py-2">{title}</th>)}
+        </tr></thead><tbody className="divide-y divide-neutral-200">{filtered.slice(visiblePage*PAGE,(visiblePage+1)*PAGE).map(row => row.type === 'saved' ? <tr key={'saved:'+row.record.id}>
+          <td className="px-3 py-2 font-semibold text-[#123E59]">{row.name}</td><td className="px-3 py-2">{row.record.club}</td><td className="px-3 py-2">{row.record.category}</td>
+          <td className="px-3 py-2">{row.record.equidate_key?'Vinculado en EquiDate':'Alta local'}</td>
+          <td className="px-3 py-2"><button type="button" aria-label={`Editar ${row.name}`} disabled={!!draft || busy} className="inline-flex min-h-11 min-w-11 items-center justify-center text-[#123E59]" onClick={()=>setDraft(row.record)}><Pencil size={16} /></button></td>
+        </tr> : <tr key={'contest:'+row.candidate.key}>
+          <td className="px-3 py-2 font-semibold text-[#123E59]">{row.name}</td><td></td><td></td>
+          <td className="px-3 py-2">Concursos de EquiDate</td>
+          <td className="px-3 py-2"><button type="button" aria-label={`Incorporar ${row.name} al padrón`} className={borderButton} disabled={!!draft || busy} onClick={()=>{
+            if (row.candidate.ambiguous && !window.confirm('Esta sugerencia es solo por nombre. ¿Confirmás que corresponde al mismo caballo?')) return;
+            setDraft({kind,name:row.name,equidate_key:row.candidate.key,club:null,category:null});
+          }}>Incorporar</button></td>
         </tr>)}</tbody></table>
-        {!filtered.length && <p className="p-3 text-sm text-neutral-600">No hay registros para mostrar.</p>}
+        {!filtered.length && <p className="p-3 text-sm text-neutral-600">{matchingLoading ? 'Cargando registros de concursos…' : query.trim() ? 'No hay coincidencias.' : 'No hay registros para mostrar.'}</p>}
+        </div>
       </div>}
-      {filtered.length>PAGE && <div className="flex flex-wrap items-center gap-2 text-sm"><button type="button" className={borderButton} disabled={page===0} onClick={()=>setPage(page-1)}>Anterior</button><span>Página {page+1} de {Math.ceil(filtered.length/PAGE)}</span><button type="button" className={borderButton} disabled={(page+1)*PAGE>=filtered.length} onClick={()=>setPage(page+1)}>Siguiente</button></div>}
-      {needle && matchingError && <p role="status" className="text-sm text-neutral-600">No pudimos cargar las coincidencias de los concursos.</p>}
-      {!!suggestions.length && <section className="space-y-2 rounded-lg border border-neutral-200 p-3">
-        <h2 className="font-semibold text-[#123E59]">Coincidencias en concursos de EquiDate</h2>
-        <p className="text-sm text-neutral-600">Son sugerencias, no verificaciones de la FEA. Solo incorporá un registro si confirmás que corresponde.</p>
-        <ul className="divide-y divide-neutral-200">{suggestions.map(s => <li className="flex flex-wrap items-center justify-between gap-2 py-2" key={s.key}>
-          <span>{s.name}</span><button type="button" className={borderButton} disabled={!!draft || reading || busy} onClick={()=>{
-            if (s.ambiguous && !window.confirm('Esta sugerencia es solo por nombre. ¿Confirmás que corresponde al mismo caballo?')) return;
-            setDraft({kind,name:s.name,equidate_key:s.key,club:null,category:null});
-          }}>Incorporar</button>
-        </li>)}</ul>
-      </section>}
+      {pageCount>1 && <div className="flex flex-wrap items-center gap-2 text-sm"><button type="button" className={borderButton} disabled={visiblePage===0} onClick={()=>setPage(visiblePage-1)}>Anterior</button><span>Página {visiblePage+1} de {pageCount}</span><button type="button" className={borderButton} disabled={visiblePage+1>=pageCount} onClick={()=>setPage(visiblePage+1)}>Siguiente</button></div>}
+      {matchingError && <p role="status" className="text-sm text-neutral-600">No se pudieron cargar los registros de los concursos. Se muestran las fichas guardadas.</p>}
     </section>
   </main>;
 }

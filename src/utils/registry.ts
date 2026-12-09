@@ -29,3 +29,25 @@ export function registryExactNames<T extends {name: string}>(records: T[], name:
   const key = normalizeRider(name);
   return key ? records.filter(r => normalizeRider(r.name) === key) : [];
 }
+
+export type RegistryListRow =
+  | { type: 'saved'; name: string; record: RegistryRecord }
+  | { type: 'contest'; name: string; candidate: RegistrySuggestion };
+
+/** Contest records remain suggestions until explicitly incorporated.
+ * Only an existing identity link suppresses a contest row; names can be homonyms.
+ */
+export function filterRegistryList(records: RegistryRecord[], candidates: RegistrySuggestion[], query: string): RegistryListRow[] {
+  const linked = new Set(records.map(r => r.equidate_key));
+  const tokens = normalizeRider(query).split(' ').filter(Boolean);
+  const matches = (fields: (string | null)[]) => {
+    const haystack = normalizeRider(fields.filter(Boolean).join(' '));
+    return tokens.every(token => haystack.includes(token));
+  };
+  const rows: RegistryListRow[] = records.filter(r => matches([r.name,r.club,r.category]))
+    .map(record => ({type:'saved',name:record.name,record}));
+  for (const candidate of candidates) {
+    if (!linked.has(candidate.key) && matches([candidate.name])) rows.push({type:'contest',name:candidate.name,candidate});
+  }
+  return rows.sort((a,b) => a.name.localeCompare(b.name,'es',{sensitivity:'base'}));
+}

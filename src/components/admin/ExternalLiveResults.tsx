@@ -6,6 +6,7 @@ import {ManualLiveRow} from './ManualLiveRow';
 import {ManualEntryForm, type LiveEntryEdit} from './ManualEntryForm';
 import {type ManualEntry} from '../../utils/liveMatches';
 import React, { useEffect, useRef, useState } from 'react';
+import { LiveFinishControl } from './LiveFinishControl';
 import { ArrowLeft, GripVertical, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { liveParts } from '../../utils/livePhases';
@@ -211,6 +212,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
       {!classes.length && <p className="text-sm text-neutral-600">No hay pruebas con orden de ingreso publicado.</p>}
       {chosen && !chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs"><button type="button" disabled={starting} onClick={()=>void startLive()} className="inline-flex items-center gap-2 bg-[#A61E4D] text-white px-4 min-h-11 rounded-lg font-bold disabled:opacity-50"><Play size={18}/>{starting?'Iniciando…':'Iniciar carga de resultados en vivo'}</button></div>}
       {chosen && chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs min-w-0">
+        <LiveFinishControl key={chosen.id} eventId={eventId} classId={chosen.id}/>
         <LiveTimeLimitsForm key={chosen.id} eventId={eventId} classId={chosen.id}
           height={chosen.catalog?.heightCm ?? liveClassHeight(chosen.name, chosen.description)}
           secondHeight={chosen.catalog?.secondHeightCm ?? undefined}

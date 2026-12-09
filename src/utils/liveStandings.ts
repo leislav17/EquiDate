@@ -68,7 +68,16 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     const bDistance = Math.abs(bTime - Math.round(optimalFor(b)! * 100));
     return aDistance - bDistance || aTime - bTime;
   };
-  const todUsesOptimal = isTod && entries.some(row => !row.absent && hasOptimal(row));
+  const optimalByGroup = new Map<string, number>();
+  if (isTod) {
+    for (const row of entries) {
+      if (!row.absent && hasOptimal(row)) optimalByGroup.set(timeGroup(category(row), height), optimalFor(row)!);
+    }
+    if (!entries.length && partTimes[0].times.sharedOptimal != null && partTimes[0].times.sharedOptimal! > 0)
+      optimalByGroup.set('shared', partTimes[0].times.sharedOptimal!);
+  }
+  const optimalTimes = [...optimalByGroup].map(([group, seconds]) => ({ group, seconds }));
+  const todUsesOptimal = optimalTimes.length > 0;
   const score = (row: StandingsEntry, part: 1 | 2): LiveScore => {
     if (part === 2 && (!twoPhases || (qualifiedSecond && !row.qualified))) return { faults: null, seconds: null };
     const exception = byOutcome.get(`${row.key}:${part}`);
@@ -114,7 +123,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   for (const [key, group] of terminal) {
     if (!groups.has(key)) groups.set(key, { label: group.label, rows: [] });
   }
-  return { labels, twoPhases, isTod, todUsesOptimal, configured: jumpOff || againstClock, pending, groups: [...groups].map(([key, {label, rows}]) => {
+  return { labels, twoPhases, isTod, todUsesOptimal, optimalTimes, configured: jumpOff || againstClock, pending, groups: [...groups].map(([key, {label, rows}]) => {
     const selected = entries.filter(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label));
     const jumping = jumpOff && selected.some(row => attempted(score(row, 2)));
     const eligible = rows.filter(row => isTod ? row.first.faults != null : complete(row.first));

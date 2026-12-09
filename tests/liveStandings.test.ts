@@ -81,6 +81,7 @@ test('TOD with the saved shared optimal sorts by faults, proximity, then shorter
   const view=liveStandings({name:'0,90 m · TOD'},rows,[{entry_key:'unknown-time',part:1,status:'pending',known_faults:0}],
     {'1':{sharedAllowed:78,sharedOptimal:68}});
   assert.equal(view.todUsesOptimal,true);
+  assert.deepEqual(view.optimalTimes,[{group:'shared',seconds:68}]);
   assert.deepEqual(view.groups[0].ranked.map(r=>[r.key,r.first.faults]),[
     ['zero-exact',0],['zero-under',0],['zero-over',0],['zero-far',0],['unknown-time',0],
     ['excess-allowed',1],['four-exact',4],
@@ -91,6 +92,7 @@ test('TOD uses each group’s optimal time and retains category separation',()=>
   const rows=[shot('school-nearer-third',0,68,{category:'Escuela Mayor'}),shot('school-on-optimal',0,64,{category:'Escuela Mayor'}),
     shot('third-nearer-school',0,64,{category:'Tercera Mayor'}),shot('third-on-optimal',0,68,{category:'Tercera Mayor'})];
   const view=liveStandings({name:'0,90 m · TOD'},rows,[],{'1':{schoolOptimal:64,thirdOptimal:68}});
+  assert.deepEqual(view.optimalTimes,[{group:'school',seconds:64},{group:'third',seconds:68}]);
   assert.deepEqual(view.groups.map(g=>g.ranked.map(r=>r.key)),[
     ['school-on-optimal','school-nearer-third'],['third-on-optimal','third-nearer-school'],
   ]);

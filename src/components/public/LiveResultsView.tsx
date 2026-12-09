@@ -9,6 +9,7 @@ import { liveStandings, liveStatusLabels, type LiveOutcome, type LiveScore, type
 import { SponsorSection } from './SponsorSection';
 
 type Snapshot = {
+  finishedAt: string | null;
   entries: StandingsEntry[];
   current?: StandingsEntry;
   outcomes: LiveOutcome[];
@@ -18,7 +19,7 @@ type State = { status: 'loading' | 'closed' | 'official' | 'error' } | { status:
 
 async function readSnapshot(classId: string, signal: AbortSignal): Promise<State> {
   const [snap, official, pdf] = await Promise.all([
-    supabase.from('live_start_snapshots').select('version_id,entries').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+    supabase.from('live_start_snapshots').select('version_id,entries,finished_at').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('result_lists').select('version_id').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('documents').select('id').eq('class_id',classId).eq('type','RESULT').limit(1).abortSignal(signal),
   ]);
@@ -46,7 +47,7 @@ async function readSnapshot(classId: string, signal: AbortSignal): Promise<State
   ];
   const currentKey = manualTracking.data?.current_manual_id ? 'm:'+manualTracking.data.current_manual_id
     : tracking.data?.current_position != null ? 'p:'+tracking.data.current_position : null;
-  return { status: 'live', snapshot: { entries, current:entries.find(row=>row.key===currentKey && !row.absent),
+  return { status: 'live', snapshot: { finishedAt:snap.data.finished_at ?? null, entries, current:entries.find(row=>row.key===currentKey && !row.absent),
     outcomes:(outcomes.data ?? []) as LiveOutcome[], limits:limit.data?.settings ?? {} } };
 }
 
@@ -147,13 +148,19 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
       <div className={embedded ? 'mt-4' : 'mt-4 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6'}>
         <p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry?.number}</p>
         <h1 className="font-display text-2xl font-bold text-[#123E59] break-words">{entry?.name || 'Resultados en vivo'}</h1>
-        <p className="mt-2 text-sm font-bold text-[#A61E4D]">Resultados provisorios · No oficiales</p>
+        <p className="mt-2 text-sm font-bold text-[#A61E4D]">Resultados provisorios · No oficiales{snap?.finishedAt && <> · <span>Prueba terminada</span></>}</p>
+        {!!results?.optimalTimes.length && <p className="mt-1 text-sm font-semibold text-[#123E59]">
+          Tiempo óptimo: {results.optimalTimes.map(({group, seconds}) =>
+            (results.optimalTimes.length > 1 ? (({school:'Escuela', third:'Tercera', shared:'General'} as Record<string,string>)[group] + ' ') : '')
+            + new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(seconds) + ' s'
+          ).join(' · ')}
+        </p>}
         {results && snap ? <div className="mt-5 space-y-4">
           <button type="button" onClick={copyLiveLink} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm font-bold text-[#123E59]">
             <Link2 size={16} aria-hidden="true"/>Copiar enlace al vivo
           </button>
           <span className="ml-2 text-sm text-neutral-700" role="status">{copiedClass === classId ? 'Enlace copiado' : ''}</span>
-          <section className={card+' bg-rose-50'}><h2 className={heading}>En pista</h2>{snap.current ? <ResultsRows rows={[{...snap.current, first: emptyScore, second: emptyScore}]} labels={results.labels} twoPhases={results.twoPhases} current/>:<p className="text-sm text-neutral-600">Sin binomio en pista.</p>}</section>
+          {!snap.finishedAt && <section className={card+' bg-rose-50'}><h2 className={heading}>En pista</h2>{snap.current ? <ResultsRows rows={[{...snap.current, first: emptyScore, second: emptyScore}]} labels={results.labels} twoPhases={results.twoPhases} current/>:<p className="text-sm text-neutral-600">Sin binomio en pista.</p>}</section>}
           <section className={card}><h2 className={heading}>Clasificación provisoria</h2>
             {results.isTod && <p className="text-sm text-neutral-600">{results.todUsesOptimal
               ? 'Orden provisorio por faltas y cercanía al tiempo óptimo cuando está disponible.'

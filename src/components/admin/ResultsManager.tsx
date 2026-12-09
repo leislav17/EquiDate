@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { LiveFinishControl } from './LiveFinishControl';
 import { eventDiscipline } from '../../utils/disciplines';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { supabase } from '../../lib/supabase';
@@ -16,6 +17,7 @@ export function ResultsManager({ eventId, classId, mode = 'all', onDirtyChange, 
   const [message, setMessage] = useState('');
   const [history, setHistory] = useState<ResultVersion[]>([]);
   const [historyClass, setHistoryClass] = useState('');
+  const [liveClass, setLiveClass] = useState('');
   useEffect(() => { onDirtyChange?.(Boolean(text.trim())); }, [text, onDirtyChange]);
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   const discipline = eventDiscipline(events.find(event => event.id === eventId));
@@ -51,6 +53,16 @@ export function ResultsManager({ eventId, classId, mode = 'all', onDirtyChange, 
     <p className="text-sm text-neutral-600">También podés agregar un PDF por prueba. Si hay resultado estructurado, el PDF queda disponible para descargar; si solo hay PDF, se abre como siempre.</p>
     <p className="text-sm text-neutral-600">Conservá la categoría, la definición, los tiempos permitidos u óptimos y la diferencia al óptimo cuando estén publicados. Los puestos en rojo se marcan como clasificados solo al comprobar el original. Las columnas y tablas del campeonato no se importan.</p>
     </>}
+    {mode !== 'import' && discipline === 'jumping' && <details className="rounded-xl border border-neutral-200 p-3">
+      <summary className="cursor-pointer py-2 font-semibold text-[#123E59]">Estado de la prueba en vivo</summary>
+      {!classId && <label className="block py-2 text-sm">Prueba
+        <select value={liveClass} onChange={e => setLiveClass(e.target.value)} className="mt-1 block min-h-11 max-w-full rounded border border-neutral-300 px-2">
+          <option value="">Elegí una prueba</option>
+          {targets.map(c => <option key={c.id} value={c.id}>{label(c.id)}</option>)}
+        </select>
+      </label>}
+      {(classId || liveClass) && <LiveFinishControl key={classId || liveClass} eventId={eventId} classId={classId || liveClass}/>}
+    </details>}
     {resultsError && <p role="alert" className="text-red-700">{resultsError}</p>}
     {mode !== 'import' && <div className="divide-y divide-neutral-100">{targets.filter(c => !classId || c.id === classId).map(c => {
       const list = publishedResults(c.id, resultHeads, resultVersions);

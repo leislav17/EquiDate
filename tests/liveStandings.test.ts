@@ -59,7 +59,8 @@ test('TOD sorts known faults with no time tie-break or provisional place; unreco
     {entry_key:'unknown',part:1,status:'pending',known_faults:null},
     {entry_key:'retired',part:1,status:'retired',known_faults:null},
   ],{});
-  assert.equal(view.byFaultsOnly,true);
+  assert.equal(view.isTod,true);
+  assert.equal(view.todUsesOptimal,false);
   assert.deepEqual(view.groups[0].ranked.map(r=>[r.key,r.rank,r.first.faults,r.first.seconds]),[
     ['zero-slow',undefined,0,72],['zero-fast',undefined,0,57],['zero-no-time',undefined,0,null],
     ['four',undefined,4,65],['eight',undefined,8,50],
@@ -68,4 +69,29 @@ test('TOD sorts known faults with no time tie-break or provisional place; unreco
     ['unknown','Pendiente'],['due','Sin resultado'],['missing-category','Sin categoría'],
   ]);
   assert.deepEqual(view.groups[0].terminal.map(r=>[r.key,r.rank]),[['retired',undefined]]);
+});
+
+test('TOD with the saved shared optimal sorts by faults, proximity, then shorter time when equally close',()=>{
+  const rows=[
+    shot('zero-far',0,55,{category:'3MY'}),shot('zero-over',0,69.11,{category:'3MY'}),
+    shot('four-exact',4,68,{category:'3MY'}),shot('zero-under',0,66.89,{category:'3MY'}),
+    shot('zero-exact',0,68,{category:'3MY'}),shot('unknown-time',0,0,{category:'3MY',mark:null}),
+    shot('excess-allowed',0,79,{category:'3MY'}),
+  ];
+  const view=liveStandings({name:'0,90 m · TOD'},rows,[{entry_key:'unknown-time',part:1,status:'pending',known_faults:0}],
+    {'1':{sharedAllowed:78,sharedOptimal:68}});
+  assert.equal(view.todUsesOptimal,true);
+  assert.deepEqual(view.groups[0].ranked.map(r=>[r.key,r.first.faults]),[
+    ['zero-exact',0],['zero-under',0],['zero-over',0],['zero-far',0],['unknown-time',0],
+    ['excess-allowed',1],['four-exact',4],
+  ]);
+});
+
+test('TOD uses each group’s optimal time and retains category separation',()=>{
+  const rows=[shot('school-nearer-third',0,68,{category:'Escuela Mayor'}),shot('school-on-optimal',0,64,{category:'Escuela Mayor'}),
+    shot('third-nearer-school',0,64,{category:'Tercera Mayor'}),shot('third-on-optimal',0,68,{category:'Tercera Mayor'})];
+  const view=liveStandings({name:'0,90 m · TOD'},rows,[],{'1':{schoolOptimal:64,thirdOptimal:68}});
+  assert.deepEqual(view.groups.map(g=>g.ranked.map(r=>r.key)),[
+    ['school-on-optimal','school-nearer-third'],['third-on-optimal','third-nearer-school'],
+  ]);
 });

@@ -29,7 +29,7 @@ function sortAndRank(rows: Row[], part: 'first' | 'second', offset = 0): Row[] {
 export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes: LiveOutcome[], limits: LiveTimeLimits) {
   const { jumpOff, qualifiedSecond, twoPhases } = liveParts(rules);
   const behavior = rules.catalog?.definition.behavior;
-  const byFaultsOnly = behavior === 'TOD' || (!behavior && !twoPhases &&
+  const isTod = behavior === 'TOD' || (!behavior && !twoPhases &&
     /(?:^|[^a-z])(?:tod|tiempo [oó]ptimo directo)(?:$|[^a-z])/i.test(`${rules.name ?? ''} ${rules.description ?? ''}`));
   // Do not guess the judging formula for legacy/other formats.
   const againstClock = behavior === 'TD' || (!behavior && !twoPhases &&
@@ -39,21 +39,44 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   const height = rules.catalog?.heightCm ?? liveClassHeight(rules.name, rules.description);
   const category = (row: StandingsEntry) => clean(liveCategoryName(rules.catalog, row.category)) || clean(row.category);
   const byOutcome = new Map(outcomes.map(outcome => [`${outcome.entry_key}:${outcome.part}`, outcome]));
-  const allowances = ([1, 2] as const).map(part => {
+  const partTimes = ([1, 2] as const).map(part => {
     const partHeight = part === 2 ? rules.catalog?.secondHeightCm ?? height : height;
     const times = resolvePartTimes(limits[part], partHeight);
     const groups = new Set(entries.map(row => timeGroup(category(row), partHeight)));
     if (times.sharedAllowed == null && groups.has('school') !== groups.has('third'))
       times.sharedAllowed = groups.has('school') ? times.schoolAllowed : times.thirdAllowed;
-    return (row: StandingsEntry) => times[`${timeGroup(category(row), partHeight)}Allowed`];
+    if (times.sharedOptimal == null && groups.has('school') !== groups.has('third'))
+      times.sharedOptimal = groups.has('school') ? times.schoolOptimal : times.thirdOptimal;
+    return { times, partHeight };
   });
+  const optimalFor = (row: StandingsEntry) => {
+    const { times, partHeight } = partTimes[0];
+    return times[`${timeGroup(category(row), partHeight)}Optimal`] ?? times.sharedOptimal;
+  };
+  const hasOptimal = (row: StandingsEntry) => {
+    const optimal = optimalFor(row);
+    return optimal != null && Number.isFinite(optimal) && optimal > 0;
+  };
+  const compareTod = (a: Row, b: Row) => {
+    const faults = a.first.faults! - b.first.faults!;
+    if (faults || !hasOptimal(a) || !hasOptimal(b)) return faults;
+    if (a.first.seconds == null) return b.first.seconds == null ? 0 : 1;
+    if (b.first.seconds == null) return -1;
+    // Marks have hundredth-second precision. Integer arithmetic keeps equal distances tied.
+    const aTime = Math.round(a.first.seconds * 100), bTime = Math.round(b.first.seconds * 100);
+    const aDistance = Math.abs(aTime - Math.round(optimalFor(a)! * 100));
+    const bDistance = Math.abs(bTime - Math.round(optimalFor(b)! * 100));
+    return aDistance - bDistance || aTime - bTime;
+  };
+  const todUsesOptimal = isTod && entries.some(row => !row.absent && hasOptimal(row));
   const score = (row: StandingsEntry, part: 1 | 2): LiveScore => {
     if (part === 2 && (!twoPhases || (qualifiedSecond && !row.qualified))) return { faults: null, seconds: null };
     const exception = byOutcome.get(`${row.key}:${part}`);
     if (exception) return { faults: exception.known_faults, seconds: null, status: exception.status };
     const faults = part === 1 ? row.mark?.obstacle_faults : row.mark?.phase2_faults;
     const seconds = part === 1 ? row.mark?.time_seconds : row.mark?.phase2_seconds;
-    const total = totalLiveFaults(faults, seconds, allowances[part - 1](row));
+    const { times, partHeight } = partTimes[part - 1];
+    const total = totalLiveFaults(faults, seconds, times[`${timeGroup(category(row), partHeight)}Allowed`]);
     return { faults: total === '' ? null : total, seconds: seconds == null ? null : Number(seconds) };
   };
   const pending: Row[] = [];
@@ -77,7 +100,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
       continue;
     }
     const missingMark = [first, second].some(s => s.status === 'pending' || (attempted(s) && !s.status && !complete(s)));
-    if (!label || (missingMark && !(byFaultsOnly && first.faults != null))) {
+    if (!label || (missingMark && !(isTod && first.faults != null))) {
       row.reason = [!label ? 'Sin categoría' : '', missingMark ? 'Pendiente' : ''].filter(Boolean).join(' · ');
       pending.push(row);
       continue;
@@ -91,10 +114,10 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   for (const [key, group] of terminal) {
     if (!groups.has(key)) groups.set(key, { label: group.label, rows: [] });
   }
-  return { labels, twoPhases, byFaultsOnly, configured: jumpOff || againstClock, pending, groups: [...groups].map(([key, {label, rows}]) => {
+  return { labels, twoPhases, isTod, todUsesOptimal, configured: jumpOff || againstClock, pending, groups: [...groups].map(([key, {label, rows}]) => {
     const selected = entries.filter(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label));
     const jumping = jumpOff && selected.some(row => attempted(score(row, 2)));
-    const eligible = rows.filter(row => byFaultsOnly ? row.first.faults != null : complete(row.first));
+    const eligible = rows.filter(row => isTod ? row.first.faults != null : complete(row.first));
     const lastRows = (count: number) => (terminal.get(key)?.entries ?? []).sort((a,b) => a.order-b.order)
       .map(({row}, i) => label && (jumpOff || againstClock) ? { ...row, rank: count + i + 1 } : row);
     if (jumping) {
@@ -102,7 +125,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
         waiting: eligible.filter(row => row.qualified && !complete(row.second)),
         initial: sortAndRank(eligible.filter(row => !row.qualified), 'first', selected.length), terminal: lastRows(selected.length + eligible.filter(row => !row.qualified).length) };
     }
-    return { label: label || 'Sin categoría', jumping, ranked: byFaultsOnly ? [...eligible].sort((a, b) => a.first.faults! - b.first.faults!)
+    return { label: label || 'Sin categoría', jumping, ranked: isTod ? [...eligible].sort(compareTod)
       : jumpOff || againstClock ? sortAndRank(eligible, 'first') : eligible,
       waiting: [], initial: [], terminal: lastRows(eligible.length) };
   }) };

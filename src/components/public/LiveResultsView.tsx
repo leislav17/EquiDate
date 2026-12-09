@@ -155,8 +155,10 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
           <span className="ml-2 text-sm text-neutral-700" role="status">{copiedClass === classId ? 'Enlace copiado' : ''}</span>
           <section className={card+' bg-rose-50'}><h2 className={heading}>En pista</h2>{snap.current ? <ResultsRows rows={[{...snap.current, first: emptyScore, second: emptyScore}]} labels={results.labels} twoPhases={results.twoPhases} current/>:<p className="text-sm text-neutral-600">Sin binomio en pista.</p>}</section>
           <section className={card}><h2 className={heading}>Clasificación provisoria</h2>
-            {results.byFaultsOnly && <p className="text-sm text-neutral-600">Orden provisorio por faltas, sin desempatar por tiempo.</p>}
-            {!results.configured && <p className="text-sm text-neutral-600">Marcas sin puesto: la clasificación automática todavía no está definida para este formato.</p>}
+            {results.isTod && <p className="text-sm text-neutral-600">{results.todUsesOptimal
+              ? 'Orden provisorio por faltas y cercanía al tiempo óptimo cuando está disponible.'
+              : 'Orden provisorio por faltas, sin desempatar por tiempo.'}</p>}
+            {!results.configured && !results.isTod && <p className="text-sm text-neutral-600">Marcas sin puesto: la clasificación automática todavía no está definida para este formato.</p>}
             {!results.groups.length && <p className="text-sm text-neutral-600">Todavía no hay resultados para mostrar.</p>}
             {results.groups.map(group=><div className="mt-4" key={group.label}>
               <h3 className="font-bold text-[#123E59]">{group.label}</h3>

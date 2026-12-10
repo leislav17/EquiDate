@@ -19,27 +19,81 @@ test('1D ranks completed jump-off separately, keeps waiters unranked and initial
   assert.deepEqual(view.groups[0].waiting.map(r=>[r.key,r.rank]),[['c',undefined]]);
   assert.equal(view.groups[0].initial[0].rank,4);
   const retired=liveStandings({name:'1,45 m · 1D'},rows,[{entry_key:'b',part:2,status:'retired',known_faults:null}],{});
-  assert.equal(retired.withoutPlace[0].first.seconds,66);
-  assert.equal(retired.withoutPlace[0].rank,undefined);
+  assert.equal(retired.groups[0].terminal[0].first.seconds,66);
+  assert.equal(retired.groups[0].terminal[0].rank,5);
 });
 
 test('missing category, explicit pending and RET/ELIM do not acquire a scored position',()=>{
   const rows=[shot('a',4,74,{category:''}),shot('b',0,70,{mark:null}),shot('c',0,70,{mark:null}),shot('d',0,70,{mark:null}),shot('e',0,70,{mark:null})];
   const outcomes:LiveOutcome[]=[{entry_key:'b',part:1,status:'pending',known_faults:0},{entry_key:'c',part:1,status:'retired',known_faults:null},{entry_key:'d',part:1,status:'eliminated',known_faults:null}];
   const view=liveStandings({name:'TD'},rows,outcomes,{});
-  assert.deepEqual(view.pending.map(r=>[r.key,r.rank,r.first.faults,r.first.seconds]),[['a',undefined,4,74],['b',undefined,0,null]]);
-  assert.deepEqual(view.withoutPlace.map(r=>[r.key,r.first.status]),[['c','retired'],['d','eliminated']]);
-  assert.equal(view.groups.length,0);
+  assert.deepEqual(view.pending.map(r=>[r.key,r.rank,r.first.faults,r.first.seconds]),[['a',undefined,4,74],['b',undefined,0,null],['e',undefined,null,null]]);
+  assert.deepEqual(view.groups[0].terminal.map(r=>[r.key,r.first.status,r.rank]),[['c','retired',1],['d','eliminated',2]]);
   assert.equal(liveStandings({name:'TOD'},[shot('f',0,70)],[],{}).groups[0].ranked[0].rank,undefined);
 });
 
 
-test('RET and ELIM follow recording order at the end, even across categories or out of entry order',()=>{
-  const view=liveStandings({name:'TD'},[shot('first',0,45,{mark:null}),shot('second',0,45,{category:'',mark:null}),shot('scored',0,70)],[
+test('RET and ELIM close the same results table by recording order; missing category stays separate',()=>{
+  const view=liveStandings({name:'TD'},[shot('first',0,45,{mark:null}),shot('second',0,45,{mark:null}),shot('scored',0,70,{club:'CAE'}),shot('unknown-category',0,45,{category:'',mark:null})],[
     {entry_key:'first',part:1,status:'retired',known_faults:null,recorded_order:12},
     {entry_key:'second',part:1,status:'eliminated',known_faults:null,recorded_order:3},
+    {entry_key:'unknown-category',part:1,status:'retired',known_faults:null,recorded_order:1},
   ],{});
   assert.deepEqual(view.groups[0].ranked.map(x=>x.key),['scored']);
-  assert.deepEqual(view.withoutPlace.map(x=>[x.key,x.first.status,x.rank]),[['second','eliminated',undefined],['first','retired',undefined]]);
+  assert.equal(view.groups[0].ranked[0].club,'CAE');
+  assert.deepEqual(view.groups[0].terminal.map(x=>[x.key,x.first.status,x.rank]),[['second','eliminated',2],['first','retired',3]]);
+  assert.deepEqual(view.groups[1].terminal.map(x=>[x.key,x.rank]),[['unknown-category',undefined]]);
   assert.equal(view.pending.length,0);
+});
+
+test('TOD sorts known faults with no time tie-break or provisional place; unrecorded pairs stay pending',()=>{
+  const rows=[
+    shot('four',4,65),shot('zero-slow',0,72),shot('zero-fast',0,57),
+    shot('zero-no-time',0,0,{mark:null}),shot('eight',8,50),
+    shot('unknown',0,0,{mark:null}),shot('due',0,0,{mark:null}),
+    shot('missing-category',0,50,{category:''}),shot('retired',0,0,{mark:null}),
+    shot('no-show',0,0,{mark:null,absent:true}),
+  ];
+  const view=liveStandings({name:'0,90 m · TOD'},rows,[
+    {entry_key:'zero-no-time',part:1,status:'pending',known_faults:0},
+    {entry_key:'unknown',part:1,status:'pending',known_faults:null},
+    {entry_key:'retired',part:1,status:'retired',known_faults:null},
+  ],{});
+  assert.equal(view.isTod,true);
+  assert.equal(view.todUsesOptimal,false);
+  assert.deepEqual(view.groups[0].ranked.map(r=>[r.key,r.rank,r.first.faults,r.first.seconds]),[
+    ['zero-slow',undefined,0,72],['zero-fast',undefined,0,57],['zero-no-time',undefined,0,null],
+    ['four',undefined,4,65],['eight',undefined,8,50],
+  ]);
+  assert.deepEqual(view.pending.map(r=>[r.key,r.reason]),[
+    ['unknown','Pendiente'],['due','Sin resultado'],['missing-category','Sin categoría'],
+  ]);
+  assert.deepEqual(view.groups[0].terminal.map(r=>[r.key,r.rank]),[['retired',undefined]]);
+});
+
+test('TOD with the saved shared optimal sorts by faults, proximity, then shorter time when equally close',()=>{
+  const rows=[
+    shot('zero-far',0,55,{category:'3MY'}),shot('zero-over',0,69.11,{category:'3MY'}),
+    shot('four-exact',4,68,{category:'3MY'}),shot('zero-under',0,66.89,{category:'3MY'}),
+    shot('zero-exact',0,68,{category:'3MY'}),shot('unknown-time',0,0,{category:'3MY',mark:null}),
+    shot('excess-allowed',0,79,{category:'3MY'}),
+  ];
+  const view=liveStandings({name:'0,90 m · TOD'},rows,[{entry_key:'unknown-time',part:1,status:'pending',known_faults:0}],
+    {'1':{sharedAllowed:78,sharedOptimal:68}});
+  assert.equal(view.todUsesOptimal,true);
+  assert.deepEqual(view.optimalTimes,[{group:'shared',seconds:68}]);
+  assert.deepEqual(view.groups[0].ranked.map(r=>[r.key,r.first.faults]),[
+    ['zero-exact',0],['zero-under',0],['zero-over',0],['zero-far',0],['unknown-time',0],
+    ['excess-allowed',1],['four-exact',4],
+  ]);
+});
+
+test('TOD uses each group’s optimal time and retains category separation',()=>{
+  const rows=[shot('school-nearer-third',0,68,{category:'Escuela Mayor'}),shot('school-on-optimal',0,64,{category:'Escuela Mayor'}),
+    shot('third-nearer-school',0,64,{category:'Tercera Mayor'}),shot('third-on-optimal',0,68,{category:'Tercera Mayor'})];
+  const view=liveStandings({name:'0,90 m · TOD'},rows,[],{'1':{schoolOptimal:64,thirdOptimal:68}});
+  assert.deepEqual(view.optimalTimes,[{group:'school',seconds:64},{group:'third',seconds:68}]);
+  assert.deepEqual(view.groups.map(g=>g.ranked.map(r=>r.key)),[
+    ['school-on-optimal','school-nearer-third'],['third-on-optimal','third-nearer-school'],
+  ]);
 });

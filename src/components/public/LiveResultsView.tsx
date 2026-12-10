@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Link2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useEquestrian } from '../../context/EquestrianContext';
 import type { StartEntry } from '../../utils/startLists';
@@ -10,9 +10,10 @@ import { LiveTrackStatus } from './LiveTrackStatus';
 import { SponsorSection } from './SponsorSection';
 
 type Snapshot = {
+  finishedAt: string | null;
+  maintenance: boolean;
   entries: StandingsEntry[];
   current?: StandingsEntry;
-  maintenance: boolean;
   outcomes: LiveOutcome[];
   limits: LiveTimeLimits;
 };
@@ -20,7 +21,7 @@ type State = { status: 'loading' | 'closed' | 'official' | 'error' } | { status:
 
 async function readSnapshot(classId: string, signal: AbortSignal): Promise<State> {
   const [snap, official, pdf] = await Promise.all([
-    supabase.from('live_start_snapshots').select('version_id,entries').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+    supabase.from('live_start_snapshots').select('version_id,entries,finished_at').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('result_lists').select('version_id').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('documents').select('id').eq('class_id',classId).eq('type','RESULT').limit(1).abortSignal(signal),
   ]);
@@ -31,7 +32,7 @@ async function readSnapshot(classId: string, signal: AbortSignal): Promise<State
   const [marks, tracking, manual, manualTracking, qualifiers, limit, outcomes, maintenance] = await Promise.all([
     id ? supabase.from('provisional_live_results').select('position,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal) : {data:[],error:null},
     id ? supabase.from('live_tracking').select('current_position,no_shows').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal).maybeSingle() : {data:null,error:null},
-    supabase.from('manual_live_entries').select('id,rider,horse,category,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).order('created_at').abortSignal(signal),
+    supabase.from('manual_live_entries').select('id,rider,horse,category,club,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).order('created_at').abortSignal(signal),
     supabase.from('manual_live_tracking').select('current_manual_id,no_shows').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('live_second_round_qualifiers').select('entry_key').eq('class_id',classId).abortSignal(signal),
     supabase.from('live_time_limits').select('settings').eq('class_id',classId).abortSignal(signal).maybeSingle(),
@@ -49,33 +50,81 @@ async function readSnapshot(classId: string, signal: AbortSignal): Promise<State
   ];
   const currentKey = manualTracking.data?.current_manual_id ? 'm:'+manualTracking.data.current_manual_id
     : tracking.data?.current_position != null ? 'p:'+tracking.data.current_position : null;
-  return { status: 'live', snapshot: { entries, maintenance:!!maintenance.data, current:entries.find(row=>row.key===currentKey && !row.absent),
+  return { status: 'live', snapshot: { maintenance:!!maintenance.data, finishedAt:snap.data.finished_at ?? null, entries, current:entries.find(row=>row.key===currentKey && !row.absent),
     outcomes:(outcomes.data ?? []) as LiveOutcome[], limits:limit.data?.settings ?? {} } };
 }
 
-function Mark({ score, label }: {score:LiveScore;label:string}) {
-  if (!score.status && score.faults == null && score.seconds == null) return null;
-  return <div className="text-sm tabular-nums"><span className="font-semibold">{label}: </span>
-    {score.status ? <>{liveStatusLabels[score.status]}{score.faults != null ? ` · ${score.faults} faltas de obstáculos` : ''}</>
-      : <>{score.faults != null ? `${score.faults} faltas` : ''}{score.seconds != null ? ` · ${score.seconds.toFixed(2).replace('.',',')} s` : ''}</>}
-  </div>;
+const emptyScore: LiveScore = { faults: null, seconds: null };
+const valueCell = 'px-0.5 py-5 border-b border-neutral-200 align-top text-center tabular-nums text-xs sm:text-sm break-words';
+
+function ScoreCells({ score }: { score: LiveScore }) {
+  const status = score.status ? liveStatusLabels[score.status] : null;
+  return <>
+    <td className={valueCell}>{score.faults ?? status ?? ''}</td>
+    <td className={valueCell}>{score.seconds != null ? score.seconds.toFixed(2).replace('.', ',') : score.faults != null ? status : ''}</td>
+  </>;
 }
 
-function ResultsRows({ rows, labels }: {rows:(StandingsEntry&{first:LiveScore;second:LiveScore;rank?:number;reason?:string})[]; labels:{first:string;second:string}}) {
-  return <ul className="mt-2 divide-y divide-neutral-200">
-    {rows.map(row => <li key={row.key} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2.5">
-      {row.rank != null && <span className="min-w-8 font-extrabold tabular-nums text-[#A61E4D]">{row.rank}°</span>}
-      <div className="min-w-40 flex-1 break-words"><p className="font-bold text-[#123E59]">{row.rider}</p><p className="text-sm text-neutral-700">{row.horse}</p>
-        {row.reason && <p className="text-sm font-semibold text-[#A61E4D]">{row.reason}</p>}</div>
-      <div className="min-w-32"><Mark score={row.first} label={labels.first}/><Mark score={row.second} label={labels.second}/></div>
-    </li>)}
-  </ul>;
+function ResultsRows({ rows, labels, twoPhases, current }: {
+  rows: (StandingsEntry & { first: LiveScore; second: LiveScore; rank?: number; reason?: string; section?: string })[];
+  labels: { first: string; second: string };
+  twoPhases: boolean;
+  current?: boolean;
+}) {
+  return <div className="mt-2 w-full min-w-0 overflow-x-auto">
+    <table className="w-full table-fixed border-separate border-spacing-0 text-left text-sm">
+      <colgroup><col className={twoPhases ? 'w-[42%]' : 'w-[56%]'}/><col/><col/>{twoPhases && <><col/><col/></>}</colgroup>
+      <thead className="bg-[#123E59] text-white text-[9px] sm:text-xs uppercase font-semibold">
+        <tr>
+          <th rowSpan={2} scope="col" className="px-2 py-3 rounded-l-lg break-words">Jinete / Caballo / Categoría</th>
+          <th colSpan={2} scope="colgroup" className={twoPhases ? 'px-0.5 pt-3 text-center' : 'px-0.5 pt-3 text-center rounded-tr-lg'}>{labels.first}</th>
+          {twoPhases && <th colSpan={2} scope="colgroup" className="px-0.5 pt-3 text-center rounded-tr-lg">{labels.second}</th>}
+        </tr>
+        <tr>
+          <th scope="col" className="px-0.5 pb-3 text-center">Faltas</th>
+          <th scope="col" className={twoPhases ? 'px-0.5 pb-3 text-center' : 'px-0.5 pb-3 text-center rounded-br-lg'}>Tiempo</th>
+          {twoPhases && <><th scope="col" className="px-0.5 pb-3 text-center">Faltas</th><th scope="col" className="px-0.5 pb-3 text-center rounded-br-lg">Tiempo</th></>}
+        </tr>
+      </thead>
+      <tbody>{rows.map(row => <React.Fragment key={row.key}>
+        {row.section && <tr><th colSpan={twoPhases ? 5 : 3} className="bg-neutral-100 px-2 py-2 text-xs text-[#123E59]">{row.section}</th></tr>}
+        <tr className={current ? 'bg-rose-200' : ''}>
+        <td className="px-2 py-5 border-b border-neutral-200 align-top text-sm sm:text-base leading-snug break-words [overflow-wrap:anywhere]">
+          <span className="block font-bold text-[#123E59]">{row.rank != null && <span className="mr-1 text-[#A61E4D]">{row.rank}°</span>}{row.rider}</span>
+          <span className="block mt-1 text-neutral-700">{row.horse}</span>
+          {row.category && <span className="block mt-1 text-xs sm:text-sm text-neutral-500">{row.category}</span>}
+          {row.club?.trim() && <span className="block mt-1 text-xs sm:text-sm text-neutral-500">{row.club.trim()}</span>}
+          {row.reason && row.reason !== row.category && <span className="block mt-1 text-xs font-semibold text-[#A61E4D]">{row.reason}</span>}
+        </td>
+        <ScoreCells score={row.first}/>
+        {twoPhases && <ScoreCells score={row.second}/>}
+      </tr></React.Fragment>)}</tbody>
+    </table>
+  </div>;
 }
 
 export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?:()=>void}> = ({classId,embedded=false,onBack}) => {
   const {classes,events,setSelectedEventId}=useEquestrian();
   const entry=classes.find(c=>c.id===classId);
   const [state,setState] = useState<State>({status:'loading'});
+  const [copiedClass, setCopiedClass] = useState<string | null>(null);
+  const copyLiveLink = async () => {
+    const url = new URL(window.location.href);
+    const event = events.find(item => item.id === entry?.eventId);
+    if (event?.slug) {
+      url.pathname = `/${encodeURIComponent(event.slug)}/live-results/${classId}`;
+      url.search = '';
+      url.hash = '';
+    } else {
+      url.hash = `live-results/${classId}`;
+    }
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setCopiedClass(classId);
+    } catch {
+      window.prompt('Copiá el enlace al vivo', url.href);
+    }
+  };
   useEffect(()=>{
     let active=true;
     let controller:AbortController;
@@ -102,23 +151,38 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
       <div className={embedded ? 'mt-4' : 'mt-4 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6'}>
         <p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry?.number}</p>
         <h1 className="font-display text-2xl font-bold text-[#123E59] break-words">{entry?.name || 'Resultados en vivo'}</h1>
-        <p className="mt-2 text-sm font-bold text-[#A61E4D]">Resultados provisorios · No oficiales</p>
+        <p className="mt-2 text-sm font-bold text-[#A61E4D]">Resultados provisorios · No oficiales{snap?.finishedAt && <> · <span>Prueba terminada</span></>}</p>
+        {!!results?.optimalTimes.length && <p className="mt-1 text-sm font-semibold text-[#123E59]">
+          Tiempo óptimo: {results.optimalTimes.map(({group, seconds}) =>
+            (results.optimalTimes.length > 1 ? (({school:'Escuela', third:'Tercera', shared:'General'} as Record<string,string>)[group] + ' ') : '')
+            + new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(seconds) + ' s'
+          ).join(' · ')}
+        </p>}
         {results && snap ? <div className="mt-5 space-y-4">
-          <LiveTrackStatus maintenance={snap.maintenance} current={snap.current} />
+          <button type="button" onClick={copyLiveLink} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm font-bold text-[#123E59]">
+            <Link2 size={16} aria-hidden="true"/>Copiar enlace al vivo
+          </button>
+          <span className="ml-2 text-sm text-neutral-700" role="status">{copiedClass === classId ? 'Enlace copiado' : ''}</span>
+          {!snap.finishedAt && (snap.maintenance ? <LiveTrackStatus maintenance={true} /> : <section className={card+' bg-rose-50'}><h2 className={heading}>En pista</h2>{snap.current ? <ResultsRows rows={[{...snap.current, first: emptyScore, second: emptyScore}]} labels={results.labels} twoPhases={results.twoPhases} current/>:<p className="text-sm text-neutral-600">Sin binomio en pista.</p>}</section>)}
           <section className={card}><h2 className={heading}>Clasificación provisoria</h2>
-            {!results.configured && <p className="text-sm text-neutral-600">Marcas sin puesto: la clasificación automática todavía no está definida para este formato.</p>}
-            {!results.groups.length && !results.withoutPlace.length && <p className="text-sm text-neutral-600">Todavía no hay resultados para mostrar.</p>}
+            {results.isTod && <p className="text-sm text-neutral-600">{results.todUsesOptimal
+              ? 'Orden provisorio por faltas y cercanía al tiempo óptimo cuando está disponible.'
+              : 'Orden provisorio por faltas, sin desempatar por tiempo.'}</p>}
+            {!results.configured && !results.isTod && <p className="text-sm text-neutral-600">Marcas sin puesto: la clasificación automática todavía no está definida para este formato.</p>}
+            {!results.groups.length && <p className="text-sm text-neutral-600">Todavía no hay resultados para mostrar.</p>}
             {results.groups.map(group=><div className="mt-4" key={group.label}>
               <h3 className="font-bold text-[#123E59]">{group.label}</h3>
               {group.jumping && <p className="text-sm font-semibold text-[#A61E4D]">Desempate</p>}
-              <ResultsRows rows={group.ranked} labels={results.labels}/>
-              {!!group.waiting.length && <><p className="mt-2 text-sm font-semibold">Por correr el desempate</p><ResultsRows rows={group.waiting} labels={results.labels}/></>}
-              {!!group.initial.length && <><p className="mt-2 text-sm font-semibold">No clasificados al desempate</p><ResultsRows rows={group.initial} labels={results.labels}/></>}
+              <ResultsRows rows={[
+                ...group.ranked,
+                ...group.waiting.map((row, i) => i === 0 ? { ...row, section: 'Por correr el desempate' } : row),
+                ...group.initial.map((row, i) => i === 0 ? { ...row, section: 'No clasificados al desempate' } : row),
+                ...group.terminal,
+              ]} labels={results.labels} twoPhases={results.twoPhases}/>
             </div>)}
-            {!!results.withoutPlace.length && <div className="mt-4"><h3 className="font-bold text-[#123E59]">Sin puesto</h3><ResultsRows rows={results.withoutPlace} labels={results.labels}/></div>}
           </section>
           <section className={card}><h2 className={heading}>Resultados pendientes</h2>
-            {results.pending.length ? <ResultsRows rows={results.pending} labels={results.labels}/> : <p className="text-sm text-neutral-600">No hay resultados pendientes.</p>}
+            {results.pending.length ? <ResultsRows rows={results.pending} labels={results.labels} twoPhases={results.twoPhases}/> : <p className="text-sm text-neutral-600">No hay resultados pendientes.</p>}
           </section>
         </div> : <p className="py-6 text-sm text-neutral-600" role={state.status==='error'?'alert':'status'}>{
           state.status==='loading'?'Consultando resultados…':state.status==='official'?'Los resultados oficiales ya están disponibles en el programa del concurso.':

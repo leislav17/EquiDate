@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { parseLiveEntryLabel } from '../../utils/liveEntryPosition';
 
-export type LiveEntryEdit = { rider: string; horse: string; category?: string } &
+export type LiveEntryEdit = { rider: string; horse: string; category?: string; club?: string | null } &
   ({ id: string } | { position: number });
 
 export function ManualEntryForm({ eventId, classId, versionId, row, done, cancel }: {
@@ -32,6 +32,12 @@ export function ManualEntryForm({ eventId, classId, versionId, row, done, cancel
       return;
     }
 
+    const club = String(fields.get('club') ?? '').trim();
+    if (club.length > 300) {
+      setError('El club puede tener hasta 300 caracteres.');
+      return;
+    }
+
     let entryLabel: string | null = null;
     if (!row) {
       try {
@@ -42,20 +48,23 @@ export function ManualEntryForm({ eventId, classId, versionId, row, done, cancel
       }
     }
 
-    const body = row
-      ? {
-        action: 'live_edit_entry', eventId, classId, startVersionId: versionId || null,
-        manualId: 'id' in row ? row.id : null,
-        position: 'id' in row ? null : row.position, row: values,
-      }
-      : { action: 'manual_save', eventId, classId, row: { ...values, id: crypto.randomUUID(), entry_label: entryLabel } };
-
     submitLock.current = true;
     setBusy(true);
     setError('');
     try {
-      const { data, error: saveError } = await supabase.functions.invoke('external-assignments', { body });
-      if (saveError || !data?.success) throw new Error();
+      if (row) {
+        const { error: saveError } = await supabase.rpc('equidate_edit_live_entry_club', {
+          target_event: eventId, target_class: classId, start_version: versionId || null,
+          target_manual: 'id' in row ? row.id : null,
+          target_position: 'id' in row ? null : row.position,
+          rider_name: values.rider, horse_name: values.horse, category_name: values.category, club_name: club || null,
+        });
+        if (saveError) throw saveError;
+      } else {
+        const body = { action: 'manual_save', eventId, classId, row: { ...values, id: crypto.randomUUID(), entry_label: entryLabel } };
+        const { data, error: saveError } = await supabase.functions.invoke('external-assignments', { body });
+        if (saveError || !data?.success) throw new Error();
+      }
       done();
     } catch {
       setError('No se pudo guardar el binomio. Revisá los datos e intentá nuevamente.');
@@ -68,9 +77,10 @@ export function ManualEntryForm({ eventId, classId, versionId, row, done, cancel
       { name: 'rider', label: 'Nombre y apellido del jinete', value: row?.rider, required: true },
       { name: 'horse', label: 'Caballo', value: row?.horse, required: true },
       { name: 'category', label: 'Categoría', value: row?.category, required: true },
+      ...(row ? [{ name: 'club', label: 'Club (opcional)', value: row.club, required: false }] : []),
       ...(!row ? [{ name: 'entryLabel', label: 'Orden de ingreso (opcional)', value: '', required: false }] : []),
     ].map(field => <label key={field.name} className="text-sm w-full sm:w-auto">{field.label}
-      <input name={field.name} defaultValue={field.value ?? ''} required={field.required} maxLength={160}
+      <input name={field.name} defaultValue={field.value ?? ''} required={field.required} maxLength={field.name === 'club' ? 300 : 160}
         disabled={busy} className="block border rounded p-2 w-full sm:w-40 mt-1" />
     </label>)}
     <button type="submit" disabled={busy} className="rounded bg-[#123E59] text-white px-4 py-2 min-h-10 font-bold">

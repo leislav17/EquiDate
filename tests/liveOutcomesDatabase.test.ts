@@ -15,7 +15,7 @@ test('statuses are scoped to an authorized class, never invent a mark, advance t
       create table start_list_versions(id uuid primary key,class_id uuid,entries jsonb,unique(class_id,id));
       create table start_lists(class_id uuid primary key,version_id uuid);
       grant select on events,competition_classes,start_lists,start_list_versions to anon,authenticated;`);
-    for(const name of ['20261118151405_provisional_live_results.sql','20261119104700_live_results_two_phases.sql','20261119105343_live_tracking.sql','20261119230837_live_reorder.sql','20261120010000_manual_live_entries.sql','20261120020000_live_manual_order.sql','20261120130308_combined_live_tracking_order.sql','20261120163022_manual_live_tracking.sql','20261120124332_live_result_starts.sql','20261120170632_live_results_visibility.sql','20261120214451_double_round_qualification.sql','20261121072240_recognize_single_jump_off.sql','20261122130000_live_start_snapshot.sql','20261205003846_live_result_outcomes.sql'])
+    for(const name of ['20261118151405_provisional_live_results.sql','20261119104700_live_results_two_phases.sql','20261119105343_live_tracking.sql','20261119230837_live_reorder.sql','20261120010000_manual_live_entries.sql','20261120020000_live_manual_order.sql','20261120130308_combined_live_tracking_order.sql','20261120163022_manual_live_tracking.sql','20261120124332_live_result_starts.sql','20261120170632_live_results_visibility.sql','20261120214451_double_round_qualification.sql','20261121072240_recognize_single_jump_off.sql','20261122130000_live_start_snapshot.sql','20261205003846_live_result_outcomes.sql','20261122140000_edit_live_entry.sql','20261209124956_edit_live_entry_club.sql','20261209132419_live_class_finished.sql'])
       await db.exec(readFileSync('supabase/migrations/'+name,'utf8'));
     const u='00000000-0000-0000-0000-000000000001',e='00000000-0000-0000-0000-000000000002',c='00000000-0000-0000-0000-000000000003',v='00000000-0000-0000-0000-000000000004',m='00000000-0000-0000-0000-000000000005';
     await db.query("insert into auth.users values($1,'{\"equidate_external\":true}',null)",[u]);
@@ -28,17 +28,31 @@ test('statuses are scoped to an authorized class, never invent a mark, advance t
     await db.query("insert into manual_live_entries(id,class_id,rider,horse) values($1,$2,'Demo','Polo')",[m,c]);
     await db.query("select equidate_published_tracking_action($1,$2,$3,$4,1,'current')",[u,e,c,v]);
     const outcome=(key:string,part:number,status:string|null,faults:number|null=null)=>db.query('select equidate_live_outcome($1,\'save\',$2,$3::smallint,$4,$5)',[c,key,part,status,faults]);
+    const editClub=(position:number|null,manual:string|null,club:string|null,eventId=e)=>
+      db.query('select equidate_edit_live_entry_club($1,$2,$3,$4,$5,$6,$7,$8,$9)',[eventId,c,v,position,manual,'Demo','Polo','A',club]);
     await db.exec('set role anon');
+    await assert.rejects(editClub(1,null,'Club público'),/permission denied/i);
     assert.equal((await db.query('select * from manual_live_entries')).rows.length,0);
     await assert.rejects(outcome('p:1',1,'retired'));
     await db.exec('reset role; set role authenticated');
     await assert.rejects(outcome('p:1',1,'retired'));
     await db.query("select set_config('request.jwt.claim.sub',$1,false)",[u]);
+    await assert.rejects(editClub(1,null,'Club ajeno',v),/Concurso no autorizado/);
+    await assert.rejects(editClub(1,null,'x'.repeat(301)),/Club inválido/);
     await assert.rejects(outcome('p:77',1,'retired'));
     await assert.rejects(outcome('p:1',2,'retired'));
     await outcome(`m:${m}`,1,'eliminated');
     await outcome('p:1',1,'pending',0);
     await outcome(`m:${m}`,1,'retired');
+    await editClub(1,null,'  CAE  ');
+    await editClub(null,m,'Club manual');
+    await db.exec('reset role');
+    assert.equal((await db.query<{club:string}>("select entries->0->>'club' as club from live_start_snapshots")).rows[0].club,'CAE');
+    assert.equal((await db.query<{club:string|null}>("select entries->0->>'club' as club from start_list_versions")).rows[0].club,null);
+    assert.equal((await db.query<{club:string}>('select club from manual_live_entries')).rows[0].club,'Club manual');
+    await db.exec('set role authenticated');
+    await editClub(null,m,'  ');
+    assert.equal((await db.query<{club:string|null}>('select club from manual_live_entries')).rows[0].club,null);
     const saved = await db.query<{entry_key:string;status:string}>('select entry_key,status from live_result_outcomes order by recorded_order');
     assert.deepEqual(saved.rows,[{entry_key:`m:${m}`,status:'retired'},{entry_key:'p:1',status:'pending'}]);
     await db.exec('reset role');
@@ -54,9 +68,40 @@ test('statuses are scoped to an authorized class, never invent a mark, advance t
     await db.exec('set role authenticated');
     await outcome('p:1',2,'retired');
     await db.exec('reset role');
+    await db.exec('set role authenticated');
+    await editClub(1,null,'Club corregido después del resultado');
+    await db.exec('reset role');
+    assert.equal((await db.query<{club:string}>("select entries->0->>'club' as club from live_start_snapshots")).rows[0].club,
+      'Club corregido después del resultado');
+    assert.equal((await db.query<{status:string}>("select status from live_result_outcomes where entry_key='p:1' and part=2")).rows[0].status,'retired');
     assert.deepEqual((await db.query('select obstacle_faults,time_seconds,phase2_seconds from provisional_live_results')).rows,
       [{obstacle_faults:0,time_seconds:'55.00',phase2_seconds:null}]);
+    const setFinished=(value:boolean|null,eventId=e)=>
+      db.query<{state:{started:boolean;finished_at:string|null}}>('select equidate_live_class_finished($1,$2,$3) as state',[eventId,c,value]);
+    const admin='00000000-0000-0000-0000-000000000006';
+    await db.query("insert into auth.users values($1,'{\"equidate_admin\":true}',null)",[admin]);
+    await db.exec('set role anon');
+    await assert.rejects(setFinished(true),/permission denied/i);
+    await db.exec('reset role; set role authenticated');
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[u]);
+    await assert.rejects(setFinished(true,v),/Concurso no autorizado/);
+    assert.deepEqual((await setFinished(null)).rows[0].state,{started:true,finished_at:null});
+    const finished=(await setFinished(true)).rows[0].state.finished_at;
+    assert.ok(finished);
+    assert.equal((await setFinished(true)).rows[0].state.finished_at,finished);
+    await db.exec('reset role; set role anon');
+    assert.ok((await db.query<{finished_at:Date}>('select finished_at from live_start_snapshots')).rows[0].finished_at);
+    assert.equal((await db.query('select * from provisional_live_results')).rows.length,1);
+    await db.exec('reset role; set role authenticated');
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[admin]);
+    assert.equal((await setFinished(false)).rows[0].state.finished_at,null);
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[u]);
+    await setFinished(true);
+    await db.exec('reset role');
     await db.query('select equidate_set_live_visibility($1,$2,$3,false)',[u,e,c]);
+    await db.exec('set role anon');
+    assert.equal((await db.query('select finished_at from live_start_snapshots')).rows.length,0);
+    await db.exec('reset role');
     await db.exec('set role anon');
     assert.equal((await db.query('select * from live_result_outcomes')).rows.length,0);
     assert.equal((await db.query('select * from manual_live_entries')).rows.length,0);

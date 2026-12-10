@@ -6,7 +6,7 @@ export const liveStatusLabels = { pending: 'Pendiente', retired: 'RET', eliminat
 export type LiveStatus = keyof typeof liveStatusLabels;
 export type LiveOutcome = { entry_key: string; part: 1 | 2; status: LiveStatus; known_faults: number | null; recorded_order?: number };
 export type StandingsEntry = {
-  key: string; rider: string; horse: string; category?: string; qualified?: boolean; absent?: boolean;
+  key: string; rider: string; horse: string; category?: string; club?: string | null; qualified?: boolean; absent?: boolean;
   mark?: { obstacle_faults: number | null; time_seconds: number | null; phase2_faults: number | null; phase2_seconds: number | null } | null;
 };
 type Rules = { catalog?: ClassCatalog | null; liveFormat?: string | null; name?: string; description?: string };
@@ -29,6 +29,8 @@ function sortAndRank(rows: Row[], part: 'first' | 'second', offset = 0): Row[] {
 export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes: LiveOutcome[], limits: LiveTimeLimits) {
   const { jumpOff, qualifiedSecond, twoPhases } = liveParts(rules);
   const behavior = rules.catalog?.definition.behavior;
+  const isTod = behavior === 'TOD' || (!behavior && !twoPhases &&
+    /(?:^|[^a-z])(?:tod|tiempo [oó]ptimo directo)(?:$|[^a-z])/i.test(`${rules.name ?? ''} ${rules.description ?? ''}`));
   // Do not guess the judging formula for legacy/other formats.
   const againstClock = behavior === 'TD' || (!behavior && !twoPhases &&
     /(?:^|[^a-z])(?:td|tiempo directo)(?:$|[^a-z])/i.test(`${rules.name ?? ''} ${rules.description ?? ''}`));
@@ -37,40 +39,77 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   const height = rules.catalog?.heightCm ?? liveClassHeight(rules.name, rules.description);
   const category = (row: StandingsEntry) => clean(liveCategoryName(rules.catalog, row.category)) || clean(row.category);
   const byOutcome = new Map(outcomes.map(outcome => [`${outcome.entry_key}:${outcome.part}`, outcome]));
-  const allowances = ([1, 2] as const).map(part => {
+  const partTimes = ([1, 2] as const).map(part => {
     const partHeight = part === 2 ? rules.catalog?.secondHeightCm ?? height : height;
     const times = resolvePartTimes(limits[part], partHeight);
     const groups = new Set(entries.map(row => timeGroup(category(row), partHeight)));
     if (times.sharedAllowed == null && groups.has('school') !== groups.has('third'))
       times.sharedAllowed = groups.has('school') ? times.schoolAllowed : times.thirdAllowed;
-    return (row: StandingsEntry) => times[`${timeGroup(category(row), partHeight)}Allowed`];
+    if (times.sharedOptimal == null && groups.has('school') !== groups.has('third'))
+      times.sharedOptimal = groups.has('school') ? times.schoolOptimal : times.thirdOptimal;
+    return { times, partHeight };
   });
+  const optimalFor = (row: StandingsEntry) => {
+    const { times, partHeight } = partTimes[0];
+    return times[`${timeGroup(category(row), partHeight)}Optimal`] ?? times.sharedOptimal;
+  };
+  const hasOptimal = (row: StandingsEntry) => {
+    const optimal = optimalFor(row);
+    return optimal != null && Number.isFinite(optimal) && optimal > 0;
+  };
+  const compareTod = (a: Row, b: Row) => {
+    const faults = a.first.faults! - b.first.faults!;
+    if (faults || !hasOptimal(a) || !hasOptimal(b)) return faults;
+    if (a.first.seconds == null) return b.first.seconds == null ? 0 : 1;
+    if (b.first.seconds == null) return -1;
+    // Marks have hundredth-second precision. Integer arithmetic keeps equal distances tied.
+    const aTime = Math.round(a.first.seconds * 100), bTime = Math.round(b.first.seconds * 100);
+    const aDistance = Math.abs(aTime - Math.round(optimalFor(a)! * 100));
+    const bDistance = Math.abs(bTime - Math.round(optimalFor(b)! * 100));
+    return aDistance - bDistance || aTime - bTime;
+  };
+  const optimalByGroup = new Map<string, number>();
+  if (isTod) {
+    for (const row of entries) {
+      if (!row.absent && hasOptimal(row)) optimalByGroup.set(timeGroup(category(row), height), optimalFor(row)!);
+    }
+    if (!entries.length && partTimes[0].times.sharedOptimal != null && partTimes[0].times.sharedOptimal! > 0)
+      optimalByGroup.set('shared', partTimes[0].times.sharedOptimal!);
+  }
+  const optimalTimes = [...optimalByGroup].map(([group, seconds]) => ({ group, seconds }));
+  const todUsesOptimal = optimalTimes.length > 0;
   const score = (row: StandingsEntry, part: 1 | 2): LiveScore => {
     if (part === 2 && (!twoPhases || (qualifiedSecond && !row.qualified))) return { faults: null, seconds: null };
     const exception = byOutcome.get(`${row.key}:${part}`);
     if (exception) return { faults: exception.known_faults, seconds: null, status: exception.status };
     const faults = part === 1 ? row.mark?.obstacle_faults : row.mark?.phase2_faults;
     const seconds = part === 1 ? row.mark?.time_seconds : row.mark?.phase2_seconds;
-    const total = totalLiveFaults(faults, seconds, allowances[part - 1](row));
+    const { times, partHeight } = partTimes[part - 1];
+    const total = totalLiveFaults(faults, seconds, times[`${timeGroup(category(row), partHeight)}Allowed`]);
     return { faults: total === '' ? null : total, seconds: seconds == null ? null : Number(seconds) };
   };
   const pending: Row[] = [];
-  const withoutPlace: { row: Row; order: number }[] = [];
+  const terminal = new Map<string, { label: string; entries: { row: Row; order: number }[] }>();
   const groups = new Map<string, { label: string; rows: Row[] }>();
   for (const entry of entries) {
     if (entry.absent) continue;
     const first = score(entry, 1), second = score(entry, 2);
-    if (!attempted(first) && !attempted(second)) continue;
     const label = category(entry);
     const row: Row = { ...entry, category: label, first, second };
+    if (!attempted(first) && !attempted(second)) {
+      pending.push({ ...row, reason: 'Sin resultado' });
+      continue;
+    }
     const terminalPart = [first, second].findIndex(s => s.status === 'retired' || s.status === 'eliminated');
     if (terminalPart !== -1) {
-      withoutPlace.push({ row: { ...row, reason: label || 'Sin categoría' },
-        order: byOutcome.get(`${entry.key}:${terminalPart + 1}`)?.recorded_order ?? Infinity });
+      const key = categoryKey(label) || label;
+      const group = terminal.get(key) ?? { label, entries: [] };
+      group.entries.push({ row, order: byOutcome.get(`${entry.key}:${terminalPart + 1}`)?.recorded_order ?? Infinity });
+      terminal.set(key, group);
       continue;
     }
     const missingMark = [first, second].some(s => s.status === 'pending' || (attempted(s) && !s.status && !complete(s)));
-    if (!label || missingMark) {
+    if (!label || (missingMark && !(isTod && first.faults != null))) {
       row.reason = [!label ? 'Sin categoría' : '', missingMark ? 'Pendiente' : ''].filter(Boolean).join(' · ');
       pending.push(row);
       continue;
@@ -80,16 +119,23 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     group.rows.push(row);
     groups.set(key, group);
   }
-  return { labels, twoPhases, configured: jumpOff || againstClock, pending, withoutPlace: withoutPlace.sort((a,b)=>a.order-b.order).map(x=>x.row), groups: [...groups.values()].map(({label, rows}) => {
+  // A category can have only RET/ELIM; it still belongs in the results.
+  for (const [key, group] of terminal) {
+    if (!groups.has(key)) groups.set(key, { label: group.label, rows: [] });
+  }
+  return { labels, twoPhases, isTod, todUsesOptimal, optimalTimes, configured: jumpOff || againstClock, pending, groups: [...groups].map(([key, {label, rows}]) => {
     const selected = entries.filter(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label));
     const jumping = jumpOff && selected.some(row => attempted(score(row, 2)));
-    const eligible = rows.filter(row => complete(row.first));
+    const eligible = rows.filter(row => isTod ? row.first.faults != null : complete(row.first));
+    const lastRows = (count: number) => (terminal.get(key)?.entries ?? []).sort((a,b) => a.order-b.order)
+      .map(({row}, i) => label && (jumpOff || againstClock) ? { ...row, rank: count + i + 1 } : row);
     if (jumping) {
-      return { label, jumping, ranked: sortAndRank(eligible.filter(row => row.qualified && complete(row.second)), 'second'),
+      return { label: label || 'Sin categoría', jumping, ranked: sortAndRank(eligible.filter(row => row.qualified && complete(row.second)), 'second'),
         waiting: eligible.filter(row => row.qualified && !complete(row.second)),
-        initial: sortAndRank(eligible.filter(row => !row.qualified), 'first', selected.length) };
+        initial: sortAndRank(eligible.filter(row => !row.qualified), 'first', selected.length), terminal: lastRows(selected.length + eligible.filter(row => !row.qualified).length) };
     }
-    return { label, jumping, ranked: jumpOff || againstClock ? sortAndRank(eligible, 'first') : eligible,
-      waiting: [], initial: [] };
+    return { label: label || 'Sin categoría', jumping, ranked: isTod ? [...eligible].sort(compareTod)
+      : jumpOff || againstClock ? sortAndRank(eligible, 'first') : eligible,
+      waiting: [], initial: [], terminal: lastRows(eligible.length) };
   }) };
 }

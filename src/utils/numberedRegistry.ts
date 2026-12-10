@@ -1,3 +1,4 @@
+import { competitionCategoryLabel } from './competitionCategories.ts';
 import { normalizeRider } from './riders.ts';
 import type { RegistryKind } from './registry.ts';
 
@@ -48,5 +49,5 @@ export function findProfiles(rows:Profile[], names:string[], kind:RegistryKind, 
   return [...out.values()].sort((a,b)=>b.score-a.score || a.profile.name.localeCompare(b.profile.name,'es')).slice(0,12);
 }
 export function compareRegistryFields(a:RegistryFields,b:RegistryFields) {
-  return rosterFields.filter(k=>rosterNormalize(a[k])!==rosterNormalize(b[k]));
+  return rosterFields.filter(k=>k==='category' ? rosterNormalize(competitionCategoryLabel(a[k]))!==rosterNormalize(competitionCategoryLabel(b[k])) : rosterNormalize(a[k])!==rosterNormalize(b[k]));
 }

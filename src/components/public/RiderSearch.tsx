@@ -1,3 +1,4 @@
+import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { useEffect, useMemo, useState } from 'react';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { supabase } from '../../lib/supabase';
@@ -92,7 +93,7 @@ export function RiderSearch({ admin = false }: { admin?: boolean }) {
             return <article key={p.id} className="border-t border-neutral-200 pt-4 mt-4 min-w-0">
               <h4 className="font-semibold break-words">Prueba {entry.number} · {entry.name}</h4>
               <p className="text-sm text-neutral-500 break-words">{entry.date.split('-').reverse().join('/')} · {data.arenas.find(a => a.id === entry.arenaId)?.name}</p>
-              <p className="mt-2 break-words">{row.horse || 'Caballo no informado'}{row.category ? ` · ${row.category}` : ''}</p>
+              <p className="mt-2 break-words">{row.horse || 'Caballo no informado'}{row.category ? ` · ${competitionCategoryLabel(row.category)}` : ''}</p>
               <p className="font-semibold text-[#123E59]">{p.start ? `Orden de ingreso: ${p.start.row.position}` : 'Sin orden de ingreso asociado'}</p>
               {p.start && <a className="inline-block text-sm underline min-h-11 content-center" href={`${eventPath(event)}/start-list/${entry.id}`}>Ver listado</a>}
               {p.result && result && <details className="mt-2 min-w-0 max-w-full"><summary className="cursor-pointer min-h-11 content-center font-semibold text-[#A61E4D]">Ver actuación</summary><ResultDetailsPanel details={result.details} /><div className="mt-4 min-w-0 max-w-full"><ResultRows entries={[{ ...p.result.row as ResultEntry, rider: candidate.canonicalName ?? p.result.row.rider }]} columns={result.columns} /></div><a className="inline-block min-h-11 content-center text-sm underline" href={`${eventPath(event)}/results/${entry.id}`}>Ver resultados de la prueba</a></details>}

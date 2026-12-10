@@ -1,3 +1,4 @@
+import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Link2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -92,7 +93,7 @@ function ResultsRows({ rows, labels, twoPhases, current }: {
         <td className="px-2 py-5 border-b border-neutral-200 align-top text-sm sm:text-base leading-snug break-words [overflow-wrap:anywhere]">
           <span className="block font-bold text-[#123E59]">{row.rank != null && <span className="mr-1 text-[#A61E4D]">{row.rank}°</span>}{row.rider}</span>
           <span className="block mt-1 text-neutral-700">{row.horse}</span>
-          {row.category && <span className="block mt-1 text-xs sm:text-sm text-neutral-500">{row.category}</span>}
+          {row.category && <span className="block mt-1 text-xs sm:text-sm text-neutral-500">{competitionCategoryLabel(row.category)}</span>}
           {row.club?.trim() && <span className="block mt-1 text-xs sm:text-sm text-neutral-500">{row.club.trim()}</span>}
           {row.reason && row.reason !== row.category && <span className="block mt-1 text-xs font-semibold text-[#A61E4D]">{row.reason}</span>}
         </td>

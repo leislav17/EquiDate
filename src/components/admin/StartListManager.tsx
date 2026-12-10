@@ -1,3 +1,4 @@
+import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { Pencil } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { eventDiscipline } from '../../utils/disciplines';
@@ -154,7 +155,7 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
                 </div>
               </div>
               {(entry.category||entry.club||entry.scheduledTime)&&<dl className="mt-3 grid grid-cols-1 gap-2 text-sm min-[420px]:grid-cols-2">
-                {entry.category&&<div className="min-w-0 break-words"><dt className="text-xs font-medium text-neutral-600">Categoría</dt><dd>{entry.category}</dd></div>}
+                {entry.category&&<div className="min-w-0 break-words"><dt className="text-xs font-medium text-neutral-600">Categoría</dt><dd>{competitionCategoryLabel(entry.category)}</dd></div>}
                 {entry.club&&<div className="min-w-0 break-words"><dt className="text-xs font-medium text-neutral-600">Club</dt><dd>{entry.club}</dd></div>}
                 {entry.scheduledTime&&<div><dt className="text-xs font-medium text-neutral-600">Horario</dt><dd>{entry.scheduledTime}</dd></div>}
               </dl>}
@@ -169,7 +170,7 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
               <tbody className="divide-y divide-neutral-200">{list.entries.map(entry => <tr key={entry.position}>
                 <td className="px-3 py-2 tabular-nums">{entry.position}</td>
                 <td className="px-3 py-2"><span className="block font-semibold text-[#123E59]">{entry.rider}</span>{entry.horse}</td>
-                <td className="px-3 py-2">{entry.category}</td><td className="px-3 py-2">{entry.club}</td>
+                <td className="px-3 py-2">{competitionCategoryLabel(entry.category)}</td><td className="px-3 py-2">{entry.club}</td>
                 <td className="min-w-44 px-3 py-2"><div className="flex flex-wrap gap-1">{rosterActions(entry,head.revision)}</div></td>
                 <td className="px-3 py-2">{editButton(entry,head.revision)}</td>
               </tr>)}</tbody>

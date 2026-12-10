@@ -1,3 +1,4 @@
+import { competitionCategoryLabel } from './competitionCategories.ts';
 import { normalizeRider } from './riders.ts';
 import type { RegistryKind, RegistryListRow } from './registry.ts';
 
@@ -21,7 +22,7 @@ function riderNameKey(name:string) {
 export function matchKey(row:MatchFields,kind:RegistryKind) {
   const name=kind==='rider' ? riderNameKey(row.name) : normalizeRider(row.name);
   const club=normalizeRider(row.club ?? '');
-  const category=normalizeRider(row.category ?? '');
+  const category=normalizeRider(competitionCategoryLabel(row.category));
   // A name alone isn't enough, especially for horses with the same name.
   return name && (club || category) ? JSON.stringify([name,club,category]) : null;
 }
@@ -61,7 +62,7 @@ export function filterUnifiedRegistry(rows:UnifiedRegistryRow[],query:string,unv
   const tokens=normalizeRider(query).split(' ').filter(Boolean);
   return rows.filter(row=>{
     if(unverifiedOnly && row.feaVerified)return false;
-    const searchable=normalizeRider([row.name,row.club,row.category,row.discipline].filter(Boolean).join(' '));
+    const searchable=normalizeRider([row.name,row.club,row.category,competitionCategoryLabel(row.category),row.discipline].filter(Boolean).join(' '));
     return tokens.every(token=>searchable.includes(token));
   });
 }

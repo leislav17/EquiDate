@@ -1,3 +1,4 @@
+import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { useMemo, useState, type FormEvent } from 'react';
 import { ArrowLeft, Check, Pencil, Plus, X } from 'lucide-react';
 import { navigate } from '../../utils/navigation';
@@ -59,7 +60,7 @@ export function RegistryManager(){
  const filtered=useMemo(()=>{
    const tokens=rosterNormalize(query).split(' ').filter(Boolean);
    return records.filter(r=>r.kind===kind && r.merged_into==null && (!unverified || !feaRoots.has(r.number)) &&
-     tokens.every(t=>rosterNormalize((aliases.get(r.number)??[r]).flatMap(x=>[x.name,x.club,x.category,String(x.number)]).join(' ')).includes(t)))
+     tokens.every(t=>rosterNormalize((aliases.get(r.number)??[r]).flatMap(x=>[x.name,x.club,x.category,competitionCategoryLabel(x.category),String(x.number)]).join(' ')).includes(t)))
      .sort((a,b)=>a.name.localeCompare(b.name,'es')||a.number-b.number);
  },[query,aliases,records,kind,unverified,feaRoots]);
  const current=active ? byNumber.get(active.number) ?? active : null;
@@ -101,7 +102,7 @@ export function RegistryManager(){
    {!reading&&!error&&<><div className="overflow-auto rounded-xl border border-neutral-200 bg-white"><table className="w-full text-left text-sm">
     <thead className="bg-[#123E59] text-white"><tr>{['N.º','Nombre','Club','Categoría','Origen','Editar','FEA'].map(x=><th key={x} className="px-3 py-2" scope="col">{x}</th>)}</tr></thead>
     <tbody className="divide-y divide-neutral-200">{filtered.slice(pageIndex*PAGE,(pageIndex+1)*PAGE).map(r=><tr key={r.number}>
-     <td className="px-3 py-2">#{r.number}</td><td className="px-3 py-2 font-semibold">{r.name}</td><td className="px-3 py-2">{r.club || horseFacts.get(r.source_key)?.club}{!r.club&&horseFacts.get(r.source_key)?.club&&<small className="block text-neutral-500">Del binomio</small>}</td><td className="px-3 py-2">{r.category || horseFacts.get(r.source_key)?.category}{!r.category&&horseFacts.get(r.source_key)?.category&&<small className="block text-neutral-500">Del binomio</small>}</td>
+     <td className="px-3 py-2">#{r.number}</td><td className="px-3 py-2 font-semibold">{r.name}</td><td className="px-3 py-2">{r.club || horseFacts.get(r.source_key)?.club}{!r.club&&horseFacts.get(r.source_key)?.club&&<small className="block text-neutral-500">Del binomio</small>}</td><td className="px-3 py-2">{competitionCategoryLabel(r.category || horseFacts.get(r.source_key)?.category)}{!r.category&&horseFacts.get(r.source_key)?.category&&<small className="block text-neutral-500">Del binomio</small>}</td>
      <td className="px-3 py-2">{info.get(r.source_key) || 'EquiDate'}</td>
      <td className="px-3 py-2"><button type="button" className={rosterButton} aria-label={'Editar '+r.name} onClick={()=>open(r)}><Pencil size={16}/></button></td>
      <td className="px-3 py-2">{feaRoots.has(r.number)&&<span role="img" aria-label="Referencia FEA"><Check size={16}/></span>}</td>
@@ -119,9 +120,9 @@ export function RegistryManager(){
       <label className="block">Vincular por número<input className={rosterInput} inputMode="numeric" value={number} onChange={e=>setNumber(e.target.value)}/></label>
       <button className={rosterButton} disabled={busy||!manual||manual.kind!==kind||manual.number===current.number} onClick={()=>{if(manual){setTarget(manual);setKeepOther(false);setCopyFields([]);}}}>Ver ficha {manual&&manual.kind===kind&&manual.number!==current.number?profileLabel(manual):''}</button>
       {target&&<div className="space-y-2 rounded-lg border border-[#123E59]/40 bg-slate-50 p-3"><h4 className="font-bold">Confirmar unión</h4>
-       {[current,target].map((r,i)=><label className="flex min-h-11 items-center gap-2" key={r.number}><input type="radio" name="keep-roster" checked={keepOther===(i===1)} onChange={()=>{setKeepOther(i===1);setCopyFields([]);}}/><span>Conservar {profileLabel(r)}{r.club?' · '+r.club:''}{r.category?' · '+r.category:''}</span></label>)}
+       {[current,target].map((r,i)=><label className="flex min-h-11 items-center gap-2" key={r.number}><input type="radio" name="keep-roster" checked={keepOther===(i===1)} onChange={()=>{setKeepOther(i===1);setCopyFields([]);}}/><span>Conservar {profileLabel(r)}{r.club?' · '+r.club:''}{r.category?' · '+competitionCategoryLabel(r.category):''}</span></label>)}
        <p className="text-sm">Si querés tomar algún dato de la otra ficha, marcalo acá:</p>
-       {rosterFields.filter(k=>(keepOther?current:target)[k] !== (keepOther?target:current)[k]).map(k=><label className="flex min-h-11 items-center gap-2 text-sm" key={k}><input type="checkbox" checked={copyFields.includes(k)} onChange={e=>setCopyFields(e.target.checked?[...copyFields,k]:copyFields.filter(x=>x!==k))}/>{names[k]}: {(keepOther?target:current)[k]||'—'} → {(keepOther?current:target)[k]||'—'}</label>)}
+       {rosterFields.filter(k=>(keepOther?current:target)[k] !== (keepOther?target:current)[k]).map(k=><label className="flex min-h-11 items-center gap-2 text-sm" key={k}><input type="checkbox" checked={copyFields.includes(k)} onChange={e=>setCopyFields(e.target.checked?[...copyFields,k]:copyFields.filter(x=>x!==k))}/>{names[k]}: {(k==='category'?competitionCategoryLabel((keepOther?target:current)[k]):(keepOther?target:current)[k])||'—'} → {(k==='category'?competitionCategoryLabel((keepOther?current:target)[k]):(keepOther?current:target)[k])||'—'}</label>)}
        <button className={rosterPrimary} disabled={busy} onClick={()=>void decide(keepOther?current:target,keepOther?target:current,'merge')}>Confirmar unión</button>
       </div>}
       {(aliases.get(current.number)??[]).length>1&&<p className="text-sm">Nombres alternativos: {(aliases.get(current.number)??[]).filter(x=>x.number!==current.number).map(x=>x.name).join(' · ')}</p>}

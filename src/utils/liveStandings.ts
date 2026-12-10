@@ -1,4 +1,5 @@
-import { categoryKey, liveCategoryName, type ClassCatalog } from './competitionCatalog.ts';
+import { competitionCategoryLabel } from "./competitionCategories.ts";
+import { categoryKey, liveCategoryName, liveTimingCategory, type ClassCatalog } from './competitionCatalog.ts';
 import { liveParts } from './livePhases.ts';
 import { liveClassHeight, resolvePartTimes, timeGroup, totalLiveFaults, type LiveTimeLimits } from './liveTimeLimits.ts';
 
@@ -37,12 +38,13 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   const labels = { first: jumpOff ? 'Recorrido inicial' : qualifiedSecond ? 'Recorrido 1' : twoPhases ? 'Fase 1' : 'Resultado',
     second: jumpOff ? 'Desempate' : qualifiedSecond ? 'Recorrido 2' : 'Fase 2' };
   const height = rules.catalog?.heightCm ?? liveClassHeight(rules.name, rules.description);
-  const category = (row: StandingsEntry) => clean(liveCategoryName(rules.catalog, row.category)) || clean(row.category);
+  const category = (row: StandingsEntry) => clean(liveCategoryName(rules.catalog, row.category)) || competitionCategoryLabel(row.category);
+  const timingCategory = (row: StandingsEntry) => clean(liveTimingCategory(rules.catalog, row.category)) || clean(row.category);
   const byOutcome = new Map(outcomes.map(outcome => [`${outcome.entry_key}:${outcome.part}`, outcome]));
   const partTimes = ([1, 2] as const).map(part => {
     const partHeight = part === 2 ? rules.catalog?.secondHeightCm ?? height : height;
     const times = resolvePartTimes(limits[part], partHeight);
-    const groups = new Set(entries.map(row => timeGroup(category(row), partHeight)));
+    const groups = new Set(entries.map(row => timeGroup(timingCategory(row), partHeight)));
     if (times.sharedAllowed == null && groups.has('school') !== groups.has('third'))
       times.sharedAllowed = groups.has('school') ? times.schoolAllowed : times.thirdAllowed;
     if (times.sharedOptimal == null && groups.has('school') !== groups.has('third'))
@@ -51,7 +53,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   });
   const optimalFor = (row: StandingsEntry) => {
     const { times, partHeight } = partTimes[0];
-    return times[`${timeGroup(category(row), partHeight)}Optimal`] ?? times.sharedOptimal;
+    return times[`${timeGroup(timingCategory(row), partHeight)}Optimal`] ?? times.sharedOptimal;
   };
   const hasOptimal = (row: StandingsEntry) => {
     const optimal = optimalFor(row);
@@ -71,7 +73,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   const optimalByGroup = new Map<string, number>();
   if (isTod) {
     for (const row of entries) {
-      if (!row.absent && hasOptimal(row)) optimalByGroup.set(timeGroup(category(row), height), optimalFor(row)!);
+      if (!row.absent && hasOptimal(row)) optimalByGroup.set(timeGroup(timingCategory(row), height), optimalFor(row)!);
     }
     if (!entries.length && partTimes[0].times.sharedOptimal != null && partTimes[0].times.sharedOptimal! > 0)
       optimalByGroup.set('shared', partTimes[0].times.sharedOptimal!);
@@ -85,7 +87,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     const faults = part === 1 ? row.mark?.obstacle_faults : row.mark?.phase2_faults;
     const seconds = part === 1 ? row.mark?.time_seconds : row.mark?.phase2_seconds;
     const { times, partHeight } = partTimes[part - 1];
-    const total = totalLiveFaults(faults, seconds, times[`${timeGroup(category(row), partHeight)}Allowed`]);
+    const total = totalLiveFaults(faults, seconds, times[`${timeGroup(timingCategory(row), partHeight)}Allowed`]);
     return { faults: total === '' ? null : total, seconds: seconds == null ? null : Number(seconds) };
   };
   const pending: Row[] = [];

@@ -1,3 +1,4 @@
+import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { useState } from 'react';
 import { ArrowLeft, Bell, Download, Search } from 'lucide-react';
 import { useCanonicalRiderNames } from '../../hooks/useCanonicalRiderNames';
@@ -18,8 +19,8 @@ export function StartListRows({ entries, showTime = entries.some(row => row.sche
       </span>
       <span className="col-start-2 row-start-1 font-bold text-[#123E59] break-words [overflow-wrap:anywhere]">{row.rider}</span>
       <span className="col-start-2 row-start-2 @min-[36rem]:col-start-3 @min-[36rem]:row-start-1 text-neutral-700 break-words [overflow-wrap:anywhere]">{row.horse}</span>
-      {(row.category || row.club) && <span className="col-start-2 row-start-3 @min-[36rem]:hidden text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{[row.category, row.club].filter(Boolean).join(' · ')}</span>}
-      <span className="hidden @min-[36rem]:block col-start-4 row-start-1 text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{row.category}</span>
+      {(row.category || row.club) && <span className="col-start-2 row-start-3 @min-[36rem]:hidden text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{[competitionCategoryLabel(row.category), row.club].filter(Boolean).join(' · ')}</span>}
+      <span className="hidden @min-[36rem]:block col-start-4 row-start-1 text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{competitionCategoryLabel(row.category)}</span>
       <span className="hidden @min-[36rem]:block col-start-5 row-start-1 text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{row.club}</span>
     </li>)}
   </ol>;
@@ -37,7 +38,7 @@ export function StartListView({ classId, onBack, embedded = false, desktopMetada
   const query = search.trim().toLocaleLowerCase();
   const rows = list?.entries.flatMap(row => {
     const rider = canonicalNames.get(`start:${list.id}:${row.position}`) ?? row.rider;
-    const matches = `${row.horse} ${row.rider} ${rider} ${row.category || ''} ${row.club || ''} ${row.position} ${row.scheduledTime || ''}`.toLocaleLowerCase().includes(query);
+    const matches = `${row.horse} ${row.rider} ${rider} ${row.category || ''} ${competitionCategoryLabel(row.category)} ${row.club || ''} ${row.position} ${row.scheduledTime || ''}`.toLocaleLowerCase().includes(query);
     return matches ? [{ ...row, rider }] : [];
   }) || [];
   const downloadUrl = pdf ? `${pdf.fileUrl}${pdf.fileUrl.includes('?') ? '&' : '?'}download=${encodeURIComponent(`Listado-${entry?.number || classId}.pdf`)}` : '';

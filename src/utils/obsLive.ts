@@ -1,5 +1,5 @@
 import type { ClassCatalog } from './competitionCatalog.ts';
-import { liveCategoryName } from './competitionCatalog.ts';
+import { liveTimingCategory } from './competitionCatalog.ts';
 import { liveParts } from './livePhases.ts';
 import { liveClassHeight, resolvePartTimes, timeGroup, totalLiveFaults, type LiveTimeLimits } from './liveTimeLimits.ts';
 
@@ -41,7 +41,7 @@ export function obsDisplay(data: ObsData) {
   const { jumpOff, qualifiedSecond, twoPhases } = liveParts(entry);
   const height = entry.catalog?.heightCm ?? liveClassHeight(entry.name, entry.description);
   const secondHeight = entry.catalog?.secondHeightCm ?? height;
-  const category = (pair: Pair) => liveCategoryName(entry.catalog, pair.category);
+  const category = (pair: Pair) => liveTimingCategory(entry.catalog, pair.category);
   const allowed = (part: '1' | '2', partHeight = height) => {
     const times = resolvePartTimes(data.limits[part], partHeight);
     const groups = new Set([...entries, ...manual].map(pair => timeGroup(category(pair), partHeight)));

@@ -1,3 +1,4 @@
+import { competitionCategoryLabel } from './competitionCategories.ts';
 import { normalizeRider, type RiderCandidate, type RiderRecord } from './riders.ts';
 
 export type RegistryKind = 'rider' | 'horse';
@@ -21,7 +22,7 @@ function latestResultFact(records: RiderRecord[], dates: ReadonlyMap<string,stri
     const value = record.row[field]?.trim();
     if (record.kind !== 'result' || !date || !value || /^(?:[-–—?.]+|s\/?d|sin (?:club|categor[ií]a|datos)|no informad[oa])$/i.test(value) || date < latest) continue;
     if (date > latest) { latest=date; values.clear(); }
-    const key = normalizeRider(value);
+    const key = normalizeRider(field==='category' ? competitionCategoryLabel(value) : value);
     if (!values.has(key) || value.localeCompare(values.get(key)!, 'es') < 0) values.set(key,value);
   }
   if (values.size !== 1) return undefined;

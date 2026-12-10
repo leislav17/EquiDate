@@ -1,0 +1,26 @@
+/** Normalize only known competition labels. Preserve unfamiliar labels and tiers. */
+const pairs: [string,string[]][] = [
+  ['Primera',['1ra','1era','1a']],
+  ['Segunda',['2da','2nda','2a']],
+  ['Tercera',['3ra','3era','3a','ter']],
+  ['Iniciados',['inic','ini','iniciado']],
+  ['Escuela',['esc']],
+  ['Amateur',['amat','amt']],
+  ['Pony',['poni','ponis','ponies']],
+];
+for (const [label, prefixes] of [
+  ['Tercera',['tercera','ter','3','3a','3ra','3era']],
+  ['Escuela',['escuela','esc','e']],
+  ['Iniciados',['iniciados','iniciado','inic','ini']],
+] as [string,string[]][]) {
+  for (const [tier,suffixes] of [['Mayor',['mayor','mayores','may','my']],['Menor',['menor','menores','men','mn']]] as [string,string[]][]) {
+    pairs.push([`${label} ${tier}`,prefixes.flatMap(p=>suffixes.map(s=>p+s))]);
+  }
+}
+const key = (value:string) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+ .replace(/^([123])\s*[.°ºª]+(?=\s|[a-z]|$)/,'$1a').replace(/[ ._-]+/g,'');
+const names = new Map(pairs.flatMap(([label, aliases])=>[label,...aliases].map(alias=>[key(alias),label] as const)));
+export function competitionCategoryLabel(value:string|null|undefined):string {
+  const display=value?.trim() ?? '';
+  return names.get(key(display)) ?? display;
+}

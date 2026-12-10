@@ -1,3 +1,4 @@
+import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowLeft, Award, Download, Search } from 'lucide-react';
 import { useCanonicalRiderNames } from '../../hooks/useCanonicalRiderNames';
@@ -67,9 +68,9 @@ function JumpingResultRows({ entries, columns: sourceColumns }: { entries: Resul
           <th scope="col" rowSpan={grouped ? 2 : 1} className="result-person result-frozen-heading"><span>Jinete / Caballo</span><span className="block text-[9px] sm:text-[10px] font-normal text-white/75 mt-0.5">Club · Categoría</span></th>
           {groups.map((group,i) => group.label ? <th key={i} scope="colgroup" colSpan={group.columns.length} className="result-group-heading">{group.label}</th> : <Fragment key={i}>{group.columns.map(col => header(col, grouped ? 2 : 1))}</Fragment>)}
         </tr>{grouped && <tr>{groups.filter(g => g.label).flatMap(g => g.columns).map(col => header(col))}</tr>}</thead>
-        <tbody>{entries.map((row, index) => <tr key={row.position} className={`group ${index > 0 && (row.category || '').trim().toLocaleLowerCase() !== (entries[index - 1].category || '').trim().toLocaleLowerCase() ? 'result-category-start' : ''}`}>
+        <tbody>{entries.map((row, index) => <tr key={row.position} className={`group ${index > 0 && competitionCategoryLabel(row.category).toLocaleLowerCase() !== competitionCategoryLabel(entries[index - 1].category).toLocaleLowerCase() ? 'result-category-start' : ''}`}>
           <td className={`result-place result-frozen-cell tabular-nums ${row.qualified === true ? 'text-[#A61E4D] font-bold' : 'text-neutral-500'}`} aria-label={row.qualified === true ? `Puesto ${row.rank || ''}, clasificado` : undefined}>{row.rank || ''}</td>
-          <td className="result-person result-frozen-cell"><div className="grid gap-y-0.5"><p className="font-bold text-[#123E59] [overflow-wrap:anywhere]">{row.rider}</p><p className="text-neutral-700 [overflow-wrap:anywhere]">{row.horse}</p>{(row.club || row.category) && <p className="mt-0.5 text-[10px] sm:text-[11px] text-neutral-500 [overflow-wrap:anywhere]">{row.club}{row.club && row.category ? ' · ' : ''}{row.category}</p>}</div></td>
+          <td className="result-person result-frozen-cell"><div className="grid gap-y-0.5"><p className="font-bold text-[#123E59] [overflow-wrap:anywhere]">{row.rider}</p><p className="text-neutral-700 [overflow-wrap:anywhere]">{row.horse}</p>{(row.club || row.category) && <p className="mt-0.5 text-[10px] sm:text-[11px] text-neutral-500 [overflow-wrap:anywhere]">{row.club}{row.club && row.category ? ' · ' : ''}{competitionCategoryLabel(row.category)}</p>}</div></td>
           {columns.map(col => <td key={col.key} className="result-metric-cell tabular-nums" title={col.label}>{value(row, col.key)}</td>)}
         </tr>)}</tbody>
       </table>
@@ -97,7 +98,7 @@ export function ResultsView({ classId }: { classId: string }) {
   const query = search.trim().toLocaleLowerCase();
   const rows = result?.entries.flatMap(row => {
     const rider = canonicalNames.get(`result:${result.id}:${row.position}`) ?? row.rider;
-    const matches = `${row.rider} ${rider} ${row.horse} ${row.club || ''} ${row.rank || ''} ${row.category || ''}`.toLocaleLowerCase().includes(query);
+    const matches = `${row.rider} ${rider} ${row.horse} ${row.club || ''} ${row.rank || ''} ${row.category || ''} ${competitionCategoryLabel(row.category)}`.toLocaleLowerCase().includes(query);
     return matches ? [{ ...row, rider }] : [];
   }) || [];
   const close = () => setSelectedEventId(entry?.eventId || null);

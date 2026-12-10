@@ -1,3 +1,4 @@
+import { competitionCategoryLabel } from './competitionCategories.ts';
 export const behaviors = {
   TD: 'Tiempo directo',
   '2F': 'Doble faz común',
@@ -45,14 +46,25 @@ export function classTitle(selection: CatalogSelection, code: string): string {
 }
 
 export function categoryKey(value: string): string {
-  return value.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+  return competitionCategoryLabel(value).toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
 }
 
 export function liveCategoryName(catalog: ClassCatalog | null | undefined, value?: string): string | undefined {
-  if (!catalog || !value) return value;
+  if (!value) return value;
+  if (!catalog) return competitionCategoryLabel(value);
   const key = categoryKey(value);
-  return catalog.categories.find(category =>
+  const matched = catalog.categories.find(category =>
     [category.name, category.code, ...category.aliases].some(label => categoryKey(label) === key)
+  )?.name;
+  return matched ? competitionCategoryLabel(matched) : undefined;
+}
+
+// Time allowances keep the categories recognized by the original timing rules.
+export function liveTimingCategory(catalog: ClassCatalog | null | undefined, value?: string): string | undefined {
+  if (!catalog || !value) return value;
+  const rawKey = (label: string) => label.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+  return catalog.categories.find(category =>
+    [category.name, category.code, ...category.aliases].some(label => rawKey(label) === rawKey(value))
   )?.name;
 }
 

@@ -1,6 +1,6 @@
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { useMemo, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Check, Filter, Pencil, Plus, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Check, Pencil, Plus, X } from 'lucide-react';
 import { navigate } from '../../utils/navigation';
 import { supabase } from '../../lib/supabase';
 import { useNumberedRegistry } from '../../hooks/useNumberedRegistry';
@@ -121,7 +121,10 @@ export function RegistryManager(){
      <th className="px-3 py-2" scope="col">Editar</th>
      <th className="px-2" scope="col">
       <button type="button" className={headerButton} aria-label={'FEA: '+feaLabel[feaFilter]+'. Mostrar '+feaLabel[nextFeaFilter(feaFilter)].toLowerCase()} onClick={()=>{setFeaFilter(current=>nextFeaFilter(current));setPage(0);}}>
-       FEA <Filter size={14} aria-hidden="true"/><span className="whitespace-nowrap rounded bg-white/15 px-1.5 py-0.5 text-xs">{feaLabel[feaFilter]}</span>
+       FEA <span aria-hidden="true" className="inline-flex items-center gap-1 whitespace-nowrap">
+        {feaFilter!=='unchecked'&&<Check size={14}/>}
+        {feaFilter!=='checked'&&<span className="size-2.5 rounded-full border border-current"/>}
+       </span>
       </button>
      </th>
     </tr></thead>

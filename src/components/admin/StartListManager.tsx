@@ -82,6 +82,18 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
     await refreshData();
     setMessage('Orden actualizado. Se conservaron los resultados y el PDF de origen.');
   }
+  function rosterActions(entry:StartEntry,revision:string) {
+    return (['rider','horse'] as const).map(kind=>{
+      const p=linked(entry,kind);
+      const exact=namesByKind.get(kind+':'+rosterNormalize(entry[kind]));
+      const different=p&&compareRegistryFields({name:entry[kind],club:kind==='rider'?entry.club??null:null,category:kind==='rider'?entry.category??null:null},p).some(k=>kind==='rider'||k==='name');
+      const status=roster.busy?'Cargando…':roster.error||linksError?'No disponible':p?(different?'Con diferencias':'Vinculado'):exact?.size?'Revisar':'Buscar en padrón';
+      return <button key={kind} type="button" className={rosterButton+' text-xs'} disabled={busy||roster.busy||!!roster.error||!!linksError||!!editing||!!matching} onClick={()=>{setMessage('');setMatching({entry,kind,revision});}}>{kind==='rider'?'Jinete':'Caballo'} · {status}</button>;
+    });
+  }
+  function editButton(entry:StartEntry,revision:string,withText=false) {
+    return <button type="button" aria-label={`Editar binomio ${entry.position}`} className={rosterButton} disabled={busy||!!editing||!!matching} onClick={()=>{setEditing({entry:{...entry},revision});setMessage('');}}><Pencil size={16} aria-hidden="true"/>{withText&&'Editar binomio'}</button>;
+  }
   function exportTemplate() {
     const template = targets.map(c => ({ id: crypto.randomUUID(), classId: c.id, eventId, date: c.date, arenaId: c.arenaId, number: c.number,
       expectedRevision: startHeads.find(h => h.class_id === c.id)?.revision ?? null,
@@ -130,30 +142,37 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
             if (window.confirm(`¿Retirar el listado de Prueba ${c.number}? Se conservarán las versiones y volverá a mostrarse el documento anterior si existe.`)) void run(async () => { await unpublishStartList(c.id, head.revision); setPreview(null); setConfirmed(false); setMessage('Listado retirado. Versiones conservadas.'); });
           }}>Retirar publicación</button>}
         </div>
-        {list && head && editingClass === c.id && <div className="w-full order-4 space-y-3 rounded-lg border border-neutral-200 p-3">
+        {list && head && editingClass === c.id && <div className="w-full min-w-0 order-4 space-y-3 rounded-lg border border-neutral-200 p-2 sm:p-3">
           <p className="text-sm text-neutral-600">La corrección genera una nueva versión del orden y actualiza el vivo si ya se inició. No cambia el PDF ni los resultados oficiales.</p>
-          <div className="max-h-[28rem] overflow-auto rounded-lg border border-neutral-200">
+          <ul aria-label="Participantes del orden de ingreso" className="space-y-3 lg:hidden">
+            {list.entries.map(entry=><li key={entry.position} className="min-w-0 rounded-xl border border-neutral-200 bg-white p-3">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 font-semibold tabular-nums text-[#123E59]">#{entry.position}</span>
+                <div className="min-w-0 flex-1 break-words">
+                  <p className="font-bold text-[#123E59]">{entry.rider}</p>
+                  {entry.horse&&<p>{entry.horse}</p>}
+                </div>
+              </div>
+              {(entry.category||entry.club||entry.scheduledTime)&&<dl className="mt-3 grid grid-cols-1 gap-2 text-sm min-[420px]:grid-cols-2">
+                {entry.category&&<div className="min-w-0 break-words"><dt className="text-xs font-medium text-neutral-600">Categoría</dt><dd>{entry.category}</dd></div>}
+                {entry.club&&<div className="min-w-0 break-words"><dt className="text-xs font-medium text-neutral-600">Club</dt><dd>{entry.club}</dd></div>}
+                {entry.scheduledTime&&<div><dt className="text-xs font-medium text-neutral-600">Horario</dt><dd>{entry.scheduledTime}</dd></div>}
+              </dl>}
+              <div className="mt-3 grid gap-2 border-t border-neutral-100 pt-3">{rosterActions(entry,head.revision)}{editButton(entry,head.revision,true)}</div>
+            </li>)}
+          </ul>
+          <div className="hidden max-h-[28rem] overflow-auto rounded-lg border border-neutral-200 lg:block">
             <table className="w-full text-left text-sm">
               <thead className="sticky top-0 bg-[#123E59] text-white"><tr>
                 {['N.º', 'Jinete y caballo', 'Categoría', 'Club', 'Padrón', 'Editar'].map(name => <th key={name} scope="col" className="px-3 py-2">{name}</th>)}
               </tr></thead>
-              <tbody className="divide-y divide-neutral-200">
-                {list.entries.map(entry => <tr key={entry.position}>
-                  <td className="px-3 py-2 tabular-nums">{entry.position}</td>
-                  <td className="px-3 py-2"><span className="block font-semibold text-[#123E59]">{entry.rider}</span>{entry.horse}</td>
-                  <td className="px-3 py-2">{entry.category}</td><td className="px-3 py-2">{entry.club}</td>
-                  <td className="min-w-44 px-3 py-2"><div className="flex flex-wrap gap-1">
-                    {(['rider','horse'] as const).map(kind=>{
-                      const p=linked(entry,kind);
-                      const exact=namesByKind.get(kind+':'+rosterNormalize(entry[kind]));
-                      const different=p&&compareRegistryFields({name:entry[kind],club:kind==='rider'?entry.club??null:null,category:kind==='rider'?entry.category??null:null},p).some(k=>kind==='rider'||k==='name');
-                      const status=roster.busy?'Cargando…':roster.error||linksError?'No disponible':p?(different?'Con diferencias':'Vinculado'):exact?.size?'Revisar':'Buscar en padrón';
-                      return <button key={kind} type="button" className={rosterButton+' text-xs'} disabled={busy||roster.busy||!!roster.error||!!linksError||!!editing||!!matching} onClick={()=>{setMessage('');setMatching({entry,kind,revision:head.revision});}}>{kind==='rider'?'Jinete':'Caballo'} · {status}</button>;
-                    })}
-                  </div></td>
-                  <td className="px-3 py-2"><button type="button" aria-label={`Editar binomio ${entry.position}`} className={rosterButton} disabled={busy || Boolean(editing) || Boolean(matching)} onClick={() => { setEditing({ entry: { ...entry }, revision: head.revision }); setMessage(''); }}><Pencil size={16} /></button></td>
-                </tr>)}
-              </tbody>
+              <tbody className="divide-y divide-neutral-200">{list.entries.map(entry => <tr key={entry.position}>
+                <td className="px-3 py-2 tabular-nums">{entry.position}</td>
+                <td className="px-3 py-2"><span className="block font-semibold text-[#123E59]">{entry.rider}</span>{entry.horse}</td>
+                <td className="px-3 py-2">{entry.category}</td><td className="px-3 py-2">{entry.club}</td>
+                <td className="min-w-44 px-3 py-2"><div className="flex flex-wrap gap-1">{rosterActions(entry,head.revision)}</div></td>
+                <td className="px-3 py-2">{editButton(entry,head.revision)}</td>
+              </tr>)}</tbody>
             </table>
           </div>
           {!list.entries.length && <p>El orden está vacío.</p>}

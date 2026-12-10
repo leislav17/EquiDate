@@ -29,3 +29,22 @@ test('horse result references never count as independent FEA evidence',()=>{
   assert.equal(unifiedRegistry([horse],source,'horse').find(row=>row.type==='contest')?.feaVerified,false);
   assert.equal(unifiedRegistry([local('Ana Suarez','Club Hipico','Segunda')],source,'horse').find(row=>row.type==='contest')?.feaVerified,true);
 });
+
+test('rider names in surname-first and given-name-first order match with the same club and category',()=>{
+  const rider=local('Ana María de la Vega','Club Hípico','Segunda');
+  const fea=[{...source[0],name:'De la Vega, Ana Maria'}];
+  const rows=unifiedRegistry([rider],fea);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].name,'Ana María de la Vega');
+  assert.equal(rows[0].feaVerified,true);
+  assert.equal(unifiedRegistry([rider],fea,'horse').filter(x=>x.type==='contest' && x.feaVerified).length,0);
+  assert.equal(unifiedRegistry([rider],[{...fea[0],name:'Vega de la Ana Maria'}]).length,2);
+});
+test('an ambiguous reordered name or different club/category does not verify a rider',()=>{
+  const rider=local('Ana Suárez','Club Hípico','Segunda');
+  const swapped={...source[0],ordinal:3,name:'Suárez Ana'};
+  assert.equal(unifiedRegistry([rider],[source[0],swapped]).find(x=>x.type==='contest')?.feaVerified,false);
+  assert.equal(unifiedRegistry([rider,local('Suárez Ana','Club Hípico','Segunda')],[swapped]).filter(x=>x.type==='contest' && x.feaVerified).length,0);
+  assert.equal(unifiedRegistry([rider],[{...swapped,club:'Otro'}]).find(x=>x.type==='contest')?.feaVerified,false);
+  assert.equal(unifiedRegistry([rider],[{...swapped,category:'Primera'}]).find(x=>x.type==='contest')?.feaVerified,false);
+});

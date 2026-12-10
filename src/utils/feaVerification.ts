@@ -7,17 +7,28 @@ export type UnifiedRegistryRow =
   | (FeaEntry & {type:'fea'; feaVerified:true});
 
 type MatchFields = {name:string; club:string|null; category:string|null};
-function exactKey(row:MatchFields) {
-  const name=normalizeRider(row.name);
+function riderNameKey(name:string) {
+  const words=normalizeRider(name.replace(/,/g,' ')).split(' ');
+  // Compare rotations only: family names can come before given names, but
+  // arbitrary permutations can represent different people.
+  let key=words.join(' ');
+  for(let i=1;i<words.length;i++) {
+    const candidate=[...words.slice(i),...words.slice(0,i)].join(' ');
+    if(candidate<key)key=candidate;
+  }
+  return key;
+}
+function matchKey(row:MatchFields,kind:RegistryKind) {
+  const name=kind==='rider' ? riderNameKey(row.name) : normalizeRider(row.name);
   const club=normalizeRider(row.club ?? '');
   const category=normalizeRider(row.category ?? '');
   // A name alone isn't enough, especially for horses with the same name.
   return name && (club || category) ? JSON.stringify([name,club,category]) : null;
 }
-function counts<T extends MatchFields>(rows:T[]) {
+function counts<T extends MatchFields>(rows:T[],kind:RegistryKind) {
   const map=new Map<string,T[]>();
   for(const row of rows) {
-    const key=exactKey(row);
+    const key=matchKey(row,kind);
     if(!key)continue;
     const group=map.get(key);
     if(group)group.push(row);
@@ -32,11 +43,11 @@ export function unifiedRegistry(local:RegistryListRow[], fea:FeaEntry[], kind:Re
   const comparable=(row:RegistryListRow):MatchFields => kind==='horse'
     ? {name:row.name,club:row.resultClub?null:row.club,category:row.resultCategory?null:row.category}
     : row;
-  const localKeys=counts(local.map(comparable));
-  const feaKeys=counts(fea);
+  const localKeys=counts(local.map(comparable),kind);
+  const feaKeys=counts(fea,kind);
   const covered=new Set<number>();
   const rows:UnifiedRegistryRow[]=local.map(row=>{
-    const key=exactKey(comparable(row));
+    const key=matchKey(comparable(row),kind);
     const matches=key ? feaKeys.get(key) : undefined;
     const match=key && matches?.length===1 && localKeys.get(key)?.length===1 ? matches[0] : undefined;
     if(match)covered.add(match.ordinal);

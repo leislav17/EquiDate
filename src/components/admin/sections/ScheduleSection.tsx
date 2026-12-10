@@ -5,6 +5,8 @@ import { useEquestrian } from '../../../context/EquestrianContext';
 import { getDaysBetween, formatDayHeader } from '../../../utils/dateUtils';
 import { sortClasses, sortArenas, formatClassSchedule } from '../../../utils/schedule';
 import { ArenaSettings, ClassForm } from '../ScheduleManager';
+import { StartListManager } from '../StartListManager';
+import { RosterDialog, rosterButton } from '../RosterControls';
 
 interface ScheduleSectionProps {
   event: EquestrianEvent;
@@ -15,6 +17,7 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({ event }) => {
     classes,
     arenas,
     documents,
+    startHeads,
     scheduleError,
     arenaError,
     saveClass,
@@ -34,6 +37,10 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({ event }) => {
   const [dragOverClassId, setDragOverClassId] = useState<string | null>(null);
   const [classToDelete, setClassToDelete] = useState<CompetitionClass | null>(null);
 
+  const [manageOrder,setManageOrder]=useState<CompetitionClass|null>(null);
+  const [orderDirty,setOrderDirty]=useState(false);
+  const [orderBusy,setOrderBusy]=useState(false);
+  const orderButton=(item:CompetitionClass)=>startHeads.some(h=>h.class_id===item.id&&h.version_id)&&<button type="button" className={rosterButton+' text-xs'} disabled={busy} onClick={()=>{setOrderDirty(false);setManageOrder(item);}}>Gestionar orden de ingreso</button>;
   const dates = getDaysBetween(event.startDate, event.endDate);
   const eventArenas = arenas.filter((arena) => arena.eventId === event.id);
   const sortedEventArenas = sortArenas(eventArenas);
@@ -409,7 +416,8 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({ event }) => {
                                   </div>
                                 </div>
 
-                                <div className="flex shrink-0 items-center gap-1 self-end sm:self-auto">
+                                <div className="flex flex-wrap items-center justify-end gap-1 self-end sm:self-auto">
+                                  {orderButton(item)}
                                   <button
                                     type="button"
                                     title="Duplicar prueba"
@@ -483,6 +491,7 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({ event }) => {
                           >
                             Asignar pista
                           </button>
+                          {orderButton(item)}
                         </div>
                       ))}
                     </div>
@@ -493,6 +502,9 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({ event }) => {
         )}
       </div>
 
+      {manageOrder&&<RosterDialog title={`Prueba ${manageOrder.number} · Orden de ingreso`} busy={orderBusy} close={()=>{if(!orderDirty||window.confirm('¿Cerrar sin guardar los cambios del binomio?'))setManageOrder(null);}}>
+        <StartListManager eventId={event.id} classId={manageOrder.id} mode="manage" onDirtyChange={setOrderDirty} onBusyChange={setOrderBusy}/>
+      </RosterDialog>}
       {/* Modal de confirmación para eliminar prueba */}
       {classToDelete && (
         <div

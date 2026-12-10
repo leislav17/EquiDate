@@ -18,7 +18,7 @@ function riderNameKey(name:string) {
   }
   return key;
 }
-function matchKey(row:MatchFields,kind:RegistryKind) {
+export function matchKey(row:MatchFields,kind:RegistryKind) {
   const name=kind==='rider' ? riderNameKey(row.name) : normalizeRider(row.name);
   const club=normalizeRider(row.club ?? '');
   const category=normalizeRider(row.category ?? '');

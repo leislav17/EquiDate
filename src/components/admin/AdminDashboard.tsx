@@ -28,7 +28,6 @@ export const AdminDashboard: React.FC = () => {
     { title: 'Concursos y padrón', links: [
       { title: 'Gestionar concursos', url: '/admin/concursos', icon: CalendarDays },
       { title: 'Padrón de jinetes y caballos', url: '/admin/padron', icon: Users },
-      { title: 'Asociaciones de jinetes', url: '/admin/jinetes', icon: Users },
     ]},
     { title: 'Configuración', links: [
       { title: 'Catálogos de pruebas', url: '/admin/catalogos', icon: Award },

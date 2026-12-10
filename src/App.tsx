@@ -13,6 +13,7 @@ import { ResultsView } from './components/public/ResultsView';
 import { LiveResultsView } from './components/public/LiveResultsView';
 import { UsefulInfo } from './components/public/UsefulInfo';
 import { RiderSearch } from './components/public/RiderSearch';
+import { RegistryManager } from './components/admin/RegistryManager';
 import { SponsorsPage } from './components/public/SponsorsPage';
 import { useNavigationScroll } from './hooks/useNavigationSession';
 import { trackPage } from './lib/analytics';
@@ -119,7 +120,7 @@ const AppContent: React.FC = () => {
               <span>Verificando acceso…</span>
             </div>
           ) : isAdmin ? (
-            usefulAdmin ? <UsefulInfo admin /> : riderAdmin ? <RiderSearch admin /> : <AdminDashboard />
+            usefulAdmin ? <UsefulInfo admin /> : riderAdmin ? <RegistryManager /> : <AdminDashboard />
           ) : (
             <AdminLogin />
           )

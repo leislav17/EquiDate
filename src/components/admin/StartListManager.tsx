@@ -1,10 +1,15 @@
 import { Pencil } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { eventDiscipline } from '../../utils/disciplines';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { supabase } from '../../lib/supabase';
 import { StartEntry, StartImport, StartVersion, publishedStartList, reviewStartImport, startPdf } from '../../utils/startLists';
 import { StartListRows } from '../public/StartListView';
+import { registryPages, useNumberedRegistry } from '../../hooks/useNumberedRegistry';
+import { compareRegistryFields, mainProfile, rosterNormalize, type StartRegistryLink } from '../../utils/numberedRegistry';
+import { type RegistryKind } from '../../utils/registry';
+import { RosterDialog, rosterButton } from './RosterControls';
+import { StartRosterDialog, type LinkRequest } from './StartRosterDialog';
 
 export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange, onBusyChange }: { eventId: string; classId?: string; mode?: 'all' | 'import' | 'manage'; onDirtyChange?: (dirty: boolean) => void; onBusyChange?: (busy: boolean) => void }) {
   const { events, classes, arenas, documents, addDocument, updateDocument, setViewingDocumentId, startHeads, startVersions, startListsError, importStartLists, unpublishStartList, refreshData } = useEquestrian();
@@ -15,9 +20,31 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
   const [message, setMessage] = useState('');
   const [history, setHistory] = useState<StartVersion[]>([]);
   const [historyClass, setHistoryClass] = useState('');
-  const [editingClass, setEditingClass] = useState('');
+  const [editingClass, setEditingClass] = useState(mode==='manage' ? classId ?? '' : '');
   const [editing, setEditing] = useState<{ entry: StartEntry; revision: string } | null>(null);
-  useEffect(() => { onDirtyChange?.(Boolean(text.trim()) || Boolean(editing)); }, [text, editing, onDirtyChange]);
+  const [matching,setMatching]=useState<{entry:StartEntry;kind:RegistryKind;revision:string}|null>(null);
+  const [links,setLinks]=useState<StartRegistryLink[]>([]);
+  const [linksError,setLinksError]=useState('');
+  const [epoch,setEpoch]=useState(0);
+  const roster=useNumberedRegistry(Boolean(editingClass));
+  const byNumber=useMemo(()=>new Map(roster.records.map(r=>[r.number,r])),[roster.records]);
+  const namesByKind=useMemo(()=>{
+    const map=new Map<string,Set<number>>();
+    for(const r of roster.records){const root=mainProfile(byNumber,r.number);if(!root)continue;const key=r.kind+':'+rosterNormalize(r.name);const set=map.get(key)??new Set<number>();set.add(root.number);map.set(key,set);}
+    return map;
+  },[roster.records,byNumber]);
+  const openVersion=startHeads.find(h=>h.class_id===editingClass)?.version_id;
+  useEffect(()=>{
+    setLinks([]);setLinksError('');
+    if(!openVersion)return;
+    const ctrl=new AbortController();
+    void registryPages<StartRegistryLink>('equidate_start_roster_links','position,kind,profile','position,kind',{version_id:openVersion},ctrl.signal)
+      .then(data=>{if(!ctrl.signal.aborted)setLinks(data);}).catch(e=>{if(!ctrl.signal.aborted)setLinksError(e.message);});
+    return ()=>ctrl.abort();
+  },[openVersion,epoch]);
+  const linkByRow=useMemo(()=>new Map(links.map(l=>[l.position+':'+l.kind,l.profile])),[links]);
+  const linked=(entry:StartEntry,kind:RegistryKind)=>mainProfile(byNumber,linkByRow.get(entry.position+':'+kind)??0);
+  useEffect(() => { onDirtyChange?.(Boolean(text.trim()) || Boolean(editing) || Boolean(matching)); }, [text, editing, matching, onDirtyChange]);
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   const dressage = eventDiscipline(events.find(event => event.id === eventId)) === 'dressage';
   const targets = classes.filter(c => c.eventId === eventId).sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
@@ -36,12 +63,14 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
     if (error) throw error;
     setHistory(data as StartVersion[]); setHistoryClass(classId);
   }
-  async function saveEntry(targetClass: string, edit: { entry: StartEntry; revision: string }) {
+  async function saveEntry(targetClass: string, edit: { entry: StartEntry; revision: string }, request?:LinkRequest) {
     const { entry, revision } = edit;
-    const save = (confirmScored: boolean) => supabase.rpc('equidate_edit_published_start_entry', {
+    const save = (confirmScored: boolean) => supabase.rpc('equidate_save_start_roster', {
       target_class: targetClass, expected_revision: revision, target_position: entry.position,
       rider_name: entry.rider, horse_name: entry.horse, club_name: entry.club || null,
       category_name: entry.category || null, confirm_scored: confirmScored,
+      ...(request?{link_kind:request.kind,profile_number:request.profile?.number??null,expected_profile_revision:request.profile?.revision??null,
+        profile_changes:request.profileChanges??null,add_profile:request.add??null}:{}),
     });
     let { error } = await save(false);
     if (error?.code === 'P4201') {
@@ -49,7 +78,7 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
       ({ error } = await save(true));
     }
     if (error) throw error;
-    setEditing(null);
+    setEditing(null);setMatching(null);setEpoch(n=>n+1);if(request)roster.refresh();
     await refreshData();
     setMessage('Orden actualizado. Se conservaron los resultados y el PDF de origen.');
   }
@@ -91,10 +120,10 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
               });
             }} />
           </label>
-          {list && head && <button type="button" disabled={busy} className="min-h-11 inline-flex items-center gap-2 font-semibold text-[#123E59]" onClick={() => {
+          {list && head && <button type="button" disabled={busy} className={rosterButton} onClick={() => {
             if (editing && !window.confirm('¿Descartar la edición del binomio?')) return;
             setEditing(null); setEditingClass(editingClass === c.id ? '' : c.id); setMessage('');
-          }}><Pencil size={16} aria-hidden="true" />{editingClass === c.id ? 'Cerrar editor' : 'Editar orden de ingreso'}</button>}
+          }}><Pencil size={16} aria-hidden="true" />{editingClass === c.id ? 'Cerrar editor' : 'Gestionar orden de ingreso'}</button>}
           {pdf && <button disabled={busy} className="min-h-11 underline text-[#123E59]" onClick={() => setViewingDocumentId(pdf.id)}>Ver PDF</button>}
           <button disabled={busy || !!startListsError} className="min-h-11 underline text-[#123E59] disabled:opacity-50" onClick={() => void run(() => loadHistory(c.id))}>Versiones</button>
           {list && head && <button disabled={busy} className="min-h-11 underline text-red-700" onClick={() => {
@@ -106,30 +135,40 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
           <div className="max-h-[28rem] overflow-auto rounded-lg border border-neutral-200">
             <table className="w-full text-left text-sm">
               <thead className="sticky top-0 bg-[#123E59] text-white"><tr>
-                {['N.º', 'Jinete y caballo', 'Categoría', 'Club', 'Editar'].map(name => <th key={name} scope="col" className="px-3 py-2">{name}</th>)}
+                {['N.º', 'Jinete y caballo', 'Categoría', 'Club', 'Padrón', 'Editar'].map(name => <th key={name} scope="col" className="px-3 py-2">{name}</th>)}
               </tr></thead>
               <tbody className="divide-y divide-neutral-200">
                 {list.entries.map(entry => <tr key={entry.position}>
                   <td className="px-3 py-2 tabular-nums">{entry.position}</td>
                   <td className="px-3 py-2"><span className="block font-semibold text-[#123E59]">{entry.rider}</span>{entry.horse}</td>
                   <td className="px-3 py-2">{entry.category}</td><td className="px-3 py-2">{entry.club}</td>
-                  <td className="px-3 py-2"><button type="button" aria-label={`Editar binomio ${entry.position}`} className="inline-flex min-h-11 min-w-11 items-center justify-center text-[#123E59]" disabled={busy || Boolean(editing)} onClick={() => { setEditing({ entry: { ...entry }, revision: head.revision }); setMessage(''); }}><Pencil size={16} /></button></td>
+                  <td className="min-w-44 px-3 py-2"><div className="flex flex-wrap gap-1">
+                    {(['rider','horse'] as const).map(kind=>{
+                      const p=linked(entry,kind);
+                      const exact=namesByKind.get(kind+':'+rosterNormalize(entry[kind]));
+                      const different=p&&compareRegistryFields({name:entry[kind],club:kind==='rider'?entry.club??null:null,category:kind==='rider'?entry.category??null:null},p).some(k=>kind==='rider'||k==='name');
+                      const status=roster.busy?'Cargando…':roster.error||linksError?'No disponible':p?(different?'Con diferencias':'Vinculado'):exact?.size?'Revisar':'Buscar en padrón';
+                      return <button key={kind} type="button" className={rosterButton+' text-xs'} disabled={busy||roster.busy||!!roster.error||!!linksError||!!editing||!!matching} onClick={()=>{setMessage('');setMatching({entry,kind,revision:head.revision});}}>{kind==='rider'?'Jinete':'Caballo'} · {status}</button>;
+                    })}
+                  </div></td>
+                  <td className="px-3 py-2"><button type="button" aria-label={`Editar binomio ${entry.position}`} className={rosterButton} disabled={busy || Boolean(editing) || Boolean(matching)} onClick={() => { setEditing({ entry: { ...entry }, revision: head.revision }); setMessage(''); }}><Pencil size={16} /></button></td>
                 </tr>)}
               </tbody>
             </table>
           </div>
           {!list.entries.length && <p>El orden está vacío.</p>}
-          {editing && <div className="space-y-3 rounded-lg border border-neutral-200 p-3">
-            <h3 className="font-semibold text-[#123E59]">Editar binomio {editing.entry.position}</h3>
+          {(roster.error||linksError)&&<p role="alert" className="text-red-700">{roster.error||linksError} <button className={rosterButton} onClick={()=>{setEpoch(n=>n+1);roster.refresh();}}>Reintentar</button></p>}
+          {matching && <StartRosterDialog key={matching.entry.position+':'+matching.kind} entry={matching.entry} kind={matching.kind} records={roster.records} linked={linked(matching.entry,matching.kind)} busy={busy} error={message} close={()=>{setMatching(null);setMessage('');}} save={(entry,request)=>void run(()=>saveEntry(c.id,{entry,revision:matching.revision},request))}/>}
+          {editing && <RosterDialog title={`Editar binomio ${editing.entry.position}`} close={()=>{setEditing(null);setMessage('');}} busy={busy}>
             <div className="grid gap-3 sm:grid-cols-2">
               {([{ key: 'rider', label: 'Jinete' }, { key: 'horse', label: 'Caballo' }, { key: 'category', label: 'Categoría' }, { key: 'club', label: 'Club' }] as const).map(({ key, label }) => <label key={key} className="text-sm font-semibold text-[#123E59]">{label}
                 <input className="mt-1 block min-h-11 w-full rounded-lg border border-neutral-300 px-3 text-neutral-900" maxLength={key === 'category' ? 100 : 300} disabled={busy}
                   value={editing.entry[key] ?? ''} onChange={e => setEditing({ ...editing, entry: { ...editing.entry, [key]: e.target.value } })} />
               </label>)}
             </div>
-            <div className="flex flex-wrap gap-3"><button type="button" disabled={busy || !editing.entry.rider.trim()} onClick={() => void run(() => saveEntry(c.id, editing))} className="min-h-11 rounded-lg bg-[#123E59] px-4 font-semibold text-white disabled:opacity-50">{busy ? 'Guardando…' : 'Guardar cambios'}</button><button type="button" disabled={busy} onClick={() => { setEditing(null); setMessage(''); }} className="min-h-11 px-3 font-semibold text-[#123E59]">Cancelar</button></div>
+            <div className="flex flex-wrap gap-3"><button type="button" disabled={busy || !editing.entry.rider.trim()} onClick={() => void run(() => saveEntry(c.id, editing))} className="min-h-11 rounded-lg bg-[#123E59] px-4 font-semibold text-white disabled:opacity-50">{busy ? 'Guardando…' : 'Guardar cambios'}</button><button type="button" disabled={busy} onClick={() => { setEditing(null); setMessage(''); }} className={rosterButton}>Cancelar</button></div>
             {message && <p role="alert" className="text-sm font-semibold text-[#A61E4D]">{message}</p>}
-          </div>}
+          </RosterDialog>}
         </div>}
       </div>;
     })}</div>}

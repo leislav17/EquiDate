@@ -1,10 +1,11 @@
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { useMemo, useState, type FormEvent } from 'react';
-import { ArrowLeft, Check, Pencil, Plus, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Check, Filter, Pencil, Plus, X } from 'lucide-react';
 import { navigate } from '../../utils/navigation';
 import { supabase } from '../../lib/supabase';
 import { useNumberedRegistry } from '../../hooks/useNumberedRegistry';
 import { findProfiles, mainProfile, pairKey, profileLabel, rosterFields, rosterNormalize, type Profile, type RegistryFields } from '../../utils/numberedRegistry';
+import { nextFeaFilter, nextRosterSort, passesFeaFilter, rosterSortColumns, sortRosterTable, type FeaFilter, type RosterSort, type RosterSortColumn } from '../../utils/rosterTable';
 import { matchKey } from '../../utils/feaVerification';
 import { type RegistryKind } from '../../utils/registry';
 import { RiderSearch } from '../public/RiderSearch';
@@ -12,12 +13,16 @@ import { RosterDialog, rosterButton, rosterInput, rosterPrimary } from './Roster
 
 const names={name:'Nombre',club:'Club',category:'Categoría'};
 const PAGE=30;
+const headerButton='inline-flex min-h-11 items-center gap-1.5 rounded px-1 text-left font-semibold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
+const feaLabel={all:'Todos',checked:'Con tilde',unchecked:'Sin tilde'};
+const sortColumns=Object.entries(rosterSortColumns) as [RosterSortColumn,string][];
 export function RegistryManager(){
  const {records,rejected,info,reference,horseFacts,error,busy:reading,refresh}=useNumberedRegistry();
  const [kind,setKind]=useState<RegistryKind>('rider');
  const [query,setQuery]=useState('');
  const [page,setPage]=useState(0);
- const [unverified,setUnverified]=useState(false);
+ const [feaFilter,setFeaFilter]=useState<FeaFilter>('all');
+ const [sort,setSort]=useState<RosterSort>(null);
  const [active,setActive]=useState<Profile|null>(null);
  const [draft,setDraft]=useState<RegistryFields|null>(null);
  const [target,setTarget]=useState<Profile|null>(null);
@@ -59,10 +64,12 @@ export function RegistryManager(){
  },[records,info,reference,byNumber]);
  const filtered=useMemo(()=>{
    const tokens=rosterNormalize(query).split(' ').filter(Boolean);
-   return records.filter(r=>r.kind===kind && r.merged_into==null && (!unverified || !feaRoots.has(r.number)) &&
+   const rows=records.filter(r=>r.kind===kind && r.merged_into==null && passesFeaFilter(feaFilter,feaRoots.has(r.number)) &&
      tokens.every(t=>rosterNormalize((aliases.get(r.number)??[r]).flatMap(x=>[x.name,x.club,x.category,competitionCategoryLabel(x.category),String(x.number)]).join(' ')).includes(t)))
-     .sort((a,b)=>a.name.localeCompare(b.name,'es')||a.number-b.number);
- },[query,aliases,records,kind,unverified,feaRoots]);
+     .map(r=>({record:r,number:r.number,name:r.name,club:r.club||horseFacts.get(r.source_key)?.club||null,
+       category:competitionCategoryLabel(r.category||horseFacts.get(r.source_key)?.category),origin:info.get(r.source_key)||'EquiDate'}));
+   return sortRosterTable(rows,sort);
+ },[query,aliases,records,kind,feaFilter,feaRoots,horseFacts,info,sort]);
  const current=active ? byNumber.get(active.number) ?? active : null;
  const matches=useMemo(()=>current ? findProfiles(records,(aliases.get(current.number)??[current]).map(x=>x.name),kind,current.number,new Set(rejected.map(x=>pairKey(x.lo,x.hi)))):[],[records,current,kind,rejected,aliases]);
  function open(row:Profile|null){setActive(row);setDraft(row?{name:row.name,club:row.club,category:row.category}:{name:'',club:null,category:null});setNumber('');setFailure('');setTarget(null);setKeepOther(false);setCopyFields([]);}
@@ -95,19 +102,36 @@ export function RegistryManager(){
    </div>
    {showLegacy&&<RosterDialog title="Asociaciones anteriores de jinetes" close={()=>{setShowLegacy(false);refresh();}}><RiderSearch admin /></RosterDialog>}
    <label className="block font-semibold">Buscar por nombre, club, categoría o número<input type="search" className={rosterInput} value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>
-   <label className="inline-flex min-h-11 items-center gap-2"><input type="checkbox" checked={unverified} onChange={e=>{setUnverified(e.target.checked);setPage(0);}}/> Solo sin tilde FEA</label>
    {reading&&<p role="status">Cargando padrón…</p>}
    {error&&<div role="alert" className="space-y-2"><p>{error}</p><button className={rosterButton} onClick={refresh}>Reintentar</button></div>}
    {notice&&<p role="status">{notice}</p>}{failure&&!draft&&!showHistory&&<p role="alert">{failure}</p>}
    {!reading&&!error&&<><div className="overflow-auto rounded-xl border border-neutral-200 bg-white"><table className="w-full text-left text-sm">
-    <thead className="bg-[#123E59] text-white"><tr>{['N.º','Nombre','Club','Categoría','Origen','Editar','FEA'].map(x=><th key={x} className="px-3 py-2" scope="col">{x}</th>)}</tr></thead>
-    <tbody className="divide-y divide-neutral-200">{filtered.slice(pageIndex*PAGE,(pageIndex+1)*PAGE).map(r=><tr key={r.number}>
-     <td className="px-3 py-2">#{r.number}</td><td className="px-3 py-2 font-semibold">{r.name}</td><td className="px-3 py-2">{r.club || horseFacts.get(r.source_key)?.club}{!r.club&&horseFacts.get(r.source_key)?.club&&<small className="block text-neutral-500">Del binomio</small>}</td><td className="px-3 py-2">{competitionCategoryLabel(r.category || horseFacts.get(r.source_key)?.category)}{!r.category&&horseFacts.get(r.source_key)?.category&&<small className="block text-neutral-500">Del binomio</small>}</td>
-     <td className="px-3 py-2">{info.get(r.source_key) || 'EquiDate'}</td>
+    <thead className="bg-[#123E59] text-white"><tr>
+     {sortColumns.map(([column,label])=>{
+       const direction=sort?.column===column?sort.direction:undefined;
+       const Icon=direction==='ascending'?ArrowUp:direction==='descending'?ArrowDown:ArrowUpDown;
+       const next=nextRosterSort(sort,column);
+       const action=next?.direction==='ascending'?'orden ascendente':next?.direction==='descending'?'orden descendente':'quitar orden';
+       return <th key={column} className="px-2" scope="col" aria-sort={direction}>
+        <button type="button" className={headerButton} aria-label={label+': '+action} title={action} onClick={()=>{setSort(current=>nextRosterSort(current,column));setPage(0);}}>
+         {label}<Icon size={14} aria-hidden="true" className={direction?'':'opacity-60'}/>
+        </button>
+       </th>;
+     })}
+     <th className="px-3 py-2" scope="col">Editar</th>
+     <th className="px-2" scope="col">
+      <button type="button" className={headerButton} aria-label={'FEA: '+feaLabel[feaFilter]+'. Mostrar '+feaLabel[nextFeaFilter(feaFilter)].toLowerCase()} onClick={()=>{setFeaFilter(current=>nextFeaFilter(current));setPage(0);}}>
+       FEA <Filter size={14} aria-hidden="true"/><span className="whitespace-nowrap rounded bg-white/15 px-1.5 py-0.5 text-xs">{feaLabel[feaFilter]}</span>
+      </button>
+     </th>
+    </tr></thead>
+    <tbody className="divide-y divide-neutral-200">{filtered.slice(pageIndex*PAGE,(pageIndex+1)*PAGE).map(({record:r,club,category,origin})=><tr key={r.number}>
+     <td className="px-3 py-2">#{r.number}</td><td className="px-3 py-2 font-semibold">{r.name}</td><td className="px-3 py-2">{club}{!r.club&&horseFacts.get(r.source_key)?.club&&<small className="block text-neutral-500">Del binomio</small>}</td><td className="px-3 py-2">{category}{!r.category&&horseFacts.get(r.source_key)?.category&&<small className="block text-neutral-500">Del binomio</small>}</td>
+     <td className="px-3 py-2">{origin}</td>
      <td className="px-3 py-2"><button type="button" className={rosterButton} aria-label={'Editar '+r.name} onClick={()=>open(r)}><Pencil size={16}/></button></td>
      <td className="px-3 py-2">{feaRoots.has(r.number)&&<span role="img" aria-label="Referencia FEA"><Check size={16}/></span>}</td>
-    </tr>)}</tbody></table></div>
-    <div className="flex items-center justify-between gap-2"><button className={rosterButton} disabled={!pageIndex} onClick={()=>setPage(pageIndex-1)}>Anterior</button><p>{filtered.length} fichas</p><button className={rosterButton} disabled={(pageIndex+1)*PAGE>=filtered.length} onClick={()=>setPage(pageIndex+1)}>Siguiente</button></div></>}
+    </tr>)}</tbody></table>{!filtered.length&&<p className="p-3 text-sm text-neutral-600">No hay fichas con estos filtros.</p>}</div>
+    <div className="flex items-center justify-between gap-2"><button className={rosterButton} disabled={!pageIndex} onClick={()=>setPage(pageIndex-1)}>Anterior</button><p role="status">{filtered.length} fichas</p><button className={rosterButton} disabled={(pageIndex+1)*PAGE>=filtered.length} onClick={()=>setPage(pageIndex+1)}>Siguiente</button></div></>}
    {draft&&<RosterDialog title={current?'Editar '+profileLabel(current):'Nueva ficha'} close={close} busy={busy}>
      <form onSubmit={e=>void save(e)} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-3">{rosterFields.map(k=><label key={k}>{names[k]}<input className={rosterInput} value={draft[k]??''} required={k==='name'} maxLength={k==='category'?100:300} onChange={e=>setDraft({...draft,[k]:e.target.value})} disabled={busy}/></label>)}</div>

@@ -32,14 +32,25 @@ export function registryCandidates(directory: RiderCandidate[], kind: RegistryKi
   if (kind === 'rider') return directory.map(r => ({ key: r.id, name: r.name, ambiguous: false,
     resultClub: latestResultFact(r.records,dates,'club'), resultCategory: latestResultFact(r.records,dates,'category') }));
 
-  const horses = new Map<string, Set<string>>();
-  for (const rider of directory) for (const name of rider.horses) {
-    const key = normalizeRider(name);
-    if (!key || /^(?:[-–—?.]+|s\/?d|sin (?:caballo|datos)|no informado)$/.test(key)) continue;
-    if (!horses.has(key)) horses.set(key, new Set());
-    horses.get(key)!.add(name.trim());
+  const horses = new Map<string, { variants:Set<string>; records:RiderRecord[] }>();
+  const addHorse = (name:string) => {
+    const key=normalizeRider(name);
+    if (!key || /^(?:[-–—?.]+|s\/?d|sin (?:caballo|datos)|no informado)$/.test(key)) return;
+    let group=horses.get(key);
+    if (!group) {group={variants:new Set(),records:[]};horses.set(key,group);}
+    group.variants.add(name.trim());
+    return group;
+  };
+  for (const rider of directory) {
+    for (const name of rider.horses) addHorse(name);
+    for (const record of rider.records) {
+      if (record.kind==='result' && record.row.horse) addHorse(record.row.horse)?.records.push(record);
+    }
   }
-  return [...horses].map(([key, variants]) => ({ key: 'name:' + key, name: [...variants].sort((a,b) => a.localeCompare(b,'es'))[0], ambiguous: true }))
+  return [...horses].map(([key, {variants, records}]) => ({
+    key:'name:'+key, name:[...variants].sort((a,b)=>a.localeCompare(b,'es'))[0], ambiguous:true,
+    resultClub:latestResultFact(records,dates,'club'), resultCategory:latestResultFact(records,dates,'category'),
+  }))
     .sort((a,b) => a.name.localeCompare(b.name, 'es'));
 }
 

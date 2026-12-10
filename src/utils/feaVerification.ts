@@ -1,5 +1,5 @@
 import { normalizeRider } from './riders.ts';
-import type { RegistryListRow } from './registry.ts';
+import type { RegistryKind, RegistryListRow } from './registry.ts';
 
 export type FeaEntry = { ordinal:number; name:string; discipline:string; club:string|null; category:string|null };
 export type UnifiedRegistryRow =
@@ -26,12 +26,17 @@ function counts<T extends MatchFields>(rows:T[]) {
   return map;
 }
 
-export function unifiedRegistry(local:RegistryListRow[], fea:FeaEntry[]): UnifiedRegistryRow[] {
-  const localKeys=counts(local);
+export function unifiedRegistry(local:RegistryListRow[], fea:FeaEntry[], kind:RegistryKind='rider'): UnifiedRegistryRow[] {
+  // The club and category in competition results describe the binomio, not
+  // necessarily the horse's own registration with the FEA.
+  const comparable=(row:RegistryListRow):MatchFields => kind==='horse'
+    ? {name:row.name,club:row.resultClub?null:row.club,category:row.resultCategory?null:row.category}
+    : row;
+  const localKeys=counts(local.map(comparable));
   const feaKeys=counts(fea);
   const covered=new Set<number>();
   const rows:UnifiedRegistryRow[]=local.map(row=>{
-    const key=exactKey(row);
+    const key=exactKey(comparable(row));
     const matches=key ? feaKeys.get(key) : undefined;
     const match=key && matches?.length===1 && localKeys.get(key)?.length===1 ? matches[0] : undefined;
     if(match)covered.add(match.ordinal);

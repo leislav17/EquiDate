@@ -24,3 +24,8 @@ test('an empty source keeps every EquiDate row and verifies none',()=>{
   const rows=unifiedRegistry([local('Ana Suarez','Club Hipico','Segunda')],[]);
   assert.equal(filterUnifiedRegistry(rows,'',true).length,1);
 });
+test('horse result references never count as independent FEA evidence',()=>{
+  const horse={...local('Ana Suarez','Club Hipico','Segunda'),resultClub:{value:'Club Hipico',date:'2026-12-09'},resultCategory:{value:'Segunda',date:'2026-12-09'}};
+  assert.equal(unifiedRegistry([horse],source,'horse').find(row=>row.type==='contest')?.feaVerified,false);
+  assert.equal(unifiedRegistry([local('Ana Suarez','Club Hipico','Segunda')],source,'horse').find(row=>row.type==='contest')?.feaVerified,true);
+});

@@ -70,5 +70,11 @@ test('club and category use latest published results by competition date; saved 
   assert.equal(saved.category,'Segunda');
   assert.deepEqual(filterRegistryList([ficha],c,'aleman'),[]);
   assert.equal(registryCandidates([{...rider,records:[...rider.records,mk('also','result','Otro club','')]}],'rider',dates)[0].resultClub,undefined);
-  assert.equal(registryCandidates([rider],'horse',dates)[0].resultClub,undefined);
+  const [horse] = registryCandidates([rider],'horse',dates);
+  assert.equal(horse.resultClub?.value,'Club Alemán');
+  assert.equal(horse.resultCategory?.value,'Segunda');
+  const [conflictingHorse]=registryCandidates([rider,{
+    ...rider,id:'otro',name:'Otro',records:[mk('also','result','Otro club','')],
+  }],'horse',dates);
+  assert.equal(conflictingHorse.resultClub,undefined);
 });

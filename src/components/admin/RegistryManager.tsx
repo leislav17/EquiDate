@@ -72,7 +72,7 @@ export function RegistryManager() {
   const feaStatus = fea.kind===kind ? fea.status : 'loading';
   const unified = useMemo(() => unifiedRegistry(
     filterRegistryList(rows, matchingLoading || matchingError ? [] : candidates, ''),
-    fea.kind===kind ? fea.entries : [],
+    fea.kind===kind ? fea.entries : [], kind,
   ), [rows, matchingLoading, matchingError, candidates, fea, kind]);
   const filtered = useMemo(() => filterUnifiedRegistry(unified, query, unverifiedOnly), [unified, query, unverifiedOnly]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE));
@@ -139,8 +139,8 @@ export function RegistryManager() {
           {[label,'Club','Categoría','Origen','Acción','FEA'].map(title=><th key={title} scope="col" className="px-3 py-2">{title}</th>)}
         </tr></thead><tbody className="divide-y divide-neutral-200">{filtered.slice(visiblePage*PAGE,(visiblePage+1)*PAGE).map(row => <tr key={row.type==='saved'?'saved:'+row.record.id:row.type==='contest'?'contest:'+row.candidate.key:'fea:'+row.ordinal}>
           <td className="px-3 py-2 font-semibold text-[#123E59]">{row.name}</td>
-          <td className="px-3 py-2">{row.club}{row.type!=='fea' && row.resultClub && <span className="block text-xs text-neutral-500" title={row.resultClub.date}>De resultados</span>}</td>
-          <td className="px-3 py-2">{row.category}{row.type!=='fea' && row.resultCategory && <span className="block text-xs text-neutral-500" title={row.resultCategory.date}>De resultados</span>}</td>
+          <td className="px-3 py-2">{row.club}{row.type!=='fea' && row.resultClub && <span className="block text-xs text-neutral-500" title={row.resultClub.date}>{kind==='horse'?'Del binomio en resultados':'De resultados'}</span>}</td>
+          <td className="px-3 py-2">{row.category}{row.type!=='fea' && row.resultCategory && <span className="block text-xs text-neutral-500" title={row.resultCategory.date}>{kind==='horse'?'Del binomio en resultados':'De resultados'}</span>}</td>
           <td className="px-3 py-2">{row.type==='saved'?(row.record.equidate_key?'Vinculado en EquiDate':'Alta local'):row.type==='contest'?'Concursos de EquiDate':'FEA'}
             {row.discipline && <span className="block text-xs text-neutral-500">{row.discipline}</span>}</td>
           <td className="px-3 py-2">{row.type==='saved' ? <button type="button" aria-label={`Editar ${row.name}`} disabled={!!draft || busy} className="inline-flex min-h-11 min-w-11 items-center justify-center text-[#123E59]" onClick={()=>setDraft(row.record)}><Pencil size={16} /></button>

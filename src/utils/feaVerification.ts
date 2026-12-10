@@ -1,3 +1,4 @@
+import { registryClub } from './registryClubs.ts';
 import { competitionCategoryLabel } from './competitionCategories.ts';
 import { normalizeRider } from './riders.ts';
 import type { RegistryKind, RegistryListRow } from './registry.ts';
@@ -21,7 +22,7 @@ function riderNameKey(name:string) {
 }
 export function matchKey(row:MatchFields,kind:RegistryKind) {
   const name=kind==='rider' ? riderNameKey(row.name) : normalizeRider(row.name);
-  const club=normalizeRider(row.club ?? '');
+  const club=normalizeRider(registryClub(row.club).name);
   const category=normalizeRider(competitionCategoryLabel(row.category));
   // A name alone isn't enough, especially for horses with the same name.
   return name && (club || category) ? JSON.stringify([name,club,category]) : null;

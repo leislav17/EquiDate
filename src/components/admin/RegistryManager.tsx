@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase';
 import { useNumberedRegistry } from '../../hooks/useNumberedRegistry';
 import { findProfiles, mainProfile, pairKey, profileLabel, rosterFields, rosterNormalize, type Profile, type RegistryFields } from '../../utils/numberedRegistry';
 import { nextFeaFilter, nextRosterSort, passesFeaFilter, rosterSortColumns, sortRosterTable, type FeaFilter, type RosterSort, type RosterSortColumn } from '../../utils/rosterTable';
+import { clubDirectory, knownRegistryClub, registryClub, registryClubSearch } from '../../utils/registryClubs';
 import { matchKey } from '../../utils/feaVerification';
 import { type RegistryKind } from '../../utils/registry';
 import { RiderSearch } from '../public/RiderSearch';
@@ -18,7 +19,9 @@ const feaLabel={all:'Todos',checked:'Con tilde',unchecked:'Sin tilde'};
 const sortColumns=Object.entries(rosterSortColumns) as [RosterSortColumn,string][];
 export function RegistryManager(){
  const {records,rejected,info,reference,horseFacts,error,busy:reading,refresh}=useNumberedRegistry();
- const [kind,setKind]=useState<RegistryKind>('rider');
+ const [tab,setTab]=useState<RegistryKind|'clubs'>('rider');
+ const kind:RegistryKind=tab==='horse'?'horse':'rider';
+ const [clubQuery,setClubQuery]=useState('');
  const [query,setQuery]=useState('');
  const [page,setPage]=useState(0);
  const [feaFilter,setFeaFilter]=useState<FeaFilter>('all');
@@ -62,12 +65,24 @@ export function RegistryManager(){
    for(const [k,numbers] of localKeys)if(numbers.size===1&&feaKeys.get(k)===1)for(const n of numbers)roots.add(n);
    return roots;
  },[records,info,reference,byNumber]);
+ const directory=useMemo(()=>clubDirectory([...records.map(r=>r.club),...[...reference.values()].map(r=>r.club),...[...horseFacts.values()].map(f=>f.club)]),[records,reference,horseFacts]);
+ const shownClubs=useMemo(()=>{const words=rosterNormalize(clubQuery).split(' ').filter(Boolean);const known=knownRegistryClub(clubQuery);return directory.filter(c=>known?c.name===known.name:words.every(w=>rosterNormalize(registryClubSearch(c.name)).includes(w)));},[directory,clubQuery]);
  const filtered=useMemo(()=>{
    const tokens=rosterNormalize(query).split(' ').filter(Boolean);
-   const rows=records.filter(r=>r.kind===kind && r.merged_into==null && passesFeaFilter(feaFilter,feaRoots.has(r.number)) &&
-     tokens.every(t=>rosterNormalize((aliases.get(r.number)??[r]).flatMap(x=>[x.name,x.club,x.category,competitionCategoryLabel(x.category),String(x.number)]).join(' ')).includes(t)))
-     .map(r=>({record:r,number:r.number,name:r.name,club:r.club||horseFacts.get(r.source_key)?.club||null,
-       category:competitionCategoryLabel(r.category||horseFacts.get(r.source_key)?.category),origin:info.get(r.source_key)||'EquiDate'}));
+   const exactClub=knownRegistryClub(query);
+   const rows=records.filter(r=>{
+     if(r.kind!==kind||r.merged_into!=null||!passesFeaFilter(feaFilter,feaRoots.has(r.number)))return false;
+     const linked=aliases.get(r.number)??[r];
+     const fallbackClub=r.club ? undefined : horseFacts.get(r.source_key)?.club;
+     if(exactClub)return linked.some(x=>knownRegistryClub(x.club)?.name===exactClub.name)||knownRegistryClub(fallbackClub)?.name===exactClub.name;
+     const fields=linked.flatMap(x=>[x.name,registryClubSearch(x.club),x.category,competitionCategoryLabel(x.category),String(x.number)]);
+     const haystack=rosterNormalize([...fields,registryClubSearch(fallbackClub)].join(' '));
+     return tokens.every(t=>haystack.includes(t));
+   }).map(r=>{
+     const club=registryClub(r.club||horseFacts.get(r.source_key)?.club);
+     return {record:r,number:r.number,name:r.name,club:club.name,clubAbbreviation:club.abbreviation,
+       category:competitionCategoryLabel(r.category||horseFacts.get(r.source_key)?.category),origin:info.get(r.source_key)||'EquiDate'};
+   });
    return sortRosterTable(rows,sort);
  },[query,aliases,records,kind,feaFilter,feaRoots,horseFacts,info,sort]);
  const current=active ? byNumber.get(active.number) ?? active : null;
@@ -93,19 +108,32 @@ export function RegistryManager(){
  const manual=Number.isSafeInteger(possibleNumber) ? mainProfile(byNumber,possibleNumber):undefined;
  return <section className="equidate-container space-y-4 py-6">
    <button type="button" className={rosterButton} onClick={()=>navigate('/admin')}><ArrowLeft size={16}/> Volver al panel</button>
-   <h1 className="font-display text-2xl font-black text-[#123E59]">Padrón de jinetes y caballos</h1>
+   <h1 className="font-display text-2xl font-black text-[#123E59]">Padrón</h1>
    <div className="flex flex-wrap gap-2">
-    {(['rider','horse'] as const).map(k=><button type="button" key={k} aria-pressed={kind===k} className={k===kind?rosterPrimary:rosterButton} onClick={()=>{setKind(k);setPage(0);}}>{k==='rider'?'Jinetes':'Caballos'}</button>)}
+    {(['rider','horse','clubs'] as const).map(k=><button type="button" key={k} aria-pressed={tab===k} className={k===tab?rosterPrimary:rosterButton} onClick={()=>{setTab(k);setPage(0);}}>{k==='rider'?'Jinetes':k==='horse'?'Caballos':'Clubes'}</button>)}
+    {tab!=='clubs'&&<>
     <button type="button" className={rosterButton} disabled={reading||!!error} onClick={()=>open(null)}><Plus size={16}/> Agregar {kind==='rider'?'jinete':'caballo'}</button>
     <button type="button" className={rosterButton} onClick={()=>void action(async()=>{const r=await supabase.from('equidate_roster_history').select('id,action,source,target,created_at').order('id',{ascending:false}).limit(50);if(r.error)throw r.error;setHistory(r.data);setShowHistory(true);})}>Historial de uniones</button>
     {kind==='rider'&&<button type="button" className={rosterButton} onClick={()=>setShowLegacy(true)}>Asociaciones anteriores</button>}
+    </>}
    </div>
    {showLegacy&&<RosterDialog title="Asociaciones anteriores de jinetes" close={()=>{setShowLegacy(false);refresh();}}><RiderSearch admin /></RosterDialog>}
-   <label className="block font-semibold">Buscar por nombre, club, categoría o número<input type="search" className={rosterInput} value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>
+   {tab==='clubs'? <label className="block font-semibold">Buscar club por nombre o sigla<input type="search" className={rosterInput} value={clubQuery} onChange={e=>setClubQuery(e.target.value)}/></label>
+    :<label className="block font-semibold">Buscar por nombre, club, categoría o número<input type="search" className={rosterInput} value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>}
    {reading&&<p role="status">Cargando padrón…</p>}
    {error&&<div role="alert" className="space-y-2"><p>{error}</p><button className={rosterButton} onClick={refresh}>Reintentar</button></div>}
    {notice&&<p role="status">{notice}</p>}{failure&&!draft&&!showHistory&&<p role="alert">{failure}</p>}
-   {!reading&&!error&&<><div className="overflow-auto rounded-xl border border-neutral-200 bg-white"><table className="w-full text-left text-sm">
+   {!reading&&!error&&tab==='clubs'&&<section aria-label="Clubes" className="space-y-3">
+    <div className="overflow-auto rounded-xl border border-neutral-200 bg-white">
+     <table className="w-full text-left text-sm">
+      <thead className="bg-[#123E59] text-white"><tr><th scope="col" className="px-3 py-2">Club</th><th scope="col" className="px-3 py-2">Sigla</th></tr></thead>
+      <tbody className="divide-y divide-neutral-200">{shownClubs.map(c=><tr key={c.name}><td className="px-3 py-2 font-semibold">{c.name}</td><td className="px-3 py-2">{c.abbreviation??<span className="text-neutral-500">Sin confirmar</span>}</td></tr>)}</tbody>
+     </table>
+     {!shownClubs.length&&<p className="p-3 text-sm text-neutral-600">No encontré clubes con esa búsqueda.</p>}
+    </div>
+    <p role="status" className="text-sm text-neutral-600">{shownClubs.length} clubes</p>
+   </section>}
+   {!reading&&!error&&tab!=='clubs'&&<><div className="overflow-auto rounded-xl border border-neutral-200 bg-white"><table className="w-full text-left text-sm">
     <thead className="bg-[#123E59] text-white"><tr>
      {sortColumns.map(([column,label])=>{
        const direction=sort?.column===column?sort.direction:undefined;
@@ -128,8 +156,8 @@ export function RegistryManager(){
      </th>
      <th className="px-3 py-2" scope="col">Editar</th>
     </tr></thead>
-    <tbody className="divide-y divide-neutral-200">{filtered.slice(pageIndex*PAGE,(pageIndex+1)*PAGE).map(({record:r,club,category,origin})=><tr key={r.number}>
-     <td className="px-3 py-2">#{r.number}</td><td className="px-3 py-2 font-semibold">{r.name}</td><td className="px-3 py-2">{club}{!r.club&&horseFacts.get(r.source_key)?.club&&<small className="block text-neutral-500">Del binomio</small>}</td><td className="px-3 py-2">{category}{!r.category&&horseFacts.get(r.source_key)?.category&&<small className="block text-neutral-500">Del binomio</small>}</td>
+    <tbody className="divide-y divide-neutral-200">{filtered.slice(pageIndex*PAGE,(pageIndex+1)*PAGE).map(({record:r,club,clubAbbreviation,category,origin})=><tr key={r.number}>
+     <td className="px-3 py-2">#{r.number}</td><td className="px-3 py-2 font-semibold">{r.name}</td><td className="px-3 py-2">{clubAbbreviation?<><span className="hidden sm:inline">{club}</span><span className="sm:hidden" title={club}><span aria-hidden="true">{clubAbbreviation}</span><span className="sr-only">{club}</span></span></>:club}{!r.club&&horseFacts.get(r.source_key)?.club&&<small className="block text-neutral-500">Del binomio</small>}</td><td className="px-3 py-2">{category}{!r.category&&horseFacts.get(r.source_key)?.category&&<small className="block text-neutral-500">Del binomio</small>}</td>
      <td className="px-3 py-2">{origin}</td>
      <td className="px-3 py-2">{feaRoots.has(r.number)&&<span role="img" aria-label="Referencia FEA"><Check size={16}/></span>}</td>
      <td className="px-3 py-2"><button type="button" className={rosterButton} aria-label={'Editar '+r.name} onClick={()=>open(r)}><Pencil size={16}/></button></td>

@@ -118,7 +118,6 @@ export function RegistryManager(){
         </button>
        </th>;
      })}
-     <th className="px-3 py-2" scope="col">Editar</th>
      <th className="px-2" scope="col">
       <button type="button" className={headerButton} aria-label={'FEA: '+feaLabel[feaFilter]+'. Mostrar '+feaLabel[nextFeaFilter(feaFilter)].toLowerCase()} onClick={()=>{setFeaFilter(current=>nextFeaFilter(current));setPage(0);}}>
        FEA <span aria-hidden="true" className="inline-flex items-center gap-1 whitespace-nowrap">
@@ -127,12 +126,13 @@ export function RegistryManager(){
        </span>
       </button>
      </th>
+     <th className="px-3 py-2" scope="col">Editar</th>
     </tr></thead>
     <tbody className="divide-y divide-neutral-200">{filtered.slice(pageIndex*PAGE,(pageIndex+1)*PAGE).map(({record:r,club,category,origin})=><tr key={r.number}>
      <td className="px-3 py-2">#{r.number}</td><td className="px-3 py-2 font-semibold">{r.name}</td><td className="px-3 py-2">{club}{!r.club&&horseFacts.get(r.source_key)?.club&&<small className="block text-neutral-500">Del binomio</small>}</td><td className="px-3 py-2">{category}{!r.category&&horseFacts.get(r.source_key)?.category&&<small className="block text-neutral-500">Del binomio</small>}</td>
      <td className="px-3 py-2">{origin}</td>
-     <td className="px-3 py-2"><button type="button" className={rosterButton} aria-label={'Editar '+r.name} onClick={()=>open(r)}><Pencil size={16}/></button></td>
      <td className="px-3 py-2">{feaRoots.has(r.number)&&<span role="img" aria-label="Referencia FEA"><Check size={16}/></span>}</td>
+     <td className="px-3 py-2"><button type="button" className={rosterButton} aria-label={'Editar '+r.name} onClick={()=>open(r)}><Pencil size={16}/></button></td>
     </tr>)}</tbody></table>{!filtered.length&&<p className="p-3 text-sm text-neutral-600">No hay fichas con estos filtros.</p>}</div>
     <div className="flex items-center justify-between gap-2"><button className={rosterButton} disabled={!pageIndex} onClick={()=>setPage(pageIndex-1)}>Anterior</button><p role="status">{filtered.length} fichas</p><button className={rosterButton} disabled={(pageIndex+1)*PAGE>=filtered.length} onClick={()=>setPage(pageIndex+1)}>Siguiente</button></div></>}
    {draft&&<RosterDialog title={current?'Editar '+profileLabel(current):'Nueva ficha'} close={close} busy={busy}>

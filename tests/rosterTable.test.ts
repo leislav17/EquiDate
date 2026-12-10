@@ -18,7 +18,7 @@ test('each data heading cycles ascending, descending, back to baseline',()=>{
   assert.deepEqual(ids(sortRosterTable(fixtures,up)),expected[column][0],column);
   assert.deepEqual(ids(sortRosterTable(fixtures,down)),expected[column][1],column);
   assert.equal(reset,null);
-  assert.deepEqual(ids(sortRosterTable(fixtures,reset)),[20,3,81]);
+  assert.deepEqual(ids(sortRosterTable(fixtures,reset)),[3,20,81]);
  }
  assert.deepEqual(nextRosterSort(nextRosterSort(null,'name'),'club'),{column:'club',direction:'ascending'});
 });

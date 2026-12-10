@@ -16,7 +16,7 @@ type SortableRosterRow={number:number; name:string;club:string|null;category:str
 const collator=new Intl.Collator('es',{sensitivity:'base',numeric:true});
 const compare=(a:string,b:string)=>collator.compare(a,b);
 export function sortRosterTable<T extends SortableRosterRow>(rows:readonly T[], sort:RosterSort):T[] {
-  const baseline=(a:T,b:T)=>compare(a.name,b.name)||a.number-b.number;
+  const baseline=(a:T,b:T)=>a.number-b.number;
   if(!sort)return [...rows].sort(baseline);
   return [...rows].sort((a,b)=>{
     if(sort.column==='number')return sort.direction==='ascending'?a.number-b.number:b.number-a.number;

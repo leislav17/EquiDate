@@ -64,7 +64,7 @@ export function useNumberedRegistry(enabled=true) {
       for(const {kind,c} of contests) {
         const key=`contest:${kind}:${c.key}`;
         seeds.set(key,{source_key:key,kind,name:c.name,club:kind==='rider' ? c.resultClub?.value ?? null : null,category:kind==='rider' ? c.resultCategory?.value ?? null : null});
-        labels.set(key,'Concursos de EquiDate');
+        labels.set(key,'EquiDate');
         if(kind==='horse')facts.set(key,{club:c.resultClub?.value,category:c.resultCategory?.value});
       }
       for(const e of old) {

@@ -6,7 +6,7 @@ const row = (position: number, category = '3MY') => ({position, rider: 'Jinete '
 const mark = (position: number, time_seconds: number | null, obstacle_faults = 0, phase2_seconds: number | null = null, phase2_faults: number | null = null) =>
   ({position, time_seconds, obstacle_faults, phase2_seconds, phase2_faults});
 const data: ObsData = {
-  entry: { number: '7', name: '1,20 m · TD' },
+  entry: { name: '1,20 m · TD' },
   versionId: 'version', qualifiers: [], limits: { 1: {sharedAllowed: 77} },
   noShows: [], manualNoShows: [], outcomes: [], entries: [], manual: [], marks: [],
 };
@@ -64,6 +64,19 @@ test('uses jump-off scores only when the qualifier has recorded one', () => {
 test('TOD requires an optimal time and only ranks complete marks', () => {
   const input={...data,entry:{...data.entry,name:'1,00 m · TOD'},
     entries:[row(1),row(2),row(3),row(4)],marks:[mark(1,61),mark(2,59),mark(3,58),mark(4,null)]};
-  assert.equal(obsDisplay({...input,limits:{}})[0].leaders.length,0);
+  assert.deepEqual(obsDisplay({...input,limits:{}}), []);
   assert.deepEqual(obsDisplay({...input,limits:{1:{sharedOptimal:60}}})[0].leaders.map(e=>e.key), ['p:2','p:1','p:3']);
+});
+
+test('does not render a category before it has a result with a place', () => {
+  const input = {...data, entries:[row(1),row(2,'3MN')]};
+  assert.deepEqual(obsDisplay(input), []);
+  const first = obsDisplay({...input, marks:[mark(1,60)]});
+  assert.deepEqual(first.map(group => group.label), ['Tercera Mayor']);
+  const next = obsDisplay({...input, marks:[mark(1,60),mark(2,63)]});
+  assert.deepEqual(next.map(group => group.label), ['Tercera Mayor','Tercera Menor']);
+  const noPlace = obsDisplay({...input, marks:[mark(1,60)], outcomes:[
+    {entry_key:'p:2',part:1,status:'eliminated',known_faults:null},
+  ]});
+  assert.deepEqual(noPlace.map(group => group.label), ['Tercera Mayor']);
 });

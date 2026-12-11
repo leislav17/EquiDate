@@ -14,7 +14,7 @@ export function obsClassId(path: string): string | null {
 }
 
 export type ObsClass = {
-  number: string; name: string; description?: string; catalog?: ClassCatalog | null; liveFormat?: string | null;
+  name: string; description?: string; catalog?: ClassCatalog | null; liveFormat?: string | null;
 };
 type Pair = { rider: string; horse: string; category?: string };
 type Mark = NonNullable<StandingsEntry['mark']>;
@@ -64,12 +64,7 @@ export function obsDisplay(data: ObsData) {
       const stage = inJumpOff ? 'Desempate' : isTwoPhaseTotal ? 'Total · Fase 2' : undefined;
       return [{ key: row.key, rider: row.rider, horse: row.horse, rank: row.rank, faults, seconds: score.seconds, stage }];
     });
-    categories.set(key, { label, leaders });
-  }
-  for (const row of standings.pending) {
-    const label = row.category || '';
-    const key = categoryKey(label);
-    if (key && !categories.has(key)) categories.set(key, { label, leaders: [] });
+    if (leaders.length) categories.set(key, { label, leaders });
   }
   return [...categories.values()].sort((a, b) => a.label.localeCompare(b.label, 'es-AR', { numeric: true }));
 }

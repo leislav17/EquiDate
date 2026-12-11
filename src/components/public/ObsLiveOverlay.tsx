@@ -7,7 +7,7 @@ type View = { status: 'loading' | 'hidden' | 'error' } | { status: 'live'; data:
 
 async function readLive(classId: string, signal: AbortSignal): Promise<View> {
   const [entry, snapshot, official, officialPdf] = await Promise.all([
-    supabase.from('competition_classes').select('number,name,description,catalog,live_format').eq('id', classId).abortSignal(signal).maybeSingle(),
+    supabase.from('competition_classes').select('name,description,catalog,live_format').eq('id', classId).abortSignal(signal).maybeSingle(),
     supabase.from('live_start_snapshots').select('version_id,entries').eq('class_id', classId).abortSignal(signal).maybeSingle(),
     supabase.from('result_lists').select('version_id').eq('class_id', classId).abortSignal(signal).maybeSingle(),
     supabase.from('documents').select('id').eq('class_id', classId).eq('type', 'RESULT').limit(1).abortSignal(signal),
@@ -74,14 +74,12 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
     <header className="rounded-lg bg-[#123e59]/95 px-3 py-2">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-xl leading-none font-extrabold tracking-tight">TOP 3</h1>
-        <span className="text-[11px] font-bold text-[#f9bad3]">EquiDate · En vivo</span>
+        <span className="text-[11px] font-bold text-[#f9bad3]">EquiDate · Resultados en vivo</span>
       </div>
-      <p className="mt-1 truncate text-xs font-bold">Prueba {view.data.entry.number} · {view.data.entry.name}</p>
-      <p className="text-[10px] text-[#d6e3eb]">Clasificación provisoria</p>
     </header>
     {categories.map(({ label, leaders }) => <section key={label} className="overflow-hidden rounded-lg bg-[#0c2334]/95">
       <h2 className="bg-[#a61e4d] px-2.5 py-1 text-xs font-extrabold break-words">{label}</h2>
-      {leaders.length ? <ol className="divide-y divide-white/15">
+      <ol className="divide-y divide-white/15">
         {leaders.map(row => <li key={row.key} className="grid min-h-11 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-1.5 px-2 py-1.5">
           <span className="rounded bg-white/10 py-0.5 text-center text-sm font-black text-[#f9bad3]">{row.rank}º</span>
           <div className="min-w-0 leading-tight">
@@ -93,8 +91,7 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
             {row.stage && <p className="text-[9px] text-[#d6e3eb]">{row.stage}</p>}
           </div>
         </li>)}
-      </ol> : <p className="px-2.5 py-2 text-xs text-[#d6e3eb]">Sin puestos calculados todavía</p>}
+      </ol>
     </section>)}
-    {!categories.length && <p className={`${card} text-xs text-[#d6e3eb]`}>Sin puestos calculados todavía</p>}
   </main>;
 }

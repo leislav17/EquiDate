@@ -1,0 +1,26 @@
+import { competitionCategoryLabel } from './competitionCategories.ts';
+
+export const OBS_START_PATH = '/obs/orden/';
+export const OBS_START_SIZE = { width: 320, height: 900 };
+export const OBS_START_PAGE_SIZE = 15;
+export const OBS_START_PAGE_MS = 12000;
+
+export type ObsStartRow = { position: number; rider: string; horse: string; category: string; club: string };
+
+export function obsStartRows(value: unknown): ObsStartRow[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<number>();
+  const clean = (field: unknown) => typeof field === 'string' ? field.trim() : '';
+  return value.flatMap<ObsStartRow>(row => {
+    if (!row || typeof row !== 'object') return [];
+    const { position, rider, horse, category, club } = row;
+    if (!Number.isSafeInteger(position) || position < 1 || !clean(rider) || seen.has(position)) return [];
+    seen.add(position);
+    return [{ position, rider: clean(rider), horse: clean(horse), category: competitionCategoryLabel(clean(category)), club: clean(club) }];
+  }).sort((a, b) => a.position - b.position);
+}
+
+export function obsStartPage(rows: ObsStartRow[], page: number): ObsStartRow[] {
+  const start = page * OBS_START_PAGE_SIZE;
+  return rows.slice(start, start + OBS_START_PAGE_SIZE);
+}

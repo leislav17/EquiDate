@@ -14,6 +14,7 @@ import { LiveFinishControl } from './LiveFinishControl';
 import { supabase } from '../../lib/supabase';
 import { liveParts } from '../../utils/livePhases';
 import { liveTimingCategory, type ClassCatalog } from '../../utils/competitionCatalog';
+import { OBS_START_PATH, OBS_START_SIZE } from '../../utils/obsStartOrder';
 import { OBS_PATH, OBS_SIZE } from '../../utils/obsLive';
 import { liveEntryMatches } from '../../utils/liveEntryPosition';
 import { combinedLiveKeys, moveLivePosition, orderLiveEntries } from '../../utils/liveOrder';
@@ -291,18 +292,26 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     <p className="text-sm text-neutral-600 break-words">{eventName} · Las marcas se publican como provisorias.</p>
     {loading ? <p>Cargando pruebas…</p> : <>
       <label className="block text-sm font-bold max-w-xl">Prueba<select className={input+' mt-1 max-w-full'} value={classId} disabled={trackBusy} onChange={e=>changeClass(e.target.value)}><option value="">Elegí una prueba</option>{classes.map(c=><option key={c.id} value={c.id}>{c.event_date.split('-').reverse().join('/')} · Prueba {c.number} — {c.name}</option>)}</select></label>
-      {chosen && <div className="space-y-2 rounded-lg border border-neutral-200 bg-white p-3">
-        <button type="button" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#123E59]" onClick={async () => {
-          const url = new URL(OBS_PATH + chosen.id, window.location.origin).href;
-          try {
-            await navigator.clipboard.writeText(url);
-            setError(''); setMessage('Enlace para OBS copiado.');
-          } catch {
-            window.prompt('Copiá este enlace para OBS', url);
-          }
-        }}><Copy size={16} aria-hidden="true"/>Copiar enlace para transmisión</button>
-        <a className="ml-4 text-sm font-semibold text-[#123E59] underline" href={OBS_PATH + chosen.id + '?vista'} target="_blank" rel="noopener noreferrer">Ver marcador</a>
-        <p className="text-xs text-neutral-600">En OBS: Fuente de navegador, {OBS_SIZE.width} × {OBS_SIZE.height} px. Si hay más categorías o empates, aumentá la altura para que entren todos. Solo muestra el vivo cuando lo compartís públicamente.</p>
+      {chosen && <div className="space-y-3 rounded-lg border border-neutral-200 bg-white p-3">
+        {[
+          { title:'Resultados en vivo', path:OBS_PATH, size:OBS_SIZE, hint:'Se muestra mientras el vivo está compartido. Aumentá la altura si hay más categorías.' },
+          { title:'Orden de ingreso', path:OBS_START_PATH, size:OBS_START_SIZE, hint:'Muestra el orden publicado de a 15, aunque el vivo todavía no haya empezado.' },
+        ].map(({title,path,size,hint}) => <div key={path} className="border-b border-neutral-200 pb-2 last:border-b-0 last:pb-0">
+          <p className="text-xs font-bold text-[#123E59]">OBS · {title}</p>
+          <button type="button" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#123E59]" onClick={async () => {
+            const url = new URL(path + chosen.id, window.location.origin).href;
+            try {
+              await navigator.clipboard.writeText(url);
+              setError(''); setMessage(`Enlace de ${title.toLowerCase()} para OBS copiado.`);
+            } catch {
+              window.prompt('Copiá este enlace para OBS', url);
+            }
+          }}><Copy size={16} aria-hidden="true"/>Copiar enlace{path === OBS_START_PATH ? ' de orden de ingreso' : ' para transmisión'}</button>
+          <a className="ml-4 text-sm font-semibold text-[#123E59] underline" href={path + chosen.id + '?vista'} target="_blank" rel="noopener noreferrer">
+            {path === OBS_START_PATH ? 'Ver orden de ingreso para OBS' : 'Ver marcador'}
+          </a>
+          <p className="text-xs text-neutral-600">Fuente de navegador: {size.width} × {size.height} px. {hint}</p>
+        </div>)}
       </div>}
       {!classes.length && <p className="text-sm text-neutral-600">No hay pruebas con orden de ingreso publicado.</p>}
       {chosen && !chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs"><button type="button" disabled={starting} onClick={()=>void startLive()} className="inline-flex items-center gap-2 bg-[#A61E4D] text-white px-4 min-h-11 rounded-lg font-bold disabled:opacity-50"><Play size={18}/>{starting?'Iniciando…':'Iniciar carga de resultados en vivo'}</button></div>}

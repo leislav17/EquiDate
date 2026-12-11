@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import type { LiveOutcome } from '../../utils/liveStandings';
+import { ObsHeader, ObsPairNames, obsCategoryColor, obsFrame, obsPill, obsRow, obsSurface } from './ObsPresentation';
+import { useObsRotation } from './useObsRotation';
 import { liveParts } from '../../utils/livePhases';
 import { OBS_JUMP_OFF_PAGE_MS, OBS_JUMP_OFF_PAGE_SIZE, OBS_REFRESH_MS, obsDisplay, obsJumpOffParticipants, type ObsData } from '../../utils/obsLive';
 
@@ -199,31 +201,6 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
   </div>;
 }
 
-const obsFrame = 'mx-auto w-full max-w-[320px] space-y-1.5 px-2 py-2 text-white';
-const obsSurface = 'rounded-lg bg-[#0c2334]/95';
-const obsRow = 'grid min-h-11 items-center gap-1.5 px-2 py-1.5';
-const obsPill = 'rounded bg-white/10 py-0.5 text-center text-sm font-black text-[#f9bad3]';
-const obsCategoryColor = 'bg-[#a61e4d] text-xs font-extrabold';
-
-function ObsHeader({ title, total }: { title: string; total?: number }) {
-  const brand = <span className="text-[11px] font-bold text-[#f9bad3]">EquiDate · Resultados en vivo</span>;
-  return <header className="rounded-lg bg-[#123e59]/95 px-3 py-2">
-    <div className="flex items-center justify-between gap-2">
-      <h1 className="min-w-0 break-words text-xl leading-none font-extrabold tracking-tight">{title}</h1>
-      {total == null ? brand : <span className={`${obsPill} shrink-0 px-2 tabular-nums`}
-        aria-label={`Total de participantes: ${total}`}>{total}</span>}
-    </div>
-    {total != null && <div className="mt-1 leading-none">{brand}</div>}
-  </header>;
-}
-
-function ObsPairNames({ rider, horse }: { rider: string; horse: string }) {
-  return <div className="min-w-0 leading-tight">
-    <p className="line-clamp-2 break-words text-xs font-extrabold" title={rider}>{rider}</p>
-    <p className="truncate text-[11px] text-[#d6e3eb]" title={horse}>{horse}</p>
-  </div>;
-}
-
 function ObsScoreboard({ view, classId, preview, nextTanda = 0 }: { view: View; classId: string | null; preview: boolean; nextTanda?: number }) {
 
   if (view.status !== 'live') {
@@ -312,58 +289,7 @@ function ObsJumpOffRoster({ participants, nextTanda, paused }: {
   participants: ReturnType<typeof obsJumpOffParticipants>; nextTanda: number; paused: boolean;
 }) {
   const pageCount = Math.ceil(participants.length / OBS_JUMP_OFF_PAGE_SIZE);
-  const [page, setPage] = useState(0);
-  const current = Math.max(0, Math.min(page, pageCount - 1));
-  const list = useRef<HTMLUListElement>(null);
-  const animation = useRef<Animation | null>(null);
-  const enterPending = useRef(false);
-  const seenTanda = useRef(nextTanda);
-
-  const advance = useCallback(() => {
-    if (paused || pageCount < 2 || animation.current?.playState === 'running' || animation.current?.pending) return;
-    const showNext = () => setPage(previous => (Math.min(previous, pageCount - 1) + 1) % pageCount);
-    if (!list.current?.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      showNext();
-      return;
-    }
-    const exit = list.current.animate(
-      [{ opacity: 1, transform: 'translateX(0)' }, { opacity: 0, transform: 'translateX(-36px)' }],
-      { duration: 330, easing: 'cubic-bezier(0.4, 0, 0.8, 0.4)', fill: 'forwards' },
-    );
-    animation.current = exit;
-    exit.onfinish = () => {
-      enterPending.current = true;
-      showNext();
-    };
-  }, [pageCount, paused]);
-
-  useLayoutEffect(() => () => {
-    animation.current?.cancel();
-    animation.current = null;
-    enterPending.current = false;
-  }, [pageCount, paused]);
-
-  useLayoutEffect(() => {
-    if (!enterPending.current || !list.current) return;
-    enterPending.current = false;
-    animation.current?.cancel();
-    animation.current = list.current.animate(
-      [{ opacity: 0, transform: 'translateX(36px)' }, { opacity: 1, transform: 'translateX(0)' }],
-      { duration: 390, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-    );
-  }, [current]);
-
-  useEffect(() => {
-    if (seenTanda.current === nextTanda) return;
-    seenTanda.current = nextTanda;
-    advance();
-  }, [advance, nextTanda]);
-  useEffect(() => {
-    if (paused || pageCount < 2) return;
-    const timer = setInterval(advance, OBS_JUMP_OFF_PAGE_MS);
-    return () => clearInterval(timer);
-  }, [advance, nextTanda, pageCount, paused]);
-
+  const { list, current } = useObsRotation<HTMLUListElement>(pageCount, nextTanda, paused, OBS_JUMP_OFF_PAGE_MS);
   if (!pageCount) return null;
   const start = current * OBS_JUMP_OFF_PAGE_SIZE;
   return <main aria-label="Participantes del desempate" className={obsFrame}>

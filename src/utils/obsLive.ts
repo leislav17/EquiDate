@@ -12,9 +12,9 @@ export const OBS_JUMP_OFF_PAGE_SIZE = 5;
 export const OBS_JUMP_OFF_PAGE_MS = 6000;
 const classIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-export function obsClassId(path: string): string | null {
-  const id = path.replace(/\/$/, '').slice(OBS_PATH.length);
-  return path.startsWith(OBS_PATH) && classIdPattern.test(id) ? id : null;
+export function obsClassId(path: string, prefix = OBS_PATH): string | null {
+  const id = path.replace(/\/$/, '').slice(prefix.length);
+  return path.startsWith(prefix) && classIdPattern.test(id) ? id : null;
 }
 
 export type ObsClass = {

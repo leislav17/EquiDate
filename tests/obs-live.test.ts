@@ -2,14 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { obsClassId, obsDisplay, type ObsData } from '../src/utils/obsLive.ts';
 
-const date = (n: number) => `2026-12-04T10:00:0${n}Z`;
+const row = (position: number, category = '3MY') => ({position, rider: 'Jinete ' + position, horse: 'Caballo ' + position, category});
+const mark = (position: number, time_seconds: number | null, obstacle_faults = 0, phase2_seconds: number | null = null, phase2_faults: number | null = null) =>
+  ({position, time_seconds, obstacle_faults, phase2_seconds, phase2_faults});
 const data: ObsData = {
-  entry: { number: '12', name: '1,45 m · 1D' },
-  versionId: 'version', qualifiers: [], limits: { '1': {sharedAllowed: 77} },
-  currentPosition: 2, currentManualId: null, noShows: [], manualNoShows: [],
-  entries: [{position: 1, rider: 'Ada', horse: 'Brío', category: 'Primera'}, {position: 2, rider: 'Elena', horse: 'Eco', category: 'Primera'}],
-  manual: [{id: 'manual-1', rider: 'Manu', horse: 'Estrella', category: 'Primera', obstacle_faults: 0, time_seconds: 79.21, phase2_faults: null, phase2_seconds: null, updated_at: null}],
-  marks: [{position: 1, obstacle_faults: 0, time_seconds: 77.21, phase2_faults: 4, phase2_seconds: 33, updated_at: date(3)}],
+  entry: { number: '7', name: '1,20 m · TD' },
+  versionId: 'version', qualifiers: [], limits: { 1: {sharedAllowed: 77} },
+  noShows: [], manualNoShows: [], outcomes: [], entries: [], manual: [], marks: [],
 };
 
 test('OBS links accept one UUID and no extra segments', () => {
@@ -19,22 +18,52 @@ test('OBS links accept one UUID and no extra segments', () => {
   assert.equal(obsClassId('/otra/prueba/' + id), null);
 });
 
-test('uses save time, applies time faults and only shows eligible second rounds', () => {
-  const before = obsDisplay(data);
-  assert.equal(before.current?.rider, 'Elena');
-  assert.equal(before.result?.rider, 'Ada');
-  assert.deepEqual(before.result?.marks, [{label: 'Recorrido', faults: 1, seconds: 77.21}]);
-  const qualified = obsDisplay({...data, qualifiers: ['p:version:1']});
-  assert.deepEqual(qualified.result?.marks[1], {label: 'Desempate', faults: 4, seconds: 33});
-  const later = obsDisplay({...data, manual: [{...data.manual[0], updated_at: date(4)}]});
-  assert.equal(later.result?.rider, 'Manu');
+test('takes the first three places of each provisional category using time faults', () => {
+  const v = obsDisplay({...data,
+    entries: [row(1),row(2),row(3),row(4),row(5,'3MN'),row(6,'3MN'),row(7,'3MN'),row(8,'3MN')],
+    marks: [mark(1,78),mark(2,70),mark(3,71),mark(4,72),mark(5,63),mark(6,60),mark(7,62),mark(8,61)],
+  });
+  assert.deepEqual(v.map(g=>g.label), ['Tercera Mayor','Tercera Menor']);
+  assert.deepEqual(v.map(g=>g.leaders.map(e=>[e.rank,e.key])), [[[1,'p:2'],[2,'p:3'],[3,'p:4']],[[1,'p:6'],[2,'p:8'],[3,'p:7']]]);
 });
 
-test('does not expose uncategorized or absent entries and gives manual tracking precedence', () => {
-  assert.equal(obsDisplay({...data, currentManualId: 'manual-1'}).current?.rider, 'Manu');
-  assert.equal(obsDisplay({...data, currentManualId: 'manual-1', manualNoShows: ['manual-1']}).current, null);
-  assert.equal(obsDisplay({...data, noShows: [1, 2]}).result, null);
-  const entries = data.entries.map(row => ({...row, category: ''}));
-  assert.equal(obsDisplay({...data, entries}).current, null);
-  assert.equal(obsDisplay({...data, entries}).result, null);
+test('excludes withdrawn, eliminated, pending, absent and uncategorized starts', () => {
+  const rows = Array.from({length:7}, (_,i)=>row(i+1, i===4 ? '' : '3MY'));
+  const v = obsDisplay({...data,entries:rows,marks:rows.map(r=>mark(r.position,r.position===6?null:40)),
+    noShows:[4],outcomes:[
+      {entry_key:'p:1',part:1,status:'eliminated',known_faults:null},
+      {entry_key:'p:2',part:1,status:'retired',known_faults:null},
+      {entry_key:'p:3',part:1,status:'pending',known_faults:0},
+    ],
+  });
+  assert.deepEqual(v.map(g=>g.leaders.map(r=>r.key)), [['p:7']]);
+});
+
+test('keeps true ties for third place and includes valid manual marks', () => {
+  const v = obsDisplay({...data,
+    entries:[row(1),row(2),row(3),row(4)],marks:[mark(1,63),mark(2,64),mark(3,65),mark(4,73)],
+    manual:[{...row(9),...mark(9,65),id:'manual'}],
+  });
+  assert.deepEqual(v[0].leaders.map(e=>[e.rank,e.key]), [[1,'p:1'],[2,'p:2'],[3,'p:3'],[3,'m:manual']]);
+});
+
+test('shows total faults and the phase-two time in special two phases; does not rank an incomplete pair', () => {
+  const v = obsDisplay({...data,entry:{...data.entry,name:'1,10 m · 2 fases especiales'},
+    entries:[row(1),row(2),row(3)],marks:[mark(1,31,4,28,0),mark(2,35,0,32,0),mark(3,34)]});
+  assert.deepEqual(v[0].leaders.map(e=>[e.key,e.faults,e.seconds]), [['p:2',0,32],['p:1',4,28]]);
+});
+
+test('uses jump-off scores only when the qualifier has recorded one', () => {
+  const v = obsDisplay({...data,entry:{...data.entry,name:'1,45 m · 1D'},
+    entries:[row(1),row(2),row(3)],marks:[mark(1,61,0,34,4),mark(2,60),mark(3,58,4)],
+    qualifiers:['p:version:1','p:version:2'],
+  });
+  assert.deepEqual(v[0].leaders.map(e=>[e.rank,e.key,e.seconds,e.stage]), [[1,'p:1',34,'Desempate'],[3,'p:3',58,undefined]]);
+});
+
+test('TOD requires an optimal time and only ranks complete marks', () => {
+  const input={...data,entry:{...data.entry,name:'1,00 m · TOD'},
+    entries:[row(1),row(2),row(3),row(4)],marks:[mark(1,61),mark(2,59),mark(3,58),mark(4,null)]};
+  assert.equal(obsDisplay({...input,limits:{}})[0].leaders.length,0);
+  assert.deepEqual(obsDisplay({...input,limits:{1:{sharedOptimal:60}}})[0].leaders.map(e=>e.key), ['p:2','p:1','p:3']);
 });

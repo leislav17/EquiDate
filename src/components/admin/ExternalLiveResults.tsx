@@ -250,7 +250,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
           }
         }}><Copy size={16} aria-hidden="true"/>Copiar enlace para transmisión</button>
         <a className="ml-4 text-sm font-semibold text-[#123E59] underline" href={OBS_PATH + chosen.id + '?vista'} target="_blank" rel="noopener noreferrer">Ver marcador</a>
-        <p className="text-xs text-neutral-600">En OBS: Fuente de navegador, {OBS_SIZE.width} × {OBS_SIZE.height} px. Solo muestra el vivo cuando lo compartís públicamente.</p>
+        <p className="text-xs text-neutral-600">En OBS: Fuente de navegador, {OBS_SIZE.width} × {OBS_SIZE.height} px. Si hay más categorías o empates, aumentá la altura para que entren todos. Solo muestra el vivo cuando lo compartís públicamente.</p>
       </div>}
       {!classes.length && <p className="text-sm text-neutral-600">No hay pruebas con orden de ingreso publicado.</p>}
       {chosen && !chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs"><button type="button" disabled={starting} onClick={()=>void startLive()} className="inline-flex items-center gap-2 bg-[#A61E4D] text-white px-4 min-h-11 rounded-lg font-bold disabled:opacity-50"><Play size={18}/>{starting?'Iniciando…':'Iniciar carga de resultados en vivo'}</button></div>}

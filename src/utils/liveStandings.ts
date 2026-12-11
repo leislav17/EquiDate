@@ -35,7 +35,7 @@ const compareSpecialPhases = (a: Row, b: Row) =>
   (a.first.faults! + a.second.faults!) - (b.first.faults! + b.second.faults!) ||
   a.second.seconds! - b.second.seconds!;
 
-export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes: LiveOutcome[], limits: LiveTimeLimits) {
+export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes: LiveOutcome[], limits: LiveTimeLimits, { rankOptimal = false }: { rankOptimal?: boolean } = {}) {
   const { jumpOff, qualifiedSecond, twoPhases } = liveParts(rules);
   const behavior = rules.catalog?.definition.behavior;
   const isSpecialPhases = behavior === '2FE' || (!behavior && !qualifiedSecond &&
@@ -148,7 +148,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
         waiting: eligible.filter(row => row.qualified && !complete(row.second)),
         initial: sortAndRank(eligible.filter(row => !row.qualified), 'first', selected.length), terminal: lastRows(selected.length + eligible.filter(row => !row.qualified).length) };
     }
-    return { label: label || 'Sin categoría', jumping, ranked: isTod ? [...eligible].sort(compareTod)
+    return { label: label || 'Sin categoría', jumping, ranked: isTod ? rankOptimal ? rankBy(eligible.filter(row => complete(row.first) && hasOptimal(row)), compareTod) : [...eligible].sort(compareTod)
       : isSpecialPhases ? rankBy(eligible, compareSpecialPhases)
       : jumpOff || againstClock ? sortAndRank(eligible, 'first') : eligible,
       waiting: [], initial: [], terminal: lastRows(eligible.length) };

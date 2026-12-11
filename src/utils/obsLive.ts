@@ -1,7 +1,7 @@
 import type { ClassCatalog } from './competitionCatalog.ts';
-import { liveTimingCategory } from './competitionCatalog.ts';
-import { liveParts } from './livePhases.ts';
-import { liveClassHeight, resolvePartTimes, timeGroup, totalLiveFaults, type LiveTimeLimits } from './liveTimeLimits.ts';
+import { categoryKey } from './competitionCatalog.ts';
+import { liveStandings, type LiveOutcome, type StandingsEntry } from './liveStandings.ts';
+import type { LiveTimeLimits } from './liveTimeLimits.ts';
 
 export const OBS_PATH = '/obs/prueba/';
 export const OBS_SIZE = { width: 320, height: 460 };
@@ -17,68 +17,59 @@ export type ObsClass = {
   number: string; name: string; description?: string; catalog?: ClassCatalog | null; liveFormat?: string | null;
 };
 type Pair = { rider: string; horse: string; category?: string };
-type Mark = {
-  obstacle_faults: number | null; time_seconds: number | null;
-  phase2_faults: number | null; phase2_seconds: number | null; updated_at: string | null;
-};
+type Mark = NonNullable<StandingsEntry['mark']>;
 export type ObsData = {
   entry: ObsClass;
   versionId: string | null;
   entries: (Pair & { position: number })[];
   marks: (Mark & { position: number })[];
   manual: (Pair & Mark & { id: string })[];
-  currentPosition: number | null;
-  currentManualId: string | null;
   noShows: number[];
   manualNoShows: string[];
   qualifiers: string[];
+  outcomes: LiveOutcome[];
   limits: LiveTimeLimits;
 };
 
-const visible = (pair: Pair) => !!pair.category?.trim();
+type TopRow = Pair & { key: string; rank: number; faults: number; seconds: number; stage?: string };
+
 export function obsDisplay(data: ObsData) {
-  const { entry, versionId, entries, marks, manual, qualifiers } = data;
-  const { jumpOff, qualifiedSecond, twoPhases } = liveParts(entry);
-  const height = entry.catalog?.heightCm ?? liveClassHeight(entry.name, entry.description);
-  const secondHeight = entry.catalog?.secondHeightCm ?? height;
-  const category = (pair: Pair) => liveTimingCategory(entry.catalog, pair.category);
-  const allowed = (part: '1' | '2', partHeight = height) => {
-    const times = resolvePartTimes(data.limits[part], partHeight);
-    const groups = new Set([...entries, ...manual].map(pair => timeGroup(category(pair), partHeight)));
-    if (times.sharedAllowed == null && groups.has('school') !== groups.has('third')) {
-      times.sharedAllowed = groups.has('school') ? times.schoolAllowed : times.thirdAllowed;
-    }
-    return (pair: Pair) => times[`${timeGroup(category(pair), partHeight)}Allowed`];
-  };
-
-  const isManualInPista = data.currentManualId !== null;
-  const current = isManualInPista
-    ? manual.find(row => row.id === data.currentManualId && !data.manualNoShows.includes(row.id))
-    : entries.find(row => row.position === data.currentPosition && !data.noShows.includes(row.position));
-
+  const { entry, versionId, entries, marks, manual } = data;
+  const qualifierKeys = new Set(data.qualifiers);
   const byPosition = new Map(marks.map(mark => [mark.position, mark]));
-  const recorded = [
-    ...entries.filter(pair => visible(pair) && !data.noShows.includes(pair.position))
-      .flatMap(pair => {
-        const mark = byPosition.get(pair.position);
-        return mark ? [{ pair, mark, key: `p:${versionId}:${pair.position}` }] : [];
-      }),
-    ...manual.filter(pair => visible(pair) && !data.manualNoShows.includes(pair.id))
-      .map(pair => ({ pair, mark: pair, key: `m:${pair.id}` })),
+  const standingsEntries: StandingsEntry[] = [
+    ...entries.map(pair => ({
+      ...pair, key: `p:${pair.position}`, mark: byPosition.get(pair.position),
+      qualified: qualifierKeys.has(`p:${versionId}:${pair.position}`),
+      absent: data.noShows.includes(pair.position),
+    })),
+    ...manual.map(pair => ({
+      ...pair, key: `m:${pair.id}`, mark: pair,
+      qualified: qualifierKeys.has(`m:${pair.id}`), absent: data.manualNoShows.includes(pair.id),
+    })),
   ];
-  const latest = recorded
-    .filter(({ mark }) => mark.updated_at && mark.obstacle_faults != null && mark.time_seconds != null)
-    .sort((a, b) => Date.parse(b.mark.updated_at!) - Date.parse(a.mark.updated_at!))[0];
-  const result = latest ? {
-    ...latest.pair, marks: [
-      { label: qualifiedSecond ? (jumpOff ? 'Recorrido' : 'Recorrido 1') : (twoPhases ? 'Fase 1' : 'Resultado'),
-        faults: totalLiveFaults(latest.mark.obstacle_faults, latest.mark.time_seconds, allowed('1')(latest.pair)), seconds: latest.mark.time_seconds! },
-      ...(twoPhases && latest.mark.phase2_faults != null && latest.mark.phase2_seconds != null
-        && (!qualifiedSecond || qualifiers.includes(latest.key)) ? [{
-          label: jumpOff ? 'Desempate' : qualifiedSecond ? 'Recorrido 2' : 'Fase 2',
-          faults: totalLiveFaults(latest.mark.phase2_faults, latest.mark.phase2_seconds, allowed('2', secondHeight)(latest.pair)), seconds: latest.mark.phase2_seconds,
-        }] : []),
-    ],
-  } : null;
-  return { current: current && visible(current) ? current : null, result };
+  const standings = liveStandings(entry, standingsEntries, data.outcomes, data.limits, { rankOptimal: true });
+  const categories = new Map<string, { label: string; leaders: TopRow[] }>();
+  for (const { label, ranked, jumping, initial } of standings.groups) {
+    const key = categoryKey(label);
+    if (!key || label === 'Sin categoría') continue;
+    const leaders = [...ranked, ...initial].flatMap(row => {
+      if (row.rank == null || row.rank > 3) return [];
+      const inJumpOff = jumping && !!row.qualified;
+      const isTwoPhaseTotal = standings.twoPhases && !jumping && standings.labels.first === 'Fase 1';
+      const score = inJumpOff || isTwoPhaseTotal ? row.second : row.first;
+      const faults = isTwoPhaseTotal && row.first.faults != null && score.faults != null
+        ? row.first.faults + score.faults : score.faults;
+      if (score.seconds == null || faults == null) return [];
+      const stage = inJumpOff ? 'Desempate' : isTwoPhaseTotal ? 'Total · Fase 2' : undefined;
+      return [{ key: row.key, rider: row.rider, horse: row.horse, rank: row.rank, faults, seconds: score.seconds, stage }];
+    });
+    categories.set(key, { label, leaders });
+  }
+  for (const row of standings.pending) {
+    const label = row.category || '';
+    const key = categoryKey(label);
+    if (key && !categories.has(key)) categories.set(key, { label, leaders: [] });
+  }
+  return [...categories.values()].sort((a, b) => a.label.localeCompare(b.label, 'es-AR', { numeric: true }));
 }

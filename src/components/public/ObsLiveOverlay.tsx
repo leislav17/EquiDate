@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import type { LiveOutcome } from '../../utils/liveStandings';
 import { OBS_REFRESH_MS, obsDisplay, type ObsData } from '../../utils/obsLive';
@@ -77,10 +77,46 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
         <span className="text-[11px] font-bold text-[#f9bad3]">EquiDate · Resultados en vivo</span>
       </div>
     </header>
-    {categories.map(({ label, leaders }) => <section key={label} className="overflow-hidden rounded-lg bg-[#0c2334]/95">
+    {categories.map(category => <ObsCategory key={category.label} {...category} />)}
+  </main>;
+}
+
+function ObsCategory({ label, leaders }: ReturnType<typeof obsDisplay>[number]) {
+  const list = useRef<HTMLOListElement>(null);
+  const previous = useRef<Map<string, { top: number; result: string }> | null>(null);
+
+  useLayoutEffect(() => {
+    const rows = Array.from(list.current?.querySelectorAll<HTMLLIElement>('li[data-row-key]') ?? []);
+    const prior = previous.current;
+    const current = new Map(rows.map((node, i) => [
+      leaders[i].key,
+      { top: node.offsetTop, result: JSON.stringify(leaders[i]) },
+    ]));
+    previous.current = current;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!prior) return;
+
+    rows.forEach((node, i) => {
+      const key = leaders[i].key;
+      const old = prior.get(key);
+      const next = current.get(key);
+      if (!next) return;
+      const delta = old ? old.top - next.top : 0;
+      const ease = { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
+      if (!old) {
+        node.animate([{ opacity: 0, transform: 'translateX(10px)' }, { opacity: 1, transform: 'translateX(0)' }], ease);
+      } else if (delta) {
+        node.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], ease);
+      } else if (old.result !== next.result) {
+        node.animate([{ backgroundColor: 'rgba(249, 186, 211, 0.18)' }, { backgroundColor: 'transparent' }], ease);
+      }
+    });
+  }, [leaders]);
+
+  return <section className="overflow-hidden rounded-lg bg-[#0c2334]/95">
       <h2 className="bg-[#a61e4d] px-2.5 py-1 text-xs font-extrabold break-words">{label}</h2>
-      <ol className="divide-y divide-white/15">
-        {leaders.map(row => <li key={row.key} className="grid min-h-11 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-1.5 px-2 py-1.5">
+      <ol ref={list} className="relative divide-y divide-white/15">
+        {leaders.map(row => <li key={row.key} data-row-key={row.key} className="grid min-h-11 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-1.5 px-2 py-1.5">
           <span className="rounded bg-white/10 py-0.5 text-center text-sm font-black text-[#f9bad3]">{row.rank}º</span>
           <div className="min-w-0 leading-tight">
             <p className="line-clamp-2 break-words text-xs font-extrabold" title={row.rider}>{row.rider}</p>
@@ -92,6 +128,5 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
           </div>
         </li>)}
       </ol>
-    </section>)}
-  </main>;
+    </section>;
 }

@@ -153,13 +153,27 @@ test('1D keeps qualified riders unranked in entrance order until each completes 
   const stage = (entries: StandingsEntry[]) => liveStandings({name:'1,45 m · 1D'},entries,[],{}).groups[0];
   const before = stage(rows);
   assert.deepEqual(before.waiting.map(r=>[r.key,r.rank,r.first.seconds]), [
-    ['first-starter',undefined,70],['quickest-starter',undefined,51],['third-starter',undefined,61],
+    ['first-starter',undefined,70],['quickest-starter',undefined,51],['third-starter',undefined,61],['not-confirmed',undefined,59],
   ]);
   assert.deepEqual(before.ranked, []);
-  assert.deepEqual(before.initial.map(r=>[r.key,r.rank]), [['not-confirmed',undefined],['with-faults',5]]);
+  assert.deepEqual(before.initial.map(r=>[r.key,r.rank]), [['with-faults',5]]);
 
   rows[1] = shot('quickest-starter',0,51,{qualified:true},[0,34]);
   const during = stage(rows);
   assert.deepEqual(during.ranked.map(r=>[r.key,r.rank,r.second.seconds]), [['quickest-starter',1,34]]);
-  assert.deepEqual(during.waiting.map(r=>[r.key,r.rank]), [['first-starter',undefined],['third-starter',undefined]]);
+  assert.deepEqual(during.waiting.map(r=>[r.key,r.rank]), [['first-starter',undefined],['third-starter',undefined],['not-confirmed',undefined]]);
+});
+
+test('1D ranks a sole clear first, then reserves the clear places on a second clear in the same category', ()=>{
+  const first = shot('one',0,75,{qualified:true});
+  const faults = shot('four',4,53);
+  const next = shot('eight',8,55);
+  const other = shot('other-category',0,49,{category:'Segunda'});
+  const initial = liveStandings({name:'1,45 m · 1D'},[first,faults,next,other],[],{}).groups;
+  assert.deepEqual(initial[0].ranked.map(r=>[r.key,r.rank]),[['one',1],['four',2],['eight',3]]);
+  assert.deepEqual(initial[0].waiting,[]);
+  const after = liveStandings({name:'1,45 m · 1D'},[first,faults,next,other,shot('two',0,52)],[],{}).groups;
+  assert.deepEqual(after[0].waiting.map(r=>[r.key,r.rank]),[['one',undefined],['two',undefined]]);
+  assert.deepEqual(after[0].initial.map(r=>[r.key,r.rank]),[['four',3],['eight',4]]);
+  assert.deepEqual(after[1].ranked.map(r=>[r.key,r.rank]),[['other-category',1]]);
 });

@@ -146,15 +146,24 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     const lastRows = (count: number) => (terminal.get(key)?.entries ?? []).sort((a,b) => a.order-b.order)
       .map(({row}, i) => label && (jumpOff || againstClock) ? { ...row, rank: count + i + 1 } : row);
     if (jumpOff) {
-      const remaining = eligible.filter(row => !row.qualified);
-      const unconfirmed = remaining.filter(row => row.first.faults === 0);
-      const initial = sortAndRank(remaining.filter(row => row.first.faults !== 0), 'first', selected.length + unconfirmed.length);
+      const clearCount = entries.filter(row => {
+        if (row.absent || categoryKey(category(row)) !== categoryKey(label)) return false;
+        const first = score(row, 1);
+        return complete(first) && first.faults === 0;
+      }).length;
+      // With a unique clear round (or none yet), the initial classification is provisional.
+      if (clearCount < 2 && !jumping) {
+        return { label: label || 'Sin categoría', jumping, ranked: sortAndRank(eligible, 'first'),
+          waiting: [], initial: [], terminal: lastRows(eligible.length) };
+      }
+      const clear = eligible.filter(row => row.first.faults === 0);
+      const remaining = eligible.filter(row => row.first.faults !== 0);
       return {
         label: label || 'Sin categoría', jumping,
-        ranked: sortAndRank(eligible.filter(row => row.qualified && complete(row.second)), 'second'),
-        waiting: eligible.filter(row => row.qualified && !complete(row.second)),
-        initial: [...unconfirmed.map(row => ({ ...row, reason: 'Desempate por confirmar' })), ...initial],
-        terminal: lastRows(selected.length + remaining.length),
+        ranked: sortAndRank(clear.filter(row => row.qualified && complete(row.second)), 'second'),
+        waiting: clear.filter(row => !row.qualified || !complete(row.second)),
+        initial: sortAndRank(remaining, 'first', clearCount),
+        terminal: lastRows(clearCount + remaining.length),
       };
     }
     if (isRegularPhases) {

@@ -61,9 +61,11 @@ export function ManualEntryForm({ eventId, classId, versionId, row, done, cancel
         });
         if (saveError) throw saveError;
       } else {
-        const body = { action: 'manual_save', eventId, classId, row: { ...values, id: crypto.randomUUID(), entry_label: entryLabel } };
-        const { data, error: saveError } = await supabase.functions.invoke('external-assignments', { body });
-        if (saveError || !data?.success) throw new Error();
+        const { error: saveError } = await supabase.rpc('equidate_add_ordered_live_entry', {
+          target_event: eventId, target_class: classId, start_version: versionId || null,
+          rider_name: values.rider, horse_name: values.horse, category_name: values.category, entry_number: entryLabel,
+        });
+        if (saveError) throw saveError;
       }
       done();
     } catch {

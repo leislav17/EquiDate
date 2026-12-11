@@ -4,9 +4,9 @@ import {parseLiveEntryLabel,liveInsertionIndex,liveEntryMatches} from '../src/ut
 
 test('validates entry labels and finds their live position', () => {
   assert.equal(parseLiveEntryLabel('a'), 'A');
-  assert.equal(parseLiveEntryLabel('3 bis'), '3 bis');
+  for (const value of ['3 bis','3BIS','3  BiS',' 3bis ']) assert.equal(parseLiveEntryLabel(value), '3 bis');
   assert.equal(parseLiveEntryLabel(''), null);
-  for (const invalid of ['AA', '3bis', '0', '-1']) assert.throws(() => parseLiveEntryLabel(invalid));
+  for (const invalid of ['AA', '3x', '0', '-1', '3 2']) assert.throws(() => parseLiveEntryLabel(invalid));
   const labels = ['A', 'C', '1', '2', '3', '4'];
   assert.equal(liveInsertionIndex(labels, 3, 'B'), 1);
   assert.equal(liveInsertionIndex(labels, 3, '3 bis'), 5);

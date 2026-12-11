@@ -3,7 +3,7 @@ export function parseLiveEntryLabel(value: string): string | null {
   const label = value.trim();
   if (!label) return null;
   if (/^[a-z]$/i.test(label)) return label.toUpperCase();
-  const match = /^(\d+)( bis)?$/i.exec(label);
+  const match = /^(\d+)(\s*bis)?$/i.exec(label);
   if (!match || Number(match[1]) < 1 || !Number.isSafeInteger(Number(match[1]))) {
     throw new Error('Ingresá una letra, un número o un número seguido de bis.');
   }

@@ -1,5 +1,6 @@
 import type { ClassCatalog } from './competitionCatalog.ts';
 import { categoryKey } from './competitionCatalog.ts';
+import { combinedLiveKeys, orderLiveEntries } from './liveOrder.ts';
 import { liveParts } from './livePhases.ts';
 import { liveStandings, type LiveOutcome, type StandingsEntry } from './liveStandings.ts';
 import type { LiveTimeLimits } from './liveTimeLimits.ts';
@@ -7,6 +8,8 @@ import type { LiveTimeLimits } from './liveTimeLimits.ts';
 export const OBS_PATH = '/obs/prueba/';
 export const OBS_SIZE = { width: 320, height: 460 };
 export const OBS_REFRESH_MS = 5000;
+export const OBS_JUMP_OFF_PAGE_SIZE = 5;
+export const OBS_JUMP_OFF_PAGE_MS = 6000;
 const classIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function obsClassId(path: string): string | null {
@@ -28,17 +31,19 @@ export type ObsData = {
   noShows: number[];
   manualNoShows: string[];
   qualifiers: string[];
+  liveOrder?: number[] | null;
+  combinedOrder?: string[] | null;
   outcomes: LiveOutcome[];
   limits: LiveTimeLimits;
 };
 
 type TopRow = Pair & { key: string; rank: number; faults: number; seconds: number; stage?: string };
 
-export function obsDisplay(data: ObsData) {
-  const { entry, versionId, entries, marks, manual } = data;
+function standingsEntriesForObs(data: ObsData): StandingsEntry[] {
+  const { versionId, entries, marks, manual } = data;
   const qualifierKeys = new Set(data.qualifiers);
   const byPosition = new Map(marks.map(mark => [mark.position, mark]));
-  const standingsEntries: StandingsEntry[] = [
+  return [
     ...entries.map(pair => ({
       ...pair, key: `p:${pair.position}`, mark: byPosition.get(pair.position),
       qualified: qualifierKeys.has(`p:${versionId}:${pair.position}`),
@@ -49,7 +54,34 @@ export function obsDisplay(data: ObsData) {
       qualified: qualifierKeys.has(`m:${pair.id}`), absent: data.manualNoShows.includes(pair.id),
     })),
   ];
-  const standings = liveStandings(entry, standingsEntries, data.outcomes, data.limits, { rankOptimal: true });
+}
+
+export function obsJumpOffParticipants(data: ObsData) {
+  if (!liveParts(data.entry).jumpOff) return [];
+  const standings = liveStandings(data.entry, standingsEntriesForObs(data), data.outcomes, data.limits);
+  const clear = new Map<string, Pair>();
+  for (const group of standings.groups) {
+    if (!categoryKey(group.label) || group.label === 'Sin categoría') continue;
+    const rows = [...group.ranked, ...group.waiting, ...group.initial, ...group.terminal,
+      ...standings.pending.filter(row => categoryKey(row.category ?? '') === categoryKey(group.label))];
+    const clearRows = rows.filter(row => !row.first.status && row.first.faults === 0 && row.first.seconds != null);
+    // A single clear is still the provisional winner, not a jump-off field.
+    if (clearRows.length < 2 && !group.jumping) continue;
+    for (const row of clearRows) {
+      if (row.qualified) clear.set(row.key, { rider: row.rider, horse: row.horse, category: group.label });
+    }
+  }
+  const order = combinedLiveKeys(orderLiveEntries(data.entries, data.liveOrder).map(row => row.position),
+    data.manual.map(row => row.id), data.combinedOrder);
+  return order.flatMap(key => {
+    const pair = clear.get(key);
+    return pair ? [{ ...pair, key }] : [];
+  });
+}
+
+export function obsDisplay(data: ObsData) {
+  const { entry } = data;
+  const standings = liveStandings(entry, standingsEntriesForObs(data), data.outcomes, data.limits, { rankOptimal: true });
   const categories = new Map<string, { label: string; leaders: TopRow[] }>();
   const isJumpOff = standings.labels.second === 'Desempate';
   const { regularPhases, specialPhases } = liveParts(entry);

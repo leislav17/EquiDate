@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { obsClassId, obsDisplay, type ObsData } from '../src/utils/obsLive.ts';
+import { obsClassId, obsDisplay, obsJumpOffParticipants, type ObsData } from '../src/utils/obsLive.ts';
 
 const row = (position: number, category = '3MY') => ({position, rider: 'Jinete ' + position, horse: 'Caballo ' + position, category});
 const mark = (position: number, time_seconds: number | null, obstacle_faults = 0, phase2_seconds: number | null = null, phase2_faults: number | null = null) =>
@@ -109,4 +109,25 @@ test('two-phase OBS uses the second-phase clock if the first-phase time is unkno
     const results=obsDisplay({...input,entry:{name:'1,10 m · '+format}});
     assert.deepEqual(results[0].leaders.map(row=>[row.rank,row.key,row.faults,row.seconds]),[[1,'p:2',0,42],[2,'p:1',4,40]]);
   }
+});
+
+test('the OBS jump-off roster follows entry order and not initial time or rank', () => {
+  const input: ObsData = {...data,entry:{name:'1,45 m · 1D'},
+    entries:[row(1),row(2),row(3),row(4),row(5)],
+    marks:[mark(1,54),mark(2,58),mark(3,48),mark(4,47,4),mark(5,45)],
+    manual:[{...row(7),...mark(7,66),id:'manual'}],
+    qualifiers:['p:version:1','p:version:2','p:version:4','p:version:5','m:manual'],
+    combinedOrder:['m:manual','p:2','p:1','p:3','p:4','p:5'],
+    outcomes:[{entry_key:'p:5',part:1,status:'eliminated',known_faults:null}],
+  };
+  assert.deepEqual(obsJumpOffParticipants(input).map(pair=>pair.key),['m:manual','p:2','p:1']);
+  assert.deepEqual(obsDisplay(input),[]);
+  const firstJump={...input, marks:input.marks.map(m=>m.position===2?mark(2,58,0,33,4):m)};
+  assert.deepEqual(obsDisplay(firstJump)[0].leaders.map(r=>[r.key,r.rank,r.faults,r.seconds]),[['p:2',1,4,33]]);
+});
+
+test('the OBS jump-off roster does not announce a sole clear round as a field', () => {
+  const input: ObsData = {...data,entry:{name:'1,45 m · 1D'},entries:[row(1),row(2,'3MN')],
+    marks:[mark(1,61),mark(2,59)],qualifiers:['p:version:1','p:version:2']};
+  assert.deepEqual(obsJumpOffParticipants(input),[]);
 });

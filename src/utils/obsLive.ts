@@ -1,5 +1,6 @@
 import type { ClassCatalog } from './competitionCatalog.ts';
 import { categoryKey } from './competitionCatalog.ts';
+import { liveParts } from './livePhases.ts';
 import { liveStandings, type LiveOutcome, type StandingsEntry } from './liveStandings.ts';
 import type { LiveTimeLimits } from './liveTimeLimits.ts';
 
@@ -51,6 +52,7 @@ export function obsDisplay(data: ObsData) {
   const standings = liveStandings(entry, standingsEntries, data.outcomes, data.limits, { rankOptimal: true });
   const categories = new Map<string, { label: string; leaders: TopRow[] }>();
   const isJumpOff = standings.labels.second === 'Desempate';
+  const { regularPhases, specialPhases } = liveParts(entry);
   for (const { label, ranked, jumping } of standings.groups) {
     const key = categoryKey(label);
     if (!key || label === 'Sin categoría') continue;
@@ -59,9 +61,8 @@ export function obsDisplay(data: ObsData) {
     const rows = isJumpOff ? ranked.filter(row => row.qualified && row.first.faults === 0) : ranked;
     let jumpOffRank = 0;
     const leaders = rows.flatMap((row, index) => {
-      const isTwoPhaseTotal = !isJumpOff && standings.twoPhases && standings.labels.first === 'Fase 1';
-      const score = isJumpOff || isTwoPhaseTotal ? row.second : row.first;
-      const faults = isTwoPhaseTotal && row.first.faults != null && score.faults != null
+      const score = isJumpOff || regularPhases || specialPhases ? row.second : row.first;
+      const faults = specialPhases && row.first.faults != null && score.faults != null
         ? row.first.faults + score.faults : score.faults;
       if (score.status || score.seconds == null || faults == null) return [];
       if (isJumpOff) {
@@ -70,7 +71,7 @@ export function obsDisplay(data: ObsData) {
       }
       const rank = isJumpOff ? jumpOffRank : row.rank;
       if (rank == null || rank > 3) return [];
-      const stage = isJumpOff ? 'Desempate' : isTwoPhaseTotal ? 'Total · Fase 2' : undefined;
+      const stage = isJumpOff ? 'Desempate' : specialPhases ? 'Total · Fase 2' : regularPhases ? 'Fase 2' : undefined;
       return [{ key: row.key, rider: row.rider, horse: row.horse, rank, faults, seconds: score.seconds, stage }];
     });
     if (leaders.length) categories.set(key, { label, leaders });

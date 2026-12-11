@@ -36,11 +36,12 @@ const compareSpecialPhases = (a: Row, b: Row) =>
   a.second.seconds! - b.second.seconds!;
 
 export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes: LiveOutcome[], limits: LiveTimeLimits, { rankOptimal = false }: { rankOptimal?: boolean } = {}) {
-  const { jumpOff, qualifiedSecond, twoPhases } = liveParts(rules);
+  const { jumpOff, qualifiedSecond, twoPhases, specialPhases: isSpecialPhases,
+    regularPhases: isRegularPhases, firstTimeOptional } = liveParts(rules);
   const behavior = rules.catalog?.definition.behavior;
-  const isSpecialPhases = behavior === '2FE' || (!behavior && !qualifiedSecond &&
-    /\b(?:2\s*fe|(?:doble|dos|2)\s+(?:fase|fases|faz|fazes)\s+especial(?:es)?)\b/i.test(
-      `${rules.name ?? ''} ${rules.description ?? ''}`));
+  // Unknown first time is not a fabricated time or a time penalty.
+  const firstComplete = (score: LiveScore) => complete(score) ||
+    (firstTimeOptional && !score.status && score.faults != null && score.seconds == null);
   const isTod = behavior === 'TOD' || (!behavior && !twoPhases &&
     /(?:^|[^a-z])(?:tod|tiempo [oó]ptimo directo)(?:$|[^a-z])/i.test(`${rules.name ?? ''} ${rules.description ?? ''}`));
   // Do not guess the judging formula for legacy/other formats.
@@ -121,8 +122,9 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
       terminal.set(key, group);
       continue;
     }
-    const missingMark = [first, second].some(s => s.status === 'pending' || (attempted(s) && !s.status && !complete(s))) ||
-      (isSpecialPhases && (!complete(first) || !complete(second) || second.seconds! <= 0));
+    const missingMark = first.status === 'pending' || (attempted(first) && !firstComplete(first)) ||
+      second.status === 'pending' || (attempted(second) && !complete(second)) ||
+      (isSpecialPhases && (!firstComplete(first) || !complete(second) || second.seconds! <= 0));
     if (!label || (missingMark && !(isTod && first.faults != null))) {
       row.reason = [!label ? 'Sin categoría' : '', missingMark ? 'Pendiente' : ''].filter(Boolean).join(' · ');
       pending.push(row);
@@ -137,16 +139,23 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   for (const [key, group] of terminal) {
     if (!groups.has(key)) groups.set(key, { label: group.label, rows: [] });
   }
-  return { labels, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || jumpOff || againstClock, pending, groups: [...groups].map(([key, {label, rows}]) => {
+  return { labels, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || isRegularPhases || jumpOff || againstClock, pending, groups: [...groups].map(([key, {label, rows}]) => {
     const selected = entries.filter(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label));
     const jumping = jumpOff && selected.some(row => attempted(score(row, 2)));
-    const eligible = rows.filter(row => isTod ? row.first.faults != null : complete(row.first));
+    const eligible = rows.filter(row => isTod ? row.first.faults != null : firstComplete(row.first));
     const lastRows = (count: number) => (terminal.get(key)?.entries ?? []).sort((a,b) => a.order-b.order)
       .map(({row}, i) => label && (jumpOff || againstClock) ? { ...row, rank: count + i + 1 } : row);
     if (jumping) {
       return { label: label || 'Sin categoría', jumping, ranked: sortAndRank(eligible.filter(row => row.qualified && complete(row.second)), 'second'),
         waiting: eligible.filter(row => row.qualified && !complete(row.second)),
         initial: sortAndRank(eligible.filter(row => !row.qualified), 'first', selected.length), terminal: lastRows(selected.length + eligible.filter(row => !row.qualified).length) };
+    }
+    if (isRegularPhases) {
+      const finished = eligible.filter(row => row.first.faults === 0 && complete(row.second) && row.second.seconds! > 0);
+      const done = new Set(finished.map(row => row.key));
+      return { label: label || 'Sin categoría', jumping,
+        ranked: [...sortAndRank(finished, 'second'), ...eligible.filter(row => !done.has(row.key))],
+        waiting: [], initial: [], terminal: lastRows(eligible.length) };
     }
     return { label: label || 'Sin categoría', jumping, ranked: isTod ? rankOptimal ? rankBy(eligible.filter(row => complete(row.first) && hasOptimal(row)), compareTod) : [...eligible].sort(compareTod)
       : isSpecialPhases ? rankBy(eligible, compareSpecialPhases)

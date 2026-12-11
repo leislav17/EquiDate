@@ -102,3 +102,11 @@ test('does not render a category before it has a result with a place', () => {
   ]});
   assert.deepEqual(noPlace.map(group => group.label), ['Tercera Mayor']);
 });
+
+test('two-phase OBS uses the second-phase clock if the first-phase time is unknown', () => {
+  const input={...data,entries:[row(1),row(2),row(3)],marks:[mark(1,null,0,40,4),mark(2,null,0,42,0),mark(3,null,4)]};
+  for (const format of ['2F','2FE']) {
+    const results=obsDisplay({...input,entry:{name:'1,10 m · '+format}});
+    assert.deepEqual(results[0].leaders.map(row=>[row.rank,row.key,row.faults,row.seconds]),[[1,'p:2',0,42],[2,'p:1',4,40]]);
+  }
+});

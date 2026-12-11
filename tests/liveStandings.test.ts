@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { liveStandings, type StandingsEntry, type LiveOutcome } from '../src/utils/liveStandings.ts';
 
-const shot=(key:string, faults:number, seconds:number, extra:Partial<StandingsEntry>={}, second?:[number,number]):StandingsEntry=>({
+const shot=(key:string, faults:number, seconds:number|null, extra:Partial<StandingsEntry>={}, second?:[number,number]):StandingsEntry=>({
   key,rider:key,horse:'Polo',category:'Primera',
   mark:{obstacle_faults:faults,time_seconds:seconds,phase2_faults:second?.[0]??null,phase2_seconds:second?.[1]??null},...extra,
 });
@@ -121,5 +121,23 @@ test('2FE can be detected from title alone, and each time limit contributes pena
   assert.equal(view.labels.first,'Fase 1');
   assert.equal(view.twoPhases,true);
   assert.deepEqual(view.groups[0].ranked.map(r => [r.key,r.rank,r.first.faults,r.second.faults]), [['within',1,0,0],['over-in-both',2,1,1]]);
-  assert.equal(liveStandings({name:'2 fases',description:'Doble faz común'},rows,[],{}).configured,false);
+  assert.equal(liveStandings({name:'2 fases',description:'Doble faz común'},rows,[],{}).configured,true);
+});
+
+test('2FE ranks by total and phase two when first-phase time was not observed', () => {
+  const rows=[shot('clear-slower',0,35,{},[0,39]),shot('fault-untimed',4,null,{},[0,30]),
+    shot('clear-untimed',0,null,{},[0,32]),shot('first-only',4,null)];
+  const result=liveStandings({name:'2FE'},rows,[],{1:{sharedAllowed:34}});
+  assert.deepEqual(result.groups[0].ranked.map(row=>[row.key,row.rank,row.first.seconds,row.first.faults]),
+    [['clear-untimed',1,null,0],['clear-slower',2,35,1],['fault-untimed',3,null,4]]);
+  assert.deepEqual(result.pending.map(row=>[row.key,row.first.seconds]),[['first-only',null]]);
+});
+
+test('2F ranks completed clear qualifiers by second mark and never invents a first-time tiebreak', () => {
+  const rows=[shot('second-clear',0,null,{},[0,38]),shot('second-fault',0,null,{},[4,33]),
+    shot('nonqualifier',4,null),shot('still-incomplete',0,null),shot('over-in-first',0,47,{},[0,30])];
+  const result=liveStandings({name:'Doble Faz'},rows,[],{1:{sharedAllowed:45}});
+  assert.deepEqual(result.groups[0].ranked.map(row=>[row.key,row.rank]),
+    [['second-clear',1],['second-fault',2],['nonqualifier',undefined],['still-incomplete',undefined],['over-in-first',undefined]]);
+  assert.equal(liveStandings({name:'1D'},[shot('untimed',0,null,{qualified:true},[0,33])],[],{}).groups.length,0);
 });

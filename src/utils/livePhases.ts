@@ -7,7 +7,12 @@ export function liveParts(entry: {
   const jumpOff = behavior ? behavior === '1D' : isJumpOff(entry.liveFormat, entry.name, entry.description);
   const doubleRound = behavior ? behavior === 'DR' : isDoubleRound(entry.liveFormat, entry.name, entry.description);
   const qualifiedSecond = jumpOff || doubleRound;
-  return { jumpOff, qualifiedSecond, twoPhases: behavior ? hasSecondPart(behavior) : qualifiedSecond || hasTwoPhases(entry.description) };
+  const title = `${entry.name ?? ''} ${entry.description ?? ''}`;
+  const specialPhases = behavior === '2FE' || (!behavior && !qualifiedSecond &&
+    /\b(?:2\s*fe|(?:doble|dos|2)\s+(?:fase|fases|faz|fazes)\s+especial(?:es)?)\b/i.test(title));
+  const regularPhases = behavior === '2F' || (!behavior && !qualifiedSecond && !specialPhases && hasTwoPhases(title));
+  return { jumpOff, qualifiedSecond, specialPhases, regularPhases, firstTimeOptional: regularPhases || specialPhases,
+    twoPhases: behavior ? hasSecondPart(behavior) : qualifiedSecond || regularPhases || specialPhases };
 }
 
 /** The schedule uses 2FE for two special phases. */

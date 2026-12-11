@@ -37,7 +37,7 @@ Deno.serve(async (req: Request) => {
     if (auth.user.app_metadata?.equidate_external !== true || (auth.user.banned_until && new Date(auth.user.banned_until).getTime() > Date.now())) return reply({ error: 'Acceso denegado.' }, 403);
     if (typeof body.eventId !== 'string') return reply({ error: 'Concurso inválido.' }, 400);
     if(body.action==='manual_result_save') {
-      if(typeof body.classId!=='string'||typeof body.startVersionId!=='string'||typeof body.manualId!=='string'||!Number.isInteger(body.faults)||typeof body.seconds!=='number'||!Number.isFinite(body.seconds))return reply({error:'Datos inválidos.'},400);
+      if(typeof body.classId!=='string'||typeof body.startVersionId!=='string'||typeof body.manualId!=='string'||!Number.isInteger(body.faults)||(body.seconds!==null&&(typeof body.seconds!=='number'||!Number.isFinite(body.seconds))))return reply({error:'Datos inválidos.'},400);
       const {error}=await service.rpc('equidate_save_manual_combined',{actor:auth.user.id,target_event:body.eventId,target_class:body.classId,start_version:body.startVersionId||null,target_manual:body.manualId,faults:body.faults,seconds:body.seconds,second_faults:body.secondFaults??null,second_seconds:body.secondSeconds??null});
       return error?reply({error:'No se pudo guardar la marca.'},403):reply({success:true});
     }
@@ -82,7 +82,7 @@ Deno.serve(async (req: Request) => {
       return reply({ success: true });
     }
     if (body.action === 'live_save') {
-      if (typeof body.classId !== 'string' || typeof body.startVersionId !== 'string' || !Number.isInteger(body.position) || !Number.isInteger(body.faults) || typeof body.seconds !== 'number' || !Number.isFinite(body.seconds)) return reply({ error: 'Datos inválidos.' }, 400);
+      if (typeof body.classId !== 'string' || typeof body.startVersionId !== 'string' || !Number.isInteger(body.position) || !Number.isInteger(body.faults) || (body.seconds !== null && (typeof body.seconds !== 'number' || !Number.isFinite(body.seconds)))) return reply({ error: 'Datos inválidos.' }, 400);
       const { error } = await service.rpc('equidate_save_published_combined', { actor: auth.user.id, target_event: body.eventId, target_class: body.classId, start_version: body.startVersionId, target_position: body.position, faults: body.faults, seconds: body.seconds, second_faults: body.secondFaults ?? null, second_seconds: body.secondSeconds ?? null });
       if (error) return reply({ error: 'No se pudo guardar. Comprobá tu acceso y que el listado no haya cambiado.' }, 403);
       return reply({ success: true });

@@ -3,6 +3,8 @@ import { liveJumpOffEntries } from '../../utils/liveJumpOffEntry';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { LiveOutcomeControl } from './LiveOutcomeControl';
 import { liveStatusLabels, type LiveStatus, type LiveOutcome } from '../../utils/liveStandings';
+import { LiveQualificationForm } from './LiveQualificationForm';
+import { qualificationCategories } from '../../utils/liveQualificationLimits';
 import { LiveTimeLimitsForm } from './LiveTimeLimitsForm';
 import { liveClassHeight } from '../../utils/liveTimeLimits';
 import {ManualLiveRow} from './ManualLiveRow';
@@ -331,6 +333,8 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
           categories={[...chosen.entries, ...(chosen.manual ?? [])].map(row => liveTimingCategory(chosen.catalog, row.category))}
           firstLabel={jumpOff ? 'Recorrido inicial' : isDouble ? 'Recorrido 1' : twoPhases ? 'Fase 1' : 'Prueba'}
           secondLabel={jumpOff ? 'Desempate' : isDouble ? 'Recorrido 2' : twoPhases ? 'Fase 2' : undefined} />
+        <LiveQualificationForm key={chosen.id + ':qualifiers'} eventId={eventId} classId={chosen.id}
+          categories={qualificationCategories(chosen.catalog, [...chosen.entries, ...(chosen.manual ?? [])].map(row => row.category))} />
         <div className="flex justify-end mb-4"><button type="button" className="inline-flex items-center gap-2 min-h-11 px-4 rounded-lg bg-[#A61E4D] text-white text-sm font-bold hover:bg-[#85163c]" onClick={()=>setEditing(editing==='new'?null:'new')}><Plus size={18} aria-hidden="true"/>Agregar binomio</button></div>
         {editing&&<ManualEntryForm
           key={editing==='new'?'new':'id' in editing?editing.id:editing.position}

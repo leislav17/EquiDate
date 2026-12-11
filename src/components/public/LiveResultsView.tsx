@@ -1,6 +1,6 @@
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Link2 } from 'lucide-react';
+import { ArrowLeft, Award, Link2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useEquestrian } from '../../context/EquestrianContext';
 import type { StartEntry } from '../../utils/startLists';
@@ -8,6 +8,7 @@ import { combinedLiveKeys, orderLiveEntries } from '../../utils/liveOrder';
 import { publicLiveRiderName } from '../../utils/publicLiveNames';
 import { liveParts } from '../../utils/livePhases';
 import type { ManualEntry } from '../../utils/liveMatches';
+import { liveQualifiedKeys, readQualificationLimits, type QualificationLimits } from '../../utils/liveQualificationLimits';
 import type { LiveTimeLimits } from '../../utils/liveTimeLimits';
 import { liveStandings, liveStatusLabels, type LiveOutcome, type LiveScore, type StandingsEntry } from '../../utils/liveStandings';
 import { LiveTrackStatus } from './LiveTrackStatus';
@@ -20,6 +21,7 @@ type Snapshot = {
   current?: StandingsEntry;
   outcomes: LiveOutcome[];
   limits: LiveTimeLimits;
+  qualificationLimits: QualificationLimits;
 };
 type State = { status: 'loading' | 'closed' | 'official' | 'error' } | { status: 'live'; snapshot: Snapshot };
 
@@ -33,7 +35,7 @@ async function readSnapshot(classId: string, signal: AbortSignal, jumpOff: boole
   if (official.data || pdf.data?.length) return { status: 'official' };
   if (!snap.data) return { status: 'closed' };
   const id = snap.data.version_id;
-  const [marks, tracking, manual, manualTracking, qualifiers, limit, outcomes, maintenance, order] = await Promise.all([
+  const [marks, tracking, manual, manualTracking, qualifiers, limit, outcomes, maintenance, order, qualificationLimits] = await Promise.all([
     id ? supabase.from('provisional_live_results').select('position,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal) : {data:[],error:null},
     id ? supabase.from('live_tracking').select('current_position,no_shows,live_order').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal).maybeSingle() : {data:null,error:null},
     supabase.from('manual_live_entries').select('id,rider,horse,category,club,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).order('created_at').abortSignal(signal),
@@ -46,6 +48,7 @@ async function readSnapshot(classId: string, signal: AbortSignal, jumpOff: boole
       ? supabase.from('live_combined_order').select('entries').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal).maybeSingle()
       : supabase.from('live_manual_only_order').select('entries').eq('class_id',classId).abortSignal(signal).maybeSingle()
       : {data:null,error:null},
+    supabase.from('live_qualification_limits').select('limits').eq('class_id',classId).abortSignal(signal).maybeSingle(),
   ]);
   if ([marks,tracking,manual,manualTracking,qualifiers,limit,outcomes,maintenance].some(value=>value.error)) return { status: 'error' };
   const byPosition = new Map((marks.data ?? []).map(mark => [mark.position,mark]));
@@ -65,7 +68,8 @@ async function readSnapshot(classId: string, signal: AbortSignal, jumpOff: boole
   const currentKey = manualTracking.data?.current_manual_id ? 'm:'+manualTracking.data.current_manual_id
     : tracking.data?.current_position != null ? 'p:'+tracking.data.current_position : null;
   return { status: 'live', snapshot: { maintenance:!!maintenance.data, finishedAt:snap.data.finished_at ?? null, entries, current:entries.find(row=>row.key===currentKey && !row.absent),
-    outcomes:(outcomes.data ?? []) as LiveOutcome[], limits:limit.data?.settings ?? {} } };
+    outcomes:(outcomes.data ?? []) as LiveOutcome[], limits:limit.data?.settings ?? {},
+    qualificationLimits: readQualificationLimits(qualificationLimits.data?.limits) } };
 }
 
 const emptyScore: LiveScore = { faults: null, seconds: null };
@@ -79,11 +83,12 @@ function ScoreCells({ score }: { score: LiveScore }) {
   </>;
 }
 
-function ResultsRows({ rows, labels, twoPhases, current }: {
+function ResultsRows({ rows, labels, twoPhases, current, qualifiedKeys }: {
   rows: (StandingsEntry & { first: LiveScore; second: LiveScore; rank?: number; reason?: string; section?: string })[];
   labels: { first: string; second: string };
   twoPhases: boolean;
   current?: boolean;
+  qualifiedKeys?: Set<string>;
 }) {
   return <div className="mt-2 w-full min-w-0 overflow-x-auto">
     <table className="w-full table-fixed border-separate border-spacing-0 text-left text-sm">
@@ -104,7 +109,11 @@ function ResultsRows({ rows, labels, twoPhases, current }: {
         {row.section && <tr><th colSpan={twoPhases ? 5 : 3} className="bg-neutral-100 px-2 py-2 text-xs text-[#123E59]">{row.section}</th></tr>}
         <tr className={current ? 'bg-rose-200' : ''}>
         <td className="px-2 py-5 border-b border-neutral-200 align-top text-sm sm:text-base leading-snug break-words [overflow-wrap:anywhere]">
-          <span className="block font-bold text-[#123E59]">{row.rank != null && <span className="mr-1 text-[#A61E4D]">{row.rank}°</span>}{row.rider}</span>
+          <span className="block font-bold text-[#123E59]">{row.rank != null && <span className="mr-1 text-[#A61E4D]">{row.rank}°</span>}{row.rider}
+            {qualifiedKeys?.has(row.key) && <span role="img" aria-label="Clasificado" title="Clasificado" className="ml-1.5 inline-flex align-middle text-[#A61E4D]">
+              <Award size={15} aria-hidden="true" />
+            </span>}
+          </span>
           <span className="block mt-1 font-bold text-[#123E59]">{row.horse}</span>
           {row.category && <span className="block mt-1 text-xs sm:text-sm text-neutral-500">{competitionCategoryLabel(row.category)}</span>}
           {row.club?.trim() && <span className="block mt-1 text-xs sm:text-sm text-neutral-500">{row.club.trim()}</span>}
@@ -158,6 +167,10 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
 
   const snap=state.status==='live' ? state.snapshot : null;
   const results=snap ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits) : null;
+  const qualificationResults = results?.isTod && snap && Object.keys(snap.qualificationLimits).length
+    ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits,{rankOptimal:true})
+    : results;
+  const qualifiedKeys = liveQualifiedKeys(qualificationResults?.groups ?? [], snap?.qualificationLimits ?? {});
   const card='rounded-xl border border-neutral-200 px-3 py-4 sm:px-5';
   const heading='font-display text-lg font-extrabold text-[#123E59]';
   return <section className={embedded ? 'bg-white rounded-2xl border border-neutral-200 p-4 sm:p-6' : 'min-h-[calc(100vh-64px)] bg-[#f4f6f8] py-5'}>
@@ -193,7 +206,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
                 ...group.waiting.map((row, i) => i === 0 ? { ...row, section: 'Por correr el desempate' } : row),
                 ...group.initial.map((row, i) => i === 0 ? { ...row, section: 'Resto del recorrido inicial' } : row),
                 ...group.terminal,
-              ]} labels={results.labels} twoPhases={results.twoPhases}/>
+              ]} labels={results.labels} twoPhases={results.twoPhases} qualifiedKeys={qualifiedKeys}/>
             </div>)}
           </section>
           <section className={card}><h2 className={heading}>Resultados pendientes</h2>

@@ -50,19 +50,28 @@ export function obsDisplay(data: ObsData) {
   ];
   const standings = liveStandings(entry, standingsEntries, data.outcomes, data.limits, { rankOptimal: true });
   const categories = new Map<string, { label: string; leaders: TopRow[] }>();
-  for (const { label, ranked, jumping, initial } of standings.groups) {
+  const isJumpOff = standings.labels.second === 'Desempate';
+  for (const { label, ranked, jumping } of standings.groups) {
     const key = categoryKey(label);
     if (!key || label === 'Sin categoría') continue;
-    const leaders = [...ranked, ...initial].flatMap(row => {
-      if (row.rank == null || row.rank > 3) return [];
-      const inJumpOff = jumping && !!row.qualified;
-      const isTwoPhaseTotal = standings.twoPhases && !jumping && standings.labels.first === 'Fase 1';
-      const score = inJumpOff || isTwoPhaseTotal ? row.second : row.first;
+    if (isJumpOff && !jumping) continue;
+    // Keep only clear combinations with a completed jump-off; re-rank after filtering.
+    const rows = isJumpOff ? ranked.filter(row => row.qualified && row.first.faults === 0) : ranked;
+    let jumpOffRank = 0;
+    const leaders = rows.flatMap((row, index) => {
+      const isTwoPhaseTotal = !isJumpOff && standings.twoPhases && standings.labels.first === 'Fase 1';
+      const score = isJumpOff || isTwoPhaseTotal ? row.second : row.first;
       const faults = isTwoPhaseTotal && row.first.faults != null && score.faults != null
         ? row.first.faults + score.faults : score.faults;
-      if (score.seconds == null || faults == null) return [];
-      const stage = inJumpOff ? 'Desempate' : isTwoPhaseTotal ? 'Total · Fase 2' : undefined;
-      return [{ key: row.key, rider: row.rider, horse: row.horse, rank: row.rank, faults, seconds: score.seconds, stage }];
+      if (score.status || score.seconds == null || faults == null) return [];
+      if (isJumpOff) {
+        const previous = rows[index - 1]?.second;
+        if (!previous || previous.faults !== score.faults || previous.seconds !== score.seconds) jumpOffRank = index + 1;
+      }
+      const rank = isJumpOff ? jumpOffRank : row.rank;
+      if (rank == null || rank > 3) return [];
+      const stage = isJumpOff ? 'Desempate' : isTwoPhaseTotal ? 'Total · Fase 2' : undefined;
+      return [{ key: row.key, rider: row.rider, horse: row.horse, rank, faults, seconds: score.seconds, stage }];
     });
     if (leaders.length) categories.set(key, { label, leaders });
   }

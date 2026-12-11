@@ -53,12 +53,34 @@ test('shows total faults and the phase-two time in special two phases; does not 
   assert.deepEqual(v[0].leaders.map(e=>[e.key,e.faults,e.seconds]), [['p:2',0,32],['p:1',4,28]]);
 });
 
-test('uses jump-off scores only when the qualifier has recorded one', () => {
+test('shows nothing in a 1D before the first completed jump-off, even with completed initial results', () => {
   const v = obsDisplay({...data,entry:{...data.entry,name:'1,45 m · 1D'},
-    entries:[row(1),row(2),row(3)],marks:[mark(1,61,0,34,4),mark(2,60),mark(3,58,4)],
+    entries:[row(1),row(2),row(3)], marks:[mark(1,61),mark(2,60),mark(3,58,4)],
     qualifiers:['p:version:1','p:version:2'],
   });
-  assert.deepEqual(v[0].leaders.map(e=>[e.rank,e.key,e.seconds,e.stage]), [[1,'p:1',34,'Desempate'],[3,'p:3',58,undefined]]);
+  assert.deepEqual(v, []);
+});
+
+test('ranks only clean qualifiers with a valid jump-off by second-part faults and time', () => {
+  const v = obsDisplay({...data,entry:{...data.entry,name:'1,45 m · 1D'},
+    entries:Array.from({length:9}, (_, i) => row(i + 1, i === 8 ? '3MN' : '3MY')),
+    marks:[mark(1,61,0,31,4),mark(2,60),mark(3,58,4,29,0),mark(4,63,0,33,0),
+      mark(5,70,0,32,0),mark(6,60,0,28,0),mark(7,60,0,25,0),mark(8,62,0,32,0),mark(9,61)],
+    qualifiers:[1,2,3,4,5,7,8,9].map(position => 'p:version:' + position),
+    outcomes:[{entry_key:'p:7',part:2,status:'eliminated',known_faults:null}],
+  });
+  assert.deepEqual(v.map(({label, leaders}) => [label, leaders.map(e=>[e.rank,e.key,e.faults,e.seconds,e.stage])]), [
+    ['Tercera Mayor', [[1,'p:5',0,32,'Desempate'],[1,'p:8',0,32,'Desempate'],[3,'p:4',0,33,'Desempate']]],
+  ]);
+});
+
+test('fills the jump-off top from first place and uses second-part faults rather than the initial zero', () => {
+  const v = obsDisplay({...data,entry:{...data.entry,name:'1,45 m · 1D'},
+    entries:[row(1),row(2),row(3)],
+    marks:[mark(1,61,0,34,4),mark(2,60),mark(3,58,4)],
+    qualifiers:['p:version:1','p:version:2'],
+  });
+  assert.deepEqual(v[0].leaders.map(e=>[e.rank,e.key,e.faults,e.seconds]), [[1,'p:1',4,34]]);
 });
 
 test('TOD requires an optimal time and only ranks complete marks', () => {

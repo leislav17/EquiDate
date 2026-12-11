@@ -67,6 +67,7 @@ export function totalLiveFaults(
   obstacles: number | null | undefined, seconds: number | null | undefined, allowed: number | undefined,
 ): number | '' {
   if (obstacles == null) return '';
-  if (seconds == null || allowed == null) return obstacles;
+  // Non-multiples of four are totals already provided by the operator.
+  if (obstacles % 4 !== 0 || seconds == null || allowed == null) return obstacles;
   return obstacles + Math.max(0, Math.ceil(Number(seconds) - allowed));
 }

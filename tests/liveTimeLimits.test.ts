@@ -69,3 +69,12 @@ test('an assigned external operator saves settings and public readers only see s
     await db.close();
   }
 });
+
+test('an entered total that is not a multiple of four already includes penalties', () => {
+  assert.equal(totalLiveFaults(5, 75, 74), 5);
+  assert.equal(totalLiveFaults(3, 75.2, 74), 3);
+  assert.equal(totalLiveFaults(9, 75, 74), 9);
+  assert.equal(totalLiveFaults(4, 75, 74), 5);
+  assert.equal(totalLiveFaults(8, 75, 74), 9);
+  assert.equal(totalLiveFaults(4, null, 74), 4);
+});

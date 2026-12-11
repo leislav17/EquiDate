@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseLiveEntryLabel,liveInsertionIndex} from '../src/utils/liveEntryPosition.ts';
+import {parseLiveEntryLabel,liveInsertionIndex,liveEntryMatches} from '../src/utils/liveEntryPosition.ts';
 
 test('validates entry labels and finds their live position', () => {
   assert.equal(parseLiveEntryLabel('a'), 'A');
@@ -12,4 +12,11 @@ test('validates entry labels and finds their live position', () => {
   assert.equal(liveInsertionIndex(labels, 3, '3 bis'), 5);
   assert.equal(liveInsertionIndex(labels, 3, null), 4);
   assert.equal(liveInsertionIndex(labels, null, null), labels.length);
+});
+
+test('search matches normalized rider, horse and exact entry label', () => {
+  assert(liveEntryMatches('alvarez','Catalina Álvarez','Salto Alto','12'));
+  assert(liveEntryMatches('ALTO','Catalina Álvarez','Salto Alto','12'));
+  assert(liveEntryMatches(' #12BIS','Catalina Álvarez','Salto Alto','12 bis'));
+  assert(!liveEntryMatches('1','Catalina Álvarez','Salto Alto','12'));
 });

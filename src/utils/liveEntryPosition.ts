@@ -37,3 +37,17 @@ export function liveInsertionIndex(
   });
   return index < 0 ? labels.length : index;
 }
+
+/** Name search ignores accents; labeled positions use their normalized exact value. */
+export function liveEntryMatches(query: string, rider: string, horse: string, label: string): boolean {
+  const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const needle = normalize(query);
+  if (!needle) return true;
+  if (/^#?\s*\d+(?:\s*(?:b|bi|bis))?$/.test(needle)) {
+    const number = needle.replace(/[#\s]/g, '');
+    const entry = normalize(label).replace(/\s/g, '');
+    return entry === number || (/\d(?:b|bi)$/.test(number) && entry.startsWith(number));
+  }
+  if (normalize(label) === needle) return true;
+  return [rider, horse].some(value => normalize(value).includes(needle));
+}

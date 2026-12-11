@@ -13,6 +13,7 @@ import { supabase } from '../../lib/supabase';
 import { liveParts } from '../../utils/livePhases';
 import { liveTimingCategory, type ClassCatalog } from '../../utils/competitionCatalog';
 import { OBS_PATH, OBS_SIZE } from '../../utils/obsLive';
+import { liveEntryMatches } from '../../utils/liveEntryPosition';
 import { combinedLiveKeys, moveLivePosition, orderLiveEntries } from '../../utils/liveOrder';
 
 type Participant = {position:number; rider:string; horse:string; category?:string; club?:string|null};
@@ -21,6 +22,7 @@ type LiveClass = {catalog?: ClassCatalog | null; started:boolean;publicVisible:b
 export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; onBack:()=>void}> = ({eventId,eventName,onBack}) => {
   const [classes,setClasses]=useState<LiveClass[]>([]);
   const [classId,setClassId]=useState('');
+  const [query,setQuery]=useState('');
   const [trackStatus,setTrackStatus]=useState<{classId:string;active:boolean}|null>(null);
   const [trackBusy,setTrackBusy]=useState(false);
   const [outcomeState,setOutcomeState]=useState<{classId:string;rows:LiveOutcome[]}|null>(null);
@@ -208,7 +210,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     else {await load();setMessage('Orden del vivo actualizado.');}
     setBusy(null);
   };
-  const changeClass=(id:string)=>{setTrackStatus(null);setPreviewOrder(null);setClassId(id);setEditing(null);setDrafts({});setError('');setMessage('');};
+  const changeClass=(id:string)=>{setQuery('');setTrackStatus(null);setPreviewOrder(null);setClassId(id);setEditing(null);setDrafts({});setError('');setMessage('');};
   const change=(pos:number,key:'faults'|'seconds'|'secondFaults'|'secondSeconds',value:string,mark?:Mark)=>setDrafts(current=>({...current,[pos]:{...(current[pos] || {faults:mark?.obstacle_faults?.toString()||'0',seconds:mark?.time_seconds?.toString()||'',secondFaults:mark?.phase2_faults?.toString() ?? '',secondSeconds:mark?.phase2_seconds?.toString() ?? ''}),[key]:value}}));
   const save=async(row:Participant,mark?:Mark)=>{
     if(!chosen)return;
@@ -228,7 +230,17 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
   };
   const input='w-full h-10 px-2 border border-neutral-300 rounded-lg text-sm bg-white';
   const ordered=chosen ? combinedLiveKeys(orderLiveEntries(chosen.entries,chosen.tracking?.live_order).map(x=>x.position),(chosen.manual??[]).map(x=>x.id),previewOrder ?? chosen.combined?.entries) : [];
-  const dragButton=(key:string,rider:string,index:number)=><button type="button" disabled={busy!==null} aria-label={`Arrastrar a ${rider}; también podés usar las flechas arriba y abajo`} title="Arrastrar para cambiar el orden" className="min-w-11 min-h-11 inline-flex items-center justify-center text-[#123E59] cursor-grab active:cursor-grabbing touch-none select-none disabled:opacity-50"
+  const filtered=query.trim()!=='';
+  const visibleKeys=filtered && chosen ? ordered.filter(key=>{
+    const manual=key.startsWith('m:');
+    if(manual){
+      const row=chosen.manual?.find(item=>`m:${item.id}`===key);
+      return row && liveEntryMatches(query,row.rider,row.horse,row.entry_label??String(row.position??''));
+    }
+    const row=chosen.entries.find(item=>`p:${item.position}`===key);
+    return row && liveEntryMatches(query,row.rider,row.horse,String(row.position));
+  }) : ordered;
+  const dragButton=(key:string,rider:string,index:number)=><button type="button" disabled={busy!==null||filtered} aria-label={`Arrastrar a ${rider}; también podés usar las flechas arriba y abajo`} title={filtered?'Limpiá la búsqueda para reordenar':'Arrastrar para cambiar el orden'} className="min-w-11 min-h-11 inline-flex items-center justify-center text-[#123E59] cursor-grab active:cursor-grabbing touch-none select-none disabled:opacity-50"
     onPointerDown={e=>{if(busy!==null)return; tableRegion.current?.setPointerCapture(e.pointerId); drag.current={position:key,target:key,startX:e.clientX,startY:e.clientY,moved:false};}}
     onKeyDown={e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();const target=ordered[index+(e.key==='ArrowUp'?-1:1)];if(target)void move(key,target);}}}><GripVertical aria-hidden="true" size={20}/></button>;
   const { jumpOff, qualifiedSecond: isDouble, twoPhases } = liveParts(chosen ?? {});
@@ -280,6 +292,12 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
         />}
         <h2 className="font-bold text-[#123E59]">Orden de ingreso</h2>
         <p className="text-xs text-neutral-500 mt-1 mb-4">Arrastrá el ícono para cambiar el orden del vivo. Las marcas sin categoría aparecen en Resultados pendientes.</p>
+        <label className="block text-sm font-bold max-w-xl my-3">
+          Buscar binomio
+          <input type="search" placeholder="Jinete, caballo o número de ingreso" className={input+' mt-1'} value={query}
+            disabled={busy!==null || dragging!==null} onChange={e=>setQuery(e.target.value)}/>
+        </label>
+        {filtered && !visibleKeys.length && <p role="status" className="mb-3 text-sm text-neutral-600">No se encontraron binomios.</p>}
         <div className="overflow-x-hidden md:overflow-auto md:max-h-[70vh] border border-neutral-200 rounded-xl" role="region" aria-label="Tabla de carga de resultados" tabIndex={0}
           onPointerMove={e=>{const d=drag.current;if(!d||!chosen)return;if(Math.hypot(e.clientX-d.startX,e.clientY-d.startY)>5){d.moved=true;setDragging(d.position);} if(!d.moved)return;const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-live-key]');const target=el?.getAttribute('data-live-key');if(target && target!==d.position && target!==d.target){d.target=target;setPreviewOrder(current=>moveLivePosition(current ?? ordered,d.position,target));}}}
           onPointerUp={e=>{const d=drag.current;drag.current=null;setDragging(null);if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);if(d?.moved && d.target!==d.position)void move(d.position,d.target).finally(()=>setPreviewOrder(null));else setPreviewOrder(null);}}
@@ -289,7 +307,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
               <tr><th rowSpan={2} scope="col" className="p-3">Orden / binomio</th><th colSpan={2} scope="colgroup" className="p-2 text-center border-l border-white/20">{jumpOff?'Recorrido':isDouble?'Recorrido 1':twoPhases?'Fase 1':'Resultado'}</th>{twoPhases && <th colSpan={2} scope="colgroup" className="p-2 text-center border-l border-white/20">{jumpOff?'Desempate':isDouble?'Recorrido 2':'Fase 2'}</th>}<th rowSpan={2} scope="col" className="p-3">Acción</th></tr>
               <tr><th scope="col" className="px-3 pb-2 border-l border-white/20">Faltas</th><th scope="col" className="px-3 pb-2">Tiempo (seg.)</th>{twoPhases&&<><th scope="col" className="px-3 pb-2 border-l border-white/20">Faltas</th><th scope="col" className="px-3 pb-2">Tiempo (seg.)</th></>}</tr>
             </thead>
-            <tbody className="block divide-y divide-neutral-200 md:table-row-group md:divide-y-0">{ordered.map((key,index)=>{
+            <tbody className="block divide-y divide-neutral-200 md:table-row-group md:divide-y-0">{visibleKeys.map((key,index)=>{
               if(key.startsWith('m:')) {const row=(chosen.manual??[]).find(m=>`m:${m.id}`===key);const qualified=chosen.roundQualifiers.includes(key);return row ? <ManualLiveRow key={key} row={row} statusControl={statusUI(key,row.rider,twoPhases&&(!isDouble||qualified)&&row.time_seconds!=null,chosen.manualTracking?.no_shows?.includes(row.id)??false)} hasOutcome={outcomes.some(o=>o.entry_key===key&&o.part===1)} eventId={eventId} classId={chosen.id} versionId={chosen.versionId??''} twoPhases={twoPhases} doubleRound={isDouble} jumpOff={jumpOff} secondEnabled={!isDouble||qualified} qualifierControl={isDouble?qualifierBox(key,qualified,row.rider):null} dragHandle={dragButton(key,row.rider,index)} dragging={dragging===key} current={chosen.manualTracking?.current_manual_id===row.id} absent={chosen.manualTracking?.no_shows?.includes(row.id)??false} disabled={busy!==null} onEdit={()=>setEditing(row)} removeControl={removeButton(row)} onTracking={action=>void setManualTracking(row.id,action)} onSaved={()=>{void load();void getOutcomes(chosen.id);setMessage('Marca guardada como provisoria.');}} /> : null;}
               const row=chosen.entries.find(item=>`p:${item.position}`===key); if(!row)return null;
               const mark=chosen.marks.find(m=>m.position===row.position);

@@ -145,10 +145,17 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     const eligible = rows.filter(row => isTod ? row.first.faults != null : firstComplete(row.first));
     const lastRows = (count: number) => (terminal.get(key)?.entries ?? []).sort((a,b) => a.order-b.order)
       .map(({row}, i) => label && (jumpOff || againstClock) ? { ...row, rank: count + i + 1 } : row);
-    if (jumping) {
-      return { label: label || 'Sin categoría', jumping, ranked: sortAndRank(eligible.filter(row => row.qualified && complete(row.second)), 'second'),
+    if (jumpOff) {
+      const remaining = eligible.filter(row => !row.qualified);
+      const unconfirmed = remaining.filter(row => row.first.faults === 0);
+      const initial = sortAndRank(remaining.filter(row => row.first.faults !== 0), 'first', selected.length + unconfirmed.length);
+      return {
+        label: label || 'Sin categoría', jumping,
+        ranked: sortAndRank(eligible.filter(row => row.qualified && complete(row.second)), 'second'),
         waiting: eligible.filter(row => row.qualified && !complete(row.second)),
-        initial: sortAndRank(eligible.filter(row => !row.qualified), 'first', selected.length), terminal: lastRows(selected.length + eligible.filter(row => !row.qualified).length) };
+        initial: [...unconfirmed.map(row => ({ ...row, reason: 'Desempate por confirmar' })), ...initial],
+        terminal: lastRows(selected.length + remaining.length),
+      };
     }
     if (isRegularPhases) {
       const finished = eligible.filter(row => row.first.faults === 0 && complete(row.second) && row.second.seconds! > 0);
@@ -159,7 +166,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     }
     return { label: label || 'Sin categoría', jumping, ranked: isTod ? rankOptimal ? rankBy(eligible.filter(row => complete(row.first) && hasOptimal(row)), compareTod) : [...eligible].sort(compareTod)
       : isSpecialPhases ? rankBy(eligible, compareSpecialPhases)
-      : jumpOff || againstClock ? sortAndRank(eligible, 'first') : eligible,
+      : againstClock ? sortAndRank(eligible, 'first') : eligible,
       waiting: [], initial: [], terminal: lastRows(eligible.length) };
   }) };
 }

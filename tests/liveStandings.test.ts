@@ -141,3 +141,25 @@ test('2F ranks completed clear qualifiers by second mark and never invents a fir
     [['second-clear',1],['second-fault',2],['nonqualifier',undefined],['still-incomplete',undefined],['over-in-first',undefined]]);
   assert.equal(liveStandings({name:'1D'},[shot('untimed',0,null,{qualified:true},[0,33])],[],{}).groups.length,0);
 });
+
+test('1D keeps qualified riders unranked in entrance order until each completes the jump-off',()=>{
+  const rows = [
+    shot('first-starter',0,70,{qualified:true}),
+    shot('quickest-starter',0,51,{qualified:true}),
+    shot('third-starter',0,61,{qualified:true}),
+    shot('not-confirmed',0,59),
+    shot('with-faults',4,53),
+  ];
+  const stage = (entries: StandingsEntry[]) => liveStandings({name:'1,45 m · 1D'},entries,[],{}).groups[0];
+  const before = stage(rows);
+  assert.deepEqual(before.waiting.map(r=>[r.key,r.rank,r.first.seconds]), [
+    ['first-starter',undefined,70],['quickest-starter',undefined,51],['third-starter',undefined,61],
+  ]);
+  assert.deepEqual(before.ranked, []);
+  assert.deepEqual(before.initial.map(r=>[r.key,r.rank]), [['not-confirmed',undefined],['with-faults',5]]);
+
+  rows[1] = shot('quickest-starter',0,51,{qualified:true},[0,34]);
+  const during = stage(rows);
+  assert.deepEqual(during.ranked.map(r=>[r.key,r.rank,r.second.seconds]), [['quickest-starter',1,34]]);
+  assert.deepEqual(during.waiting.map(r=>[r.key,r.rank]), [['first-starter',undefined],['third-starter',undefined]]);
+});

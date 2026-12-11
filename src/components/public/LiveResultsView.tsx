@@ -4,6 +4,8 @@ import { ArrowLeft, Link2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useEquestrian } from '../../context/EquestrianContext';
 import type { StartEntry } from '../../utils/startLists';
+import { combinedLiveKeys, orderLiveEntries } from '../../utils/liveOrder';
+import { liveParts } from '../../utils/livePhases';
 import type { ManualEntry } from '../../utils/liveMatches';
 import type { LiveTimeLimits } from '../../utils/liveTimeLimits';
 import { liveStandings, liveStatusLabels, type LiveOutcome, type LiveScore, type StandingsEntry } from '../../utils/liveStandings';
@@ -20,7 +22,7 @@ type Snapshot = {
 };
 type State = { status: 'loading' | 'closed' | 'official' | 'error' } | { status: 'live'; snapshot: Snapshot };
 
-async function readSnapshot(classId: string, signal: AbortSignal): Promise<State> {
+async function readSnapshot(classId: string, signal: AbortSignal, jumpOff: boolean): Promise<State> {
   const [snap, official, pdf] = await Promise.all([
     supabase.from('live_start_snapshots').select('version_id,entries,finished_at').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('result_lists').select('version_id').eq('class_id',classId).abortSignal(signal).maybeSingle(),
@@ -30,25 +32,35 @@ async function readSnapshot(classId: string, signal: AbortSignal): Promise<State
   if (official.data || pdf.data?.length) return { status: 'official' };
   if (!snap.data) return { status: 'closed' };
   const id = snap.data.version_id;
-  const [marks, tracking, manual, manualTracking, qualifiers, limit, outcomes, maintenance] = await Promise.all([
+  const [marks, tracking, manual, manualTracking, qualifiers, limit, outcomes, maintenance, order] = await Promise.all([
     id ? supabase.from('provisional_live_results').select('position,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal) : {data:[],error:null},
-    id ? supabase.from('live_tracking').select('current_position,no_shows').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal).maybeSingle() : {data:null,error:null},
+    id ? supabase.from('live_tracking').select('current_position,no_shows,live_order').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal).maybeSingle() : {data:null,error:null},
     supabase.from('manual_live_entries').select('id,rider,horse,category,club,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).order('created_at').abortSignal(signal),
     supabase.from('manual_live_tracking').select('current_manual_id,no_shows').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('live_second_round_qualifiers').select('entry_key').eq('class_id',classId).abortSignal(signal),
     supabase.from('live_time_limits').select('settings').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('live_result_outcomes').select('entry_key,part,status,known_faults,recorded_order').eq('class_id',classId).abortSignal(signal),
     supabase.from('live_track_maintenance').select('class_id').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+    jumpOff ? id
+      ? supabase.from('live_combined_order').select('entries').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal).maybeSingle()
+      : supabase.from('live_manual_only_order').select('entries').eq('class_id',classId).abortSignal(signal).maybeSingle()
+      : {data:null,error:null},
   ]);
   if ([marks,tracking,manual,manualTracking,qualifiers,limit,outcomes,maintenance].some(value=>value.error)) return { status: 'error' };
   const byPosition = new Map((marks.data ?? []).map(mark => [mark.position,mark]));
   const qualified = new Set((qualifiers.data ?? []).map(row => row.entry_key));
-  const entries: StandingsEntry[] = [
-    ...(snap.data.entries as StartEntry[]).map(row => ({...row,key:'p:'+row.position,mark:byPosition.get(row.position),
+  const start = snap.data.entries as StartEntry[];
+  const manualRows = (manual.data ?? []) as ManualEntry[];
+  const unsortedEntries: StandingsEntry[] = [
+    ...start.map(row => ({...row,key:'p:'+row.position,mark:byPosition.get(row.position),
       qualified:qualified.has(`p:${id}:${row.position}`),absent:tracking.data?.no_shows?.includes(row.position)})),
-    ...((manual.data ?? []) as ManualEntry[]).map(row => ({...row,key:'m:'+row.id,mark:row,qualified:qualified.has('m:'+row.id),
+    ...manualRows.map(row => ({...row,key:'m:'+row.id,mark:row,qualified:qualified.has('m:'+row.id),
       absent:manualTracking.data?.no_shows?.includes(row.id)})),
   ];
+  const byKey = new Map(unsortedEntries.map(row => [row.key, row]));
+  const entries = jumpOff ? combinedLiveKeys(
+    orderLiveEntries(start, tracking.data?.live_order).map(row => row.position), manualRows.map(row => row.id), order.data?.entries,
+  ).flatMap(key => { const row = byKey.get(key); return row ? [row] : []; }) : unsortedEntries;
   const currentKey = manualTracking.data?.current_manual_id ? 'm:'+manualTracking.data.current_manual_id
     : tracking.data?.current_position != null ? 'p:'+tracking.data.current_position : null;
   return { status: 'live', snapshot: { maintenance:!!maintenance.data, finishedAt:snap.data.finished_at ?? null, entries, current:entries.find(row=>row.key===currentKey && !row.absent),
@@ -107,6 +119,7 @@ function ResultsRows({ rows, labels, twoPhases, current }: {
 export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?:()=>void}> = ({classId,embedded=false,onBack}) => {
   const {classes,events,setSelectedEventId}=useEquestrian();
   const entry=classes.find(c=>c.id===classId);
+  const jumpOff = liveParts(entry ?? {}).jumpOff;
   const [state,setState] = useState<State>({status:'loading'});
   const [copiedClass, setCopiedClass] = useState<string | null>(null);
   const copyLiveLink = async () => {
@@ -134,13 +147,13 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
     const refresh=async()=>{
       controller=new AbortController();
       const abort=setTimeout(()=>controller.abort(),10000);
-      try { const update=await readSnapshot(classId,controller.signal); if(active)setState(update); }
+      try { const update=await readSnapshot(classId,controller.signal,jumpOff); if(active)setState(update); }
       catch { if (active) setState({status:'error'}); }
       finally { clearTimeout(abort); if(active)next=setTimeout(refresh,15000); }
     };
     void refresh();
     return()=>{active=false;controller?.abort();clearTimeout(next);};
-  },[classId]);
+  },[classId,jumpOff]);
 
   const snap=state.status==='live' ? state.snapshot : null;
   const results=snap ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits) : null;
@@ -177,7 +190,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
               <ResultsRows rows={[
                 ...group.ranked,
                 ...group.waiting.map((row, i) => i === 0 ? { ...row, section: 'Por correr el desempate' } : row),
-                ...group.initial.map((row, i) => i === 0 ? { ...row, section: 'No clasificados al desempate' } : row),
+                ...group.initial.map((row, i) => i === 0 ? { ...row, section: 'Resto del recorrido inicial' } : row),
                 ...group.terminal,
               ]} labels={results.labels} twoPhases={results.twoPhases}/>
             </div>)}

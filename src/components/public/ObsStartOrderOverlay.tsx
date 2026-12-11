@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
-import { OBS_START_PAGE_MS, OBS_START_PAGE_SIZE, obsStartPage, obsStartRows, type ObsStartRow } from '../../utils/obsStartOrder';
+import { OBS_START_PAGE_MS, OBS_START_PAGE_SIZE, obsStartPage, obsStartRows, obsStartHeading, type ObsStartRow } from '../../utils/obsStartOrder';
 import { ObsHeader, ObsPairNames, obsCategoryColor, obsFrame, obsPill, obsRow, obsSurface } from './ObsPresentation';
 import { useObsRotation } from './useObsRotation';
 
-type State = { status: 'loading' | 'hidden' | 'error' } | { status: 'ready'; entries: ObsStartRow[] };
+type State = { status: 'loading' | 'hidden' | 'error' } | { status: 'ready'; entries: ObsStartRow[]; detail: string };
 
 export function ObsStartOrderOverlay({ classId, preview }: { classId: string | null; preview: boolean }) {
   const [state, setState] = useState<State>({ status: 'loading' });
@@ -18,14 +18,16 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
       controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 8000);
       try {
-        const result = await supabase.from('start_lists')
-          .select('version:start_list_versions!start_lists_class_id_version_id_fkey(entries)')
-          .eq('class_id', classId).abortSignal(controller.signal).maybeSingle();
+        const [result, competitionClass] = await Promise.all([
+          supabase.from('start_lists').select('version:start_list_versions!start_lists_class_id_version_id_fkey(entries)')
+            .eq('class_id', classId).abortSignal(controller.signal).maybeSingle(),
+          supabase.from('competition_classes').select('number,name').eq('id', classId).abortSignal(controller.signal).maybeSingle(),
+        ]);
         if (!active) return;
         if (result.error) { setState({ status: 'error' }); return; }
         const joined = result.data?.version;
         const entries = obsStartRows((Array.isArray(joined) ? joined[0] : joined)?.entries);
-        setState(entries.length ? { status: 'ready', entries } : { status: 'hidden' });
+        setState(entries.length ? { status: 'ready', entries, detail: obsStartHeading(competitionClass.data) } : { status: 'hidden' });
       } catch {
         if (active) setState({ status: 'error' });
       } finally {
@@ -49,7 +51,7 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
     {preview && pageCount > 1 && <button type="button" onClick={() => setNextPage(page => page + 1)}
       className="mx-2 mt-2 rounded-md bg-[#123e59] px-3 py-2 text-xs font-bold text-white">Siguientes 15</button>}
     <main aria-label="Orden de ingreso" className={obsFrame}>
-      <ObsHeader title="Orden de ingreso" total={entries.length} />
+      <ObsHeader title="Orden de ingreso" detail={state.status === 'ready' ? state.detail : ''} />
       <div className="overflow-hidden rounded-lg">
         <ol ref={list} className={`divide-y divide-white/15 ${obsSurface}`}>
           {obsStartPage(entries, current).map(row => <li key={row.position} className={`${obsRow} grid-cols-[28px_minmax(0,1fr)_auto]`}>

@@ -24,3 +24,10 @@ export function obsStartPage(rows: ObsStartRow[], page: number): ObsStartRow[] {
   const start = page * OBS_START_PAGE_SIZE;
   return rows.slice(start, start + OBS_START_PAGE_SIZE);
 }
+
+export function obsStartHeading(value: { number?: string | number | null; name?: string | null } | null | undefined): string {
+  const number = String(value?.number ?? '').trim();
+  const name = value?.name?.trim() ?? '';
+  if (!number && !name) return '';
+  return ['Prueba' + (number ? ' ' + number : ''), name].filter(Boolean).join(' · ');
+}

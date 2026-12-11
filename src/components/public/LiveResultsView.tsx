@@ -121,7 +121,7 @@ function ResultsRows({ rows, labels, twoPhases, current, qualifiedKeys }: {
           <span className="block mt-1 font-bold text-[#123E59]">{row.horse}</span>
           {row.category && <span className="block mt-1 text-xs sm:text-sm text-neutral-500">{competitionCategoryLabel(row.category)}</span>}
           {row.club?.trim() && <span className="block mt-1 text-xs sm:text-sm text-neutral-500">{row.club.trim()}</span>}
-          {row.reason && row.reason !== row.category && <span className="block mt-1 text-xs font-semibold text-[#A61E4D]">{row.reason}</span>}
+          {row.reason && row.reason !== row.category && row.reason !== 'Sin resultado' && <span className="block mt-1 text-xs font-semibold text-[#A61E4D]">{row.reason}</span>}
         </td>
         <ScoreCells score={row.first}/>
         {twoPhases && <ScoreCells score={row.second}/>}
@@ -204,7 +204,12 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
             <Link2 size={16} aria-hidden="true"/>Compartir
           </button>
           <span className="ml-2 text-sm text-neutral-700" role="status">{copiedClass === classId ? 'Enlace copiado' : ''}</span>
-          {!snap.finishedAt && (snap.maintenance ? <LiveTrackStatus maintenance={true} /> : <section className={card+' bg-rose-50'}><h2 className={heading}>En pista</h2>{snap.current ? <ResultsRows rows={[{...snap.current, first: emptyScore, second: emptyScore}]} labels={results.labels} twoPhases={results.twoPhases} current/>:<p className="text-sm text-neutral-600">Sin binomio en pista.</p>}</section>)}
+          {!snap.finishedAt && (snap.maintenance
+            ? <LiveTrackStatus maintenance={true} />
+            : snap.current && <section className={card+' bg-rose-50'}>
+                <h2 className={heading}>En pista</h2>
+                <ResultsRows rows={[{...snap.current, first: emptyScore, second: emptyScore}]} labels={results.labels} twoPhases={results.twoPhases} current/>
+              </section>)}
           <section className={card}><h2 className={heading}>Clasificación provisoria</h2>
             {results.isTod && <p className="text-sm text-neutral-600">{results.todUsesOptimal
               ? 'Orden provisorio por faltas y cercanía al tiempo óptimo cuando está disponible.'

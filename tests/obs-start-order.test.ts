@@ -13,8 +13,8 @@ test('the OBS start order preserves printed positions and a partial final group'
   const rows=obsStartRows(entries);
   assert.equal(rows[0].position,1);
   assert.equal(rows[0].category,'Tercera Mayor');
-  assert.deepEqual([0,1,2].map(i=>obsStartPage(rows,i).length),[15,15,1]);
-  assert.equal(obsStartPage(rows,2)[0].position,31);
+  assert.deepEqual([0,1,2,3].map(i=>obsStartPage(rows,i).length),[10,10,10,1]);
+  assert.equal(obsStartPage(rows,3)[0].position,31);
   assert.deepEqual(obsStartRows(null),[]);
 });
 

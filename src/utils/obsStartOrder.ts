@@ -1,8 +1,8 @@
 import { competitionCategoryLabel } from './competitionCategories.ts';
 
 export const OBS_START_PATH = '/obs/orden/';
-export const OBS_START_SIZE = { width: 320, height: 900 };
-export const OBS_START_PAGE_SIZE = 15;
+export const OBS_START_SIZE = { width: 320, height: 700 };
+export const OBS_START_PAGE_SIZE = 10;
 export const OBS_START_PAGE_MS = 12000;
 
 export type ObsStartRow = { position: number; rider: string; horse: string; category: string; club: string };

@@ -17,9 +17,9 @@ export function ObsHeader({ title, total, detail }: { title: string; total?: num
   </header>;
 }
 
-export function ObsPairNames({ rider, horse }: { rider: string; horse: string }) {
+export function ObsPairNames({ rider, horse, roomy = false }: { rider: string; horse: string; roomy?: boolean }) {
   return <div className="min-w-0 leading-tight">
-    <p className="line-clamp-2 break-words text-xs font-extrabold" title={rider}>{rider}</p>
-    <p className="truncate text-[11px] text-[#d6e3eb]" title={horse}>{horse}</p>
+    <p className={`line-clamp-2 break-words font-extrabold ${roomy ? 'text-sm/4' : 'text-xs'}`} title={rider}>{rider}</p>
+    <p className={`truncate text-[#d6e3eb] ${roomy ? 'text-xs/3.5' : 'text-[11px]'}`} title={horse}>{horse}</p>
   </div>;
 }

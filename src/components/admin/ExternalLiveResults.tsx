@@ -14,7 +14,7 @@ import { LiveFinishControl } from './LiveFinishControl';
 import { supabase } from '../../lib/supabase';
 import { liveParts } from '../../utils/livePhases';
 import { liveTimingCategory, type ClassCatalog } from '../../utils/competitionCatalog';
-import { OBS_START_PATH, OBS_START_SIZE } from '../../utils/obsStartOrder';
+import { OBS_START_PAGE_SIZE, OBS_START_PATH, OBS_START_SIZE } from '../../utils/obsStartOrder';
 import { OBS_PATH, OBS_SIZE } from '../../utils/obsLive';
 import { liveEntryMatches } from '../../utils/liveEntryPosition';
 import { combinedLiveKeys, moveLivePosition, orderLiveEntries } from '../../utils/liveOrder';
@@ -295,7 +295,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
       {chosen && <div className="space-y-3 rounded-lg border border-neutral-200 bg-white p-3">
         {[
           { title:'Resultados en vivo', path:OBS_PATH, size:OBS_SIZE, hint:'Se muestra mientras el vivo está compartido. Aumentá la altura si hay más categorías.' },
-          { title:'Orden de ingreso', path:OBS_START_PATH, size:OBS_START_SIZE, hint:'Muestra el orden publicado de a 15, aunque el vivo todavía no haya empezado.' },
+          { title:'Orden de ingreso', path:OBS_START_PATH, size:OBS_START_SIZE, hint:`Muestra el orden publicado de a ${OBS_START_PAGE_SIZE}, aunque el vivo todavía no haya empezado.` },
         ].map(({title,path,size,hint}) => <div key={path} className="border-b border-neutral-200 pb-2 last:border-b-0 last:pb-0">
           <p className="text-xs font-bold text-[#123E59]">OBS · {title}</p>
           <button type="button" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#123E59]" onClick={async () => {

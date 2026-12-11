@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { OBS_START_PAGE_MS, OBS_START_PAGE_SIZE, obsStartPage, obsStartRows, obsStartHeading, type ObsStartRow } from '../../utils/obsStartOrder';
-import { ObsHeader, ObsPairNames, obsCategoryColor, obsFrame, obsPill, obsRow, obsSurface } from './ObsPresentation';
+import { ObsHeader, ObsPairNames, obsCategoryColor, obsFrame, obsPill, obsSurface } from './ObsPresentation';
 import { useObsRotation } from './useObsRotation';
 
 type State = { status: 'loading' | 'hidden' | 'error' } | { status: 'ready'; entries: ObsStartRow[]; detail: string };
@@ -49,17 +49,17 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
 
   return <div className={preview ? 'mx-auto max-h-dvh max-w-[320px] overflow-y-auto' : undefined}>
     {preview && pageCount > 1 && <button type="button" onClick={() => setNextPage(page => page + 1)}
-      className="mx-2 mt-2 rounded-md bg-[#123e59] px-3 py-2 text-xs font-bold text-white">Siguientes 15</button>}
+      className="mx-2 mt-2 rounded-md bg-[#123e59] px-3 py-2 text-xs font-bold text-white">Siguientes {OBS_START_PAGE_SIZE}</button>}
     <main aria-label="Orden de ingreso" className={obsFrame}>
       <ObsHeader title="Orden de ingreso" detail={state.status === 'ready' ? state.detail : ''} />
       <div className="overflow-hidden rounded-lg">
         <ol ref={list} className={`divide-y divide-white/15 ${obsSurface}`}>
-          {obsStartPage(entries, current).map(row => <li key={row.position} className={`${obsRow} grid-cols-[28px_minmax(0,1fr)_auto]`}>
+          {obsStartPage(entries, current).map(row => <li key={row.position} className="grid min-h-[3.25rem] grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-1.5 px-2 py-1">
             <span className={obsPill}>{row.position}</span>
-            <ObsPairNames rider={row.rider} horse={row.horse} />
+            <ObsPairNames rider={row.rider} horse={row.horse} roomy />
             {(row.category || row.club) && <div className="max-w-24 min-w-0 text-right leading-tight">
               {row.category && <span className={`${obsCategoryColor} block truncate rounded px-1.5 py-0.5`} title={row.category}>{row.category}</span>}
-              {row.club && <p className="truncate text-[10px] text-[#d6e3eb]" title={row.club}>{row.club}</p>}
+              {row.club && <p className="truncate text-[11px] text-[#d6e3eb]" title={row.club}>{row.club}</p>}
             </div>}
           </li>)}
         </ol>

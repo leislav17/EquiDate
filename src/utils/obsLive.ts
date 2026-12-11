@@ -1,6 +1,7 @@
 import type { ClassCatalog } from './competitionCatalog.ts';
 import { categoryKey } from './competitionCatalog.ts';
 import { combinedLiveKeys, orderLiveEntries } from './liveOrder.ts';
+import { publicLiveRiderName } from './publicLiveNames.ts';
 import { liveParts } from './livePhases.ts';
 import { liveStandings, type LiveOutcome, type StandingsEntry } from './liveStandings.ts';
 import type { LiveTimeLimits } from './liveTimeLimits.ts';
@@ -45,12 +46,12 @@ function standingsEntriesForObs(data: ObsData): StandingsEntry[] {
   const byPosition = new Map(marks.map(mark => [mark.position, mark]));
   return [
     ...entries.map(pair => ({
-      ...pair, key: `p:${pair.position}`, mark: byPosition.get(pair.position),
+      ...pair, rider: publicLiveRiderName(pair.rider), key: `p:${pair.position}`, mark: byPosition.get(pair.position),
       qualified: qualifierKeys.has(`p:${versionId}:${pair.position}`),
       absent: data.noShows.includes(pair.position),
     })),
     ...manual.map(pair => ({
-      ...pair, key: `m:${pair.id}`, mark: pair,
+      ...pair, rider: publicLiveRiderName(pair.rider), key: `m:${pair.id}`, mark: pair,
       qualified: qualifierKeys.has(`m:${pair.id}`), absent: data.manualNoShows.includes(pair.id),
     })),
   ];

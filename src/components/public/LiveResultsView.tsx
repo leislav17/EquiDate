@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { useEquestrian } from '../../context/EquestrianContext';
 import type { StartEntry } from '../../utils/startLists';
 import { combinedLiveKeys, orderLiveEntries } from '../../utils/liveOrder';
+import { publicLiveRiderName } from '../../utils/publicLiveNames';
 import { liveParts } from '../../utils/livePhases';
 import type { ManualEntry } from '../../utils/liveMatches';
 import type { LiveTimeLimits } from '../../utils/liveTimeLimits';
@@ -52,9 +53,9 @@ async function readSnapshot(classId: string, signal: AbortSignal, jumpOff: boole
   const start = snap.data.entries as StartEntry[];
   const manualRows = (manual.data ?? []) as ManualEntry[];
   const unsortedEntries: StandingsEntry[] = [
-    ...start.map(row => ({...row,key:'p:'+row.position,mark:byPosition.get(row.position),
+    ...start.map(row => ({...row,rider:publicLiveRiderName(row.rider),key:'p:'+row.position,mark:byPosition.get(row.position),
       qualified:qualified.has(`p:${id}:${row.position}`),absent:tracking.data?.no_shows?.includes(row.position)})),
-    ...manualRows.map(row => ({...row,key:'m:'+row.id,mark:row,qualified:qualified.has('m:'+row.id),
+    ...manualRows.map(row => ({...row,rider:publicLiveRiderName(row.rider),key:'m:'+row.id,mark:row,qualified:qualified.has('m:'+row.id),
       absent:manualTracking.data?.no_shows?.includes(row.id)})),
   ];
   const byKey = new Map(unsortedEntries.map(row => [row.key, row]));

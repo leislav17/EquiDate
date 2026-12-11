@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import type { LiveOutcome } from '../../utils/liveStandings';
 import { liveParts } from '../../utils/livePhases';
@@ -230,35 +230,79 @@ function ObsScoreboard({ view, classId, preview, nextTanda = 0 }: { view: View; 
 function ObsJumpOffRoster({ participants, nextTanda }: { participants: ReturnType<typeof obsJumpOffParticipants>; nextTanda: number }) {
   const pageCount = Math.ceil(participants.length / OBS_JUMP_OFF_PAGE_SIZE);
   const [page, setPage] = useState(0);
+  const current = Math.max(0, Math.min(page, pageCount - 1));
+  const list = useRef<HTMLUListElement>(null);
+  const animation = useRef<Animation | null>(null);
+  const enterPending = useRef(false);
   const seenTanda = useRef(nextTanda);
+
+  const advance = useCallback(() => {
+    if (pageCount < 2 || animation.current?.playState === 'running' || animation.current?.pending) return;
+    const showNext = () => setPage(previous => (Math.min(previous, pageCount - 1) + 1) % pageCount);
+    if (!list.current?.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      showNext();
+      return;
+    }
+    const exit = list.current.animate(
+      [{ opacity: 1, transform: 'translateX(0)' }, { opacity: 0, transform: 'translateX(-36px)' }],
+      { duration: 330, easing: 'cubic-bezier(0.4, 0, 0.8, 0.4)', fill: 'forwards' },
+    );
+    animation.current = exit;
+    exit.onfinish = () => {
+      enterPending.current = true;
+      showNext();
+    };
+  }, [pageCount]);
+
+  useLayoutEffect(() => () => {
+    animation.current?.cancel();
+    animation.current = null;
+    enterPending.current = false;
+  }, [pageCount]);
+
+  useLayoutEffect(() => {
+    if (!enterPending.current || !list.current) return;
+    enterPending.current = false;
+    animation.current?.cancel();
+    animation.current = list.current.animate(
+      [{ opacity: 0, transform: 'translateX(36px)' }, { opacity: 1, transform: 'translateX(0)' }],
+      { duration: 390, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    );
+  }, [current]);
+
   useEffect(() => {
     if (seenTanda.current === nextTanda) return;
     seenTanda.current = nextTanda;
-    if (pageCount > 1) setPage(current => (Math.min(current, pageCount - 1) + 1) % pageCount);
-  }, [nextTanda, pageCount]);
+    advance();
+  }, [advance, nextTanda]);
   useEffect(() => {
     if (pageCount < 2) return;
-    const timer = setInterval(() => setPage(current => (Math.min(current, pageCount - 1) + 1) % pageCount), OBS_JUMP_OFF_PAGE_MS);
+    const timer = setInterval(advance, OBS_JUMP_OFF_PAGE_MS);
     return () => clearInterval(timer);
-  }, [pageCount]);
-  if (!pageCount) return null;
+  }, [advance, nextTanda, pageCount]);
 
-  const current = Math.min(page, pageCount - 1);
+  if (!pageCount) return null;
   const start = current * OBS_JUMP_OFF_PAGE_SIZE;
   return <main aria-label="Participantes del desempate" className="mx-auto w-full max-w-[320px] space-y-1.5 px-2 py-2 text-white">
     <header className="rounded-lg bg-[#123e59]/95 px-3 py-2">
-      <h1 className="text-base font-extrabold leading-tight">Participantes del desempate</h1>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-base font-extrabold leading-tight">Participantes del desempate</h1>
+        <span className="shrink-0 rounded bg-white/10 px-2 py-0.5 text-sm font-black tabular-nums text-[#f9bad3]"
+          aria-label={`Total de participantes: ${participants.length}`}>{participants.length}</span>
+      </div>
       <div className="mt-1 flex justify-between gap-2 text-[11px] font-bold text-[#f9bad3]">
         <span>EquiDate · Resultados en vivo</span>
       </div>
     </header>
-    <ul className="divide-y divide-white/15 overflow-hidden rounded-lg bg-[#0c2334]/95">
-      {participants.slice(start, start + OBS_JUMP_OFF_PAGE_SIZE).map(row => <li key={row.key} className="min-h-11 px-2.5 py-1.5">
-        <p className="line-clamp-2 break-words text-xs font-extrabold" title={row.rider}>{row.rider}</p>
-        <p className="truncate text-[11px] text-[#d6e3eb]" title={row.horse}>{row.horse}</p>
-        <p className="truncate text-[10px] text-[#f9bad3]">{row.category}</p>
-      </li>)}
-    </ul>
+    <div className="overflow-hidden rounded-lg">
+      <ul ref={list} className="divide-y divide-white/15 rounded-lg bg-[#0c2334]/95">
+        {participants.slice(start, start + OBS_JUMP_OFF_PAGE_SIZE).map(row => <li key={row.key} className="min-h-11 px-2.5 py-1.5">
+          <p className="line-clamp-2 break-words text-xs font-extrabold" title={row.rider}>{row.rider}</p>
+          <p className="truncate text-[11px] text-[#d6e3eb]" title={row.horse}>{row.horse}</p>
+          <p className="truncate text-[10px] text-[#f9bad3]">{row.category}</p>
+        </li>)}
+      </ul>
+    </div>
   </main>;
 }
 

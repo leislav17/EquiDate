@@ -138,18 +138,26 @@ function ObsScoreboard({ view, classId, preview }: { view: View; classId: string
 
 function ObsCategory({ label, leaders }: ReturnType<typeof obsDisplay>[number]) {
   const list = useRef<HTMLOListElement>(null);
-  const previous = useRef<Map<string, { top: number; result: string }> | null>(null);
+  const previous = useRef<Map<string, { top: number; rank: number; result: string }> | null>(null);
 
   useLayoutEffect(() => {
     const rows = Array.from(list.current?.querySelectorAll<HTMLLIElement>('li[data-row-key]') ?? []);
     const prior = previous.current;
     const current = new Map(rows.map((node, i) => [
       leaders[i].key,
-      { top: node.offsetTop, result: JSON.stringify(leaders[i]) },
+      { top: node.offsetTop, rank: leaders[i].rank, result: JSON.stringify(leaders[i]) },
     ]));
     previous.current = current;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     if (!prior) return;
+
+    const formerLeaders = [...prior].filter(([, row]) => row.rank === 1);
+    const newLeaders = leaders.filter(row => row.rank === 1);
+    const oldLeader = formerLeaders[0]?.[0];
+    const newLeader = newLeaders[0]?.key;
+    const stagedLeader = formerLeaders.length === 1 && newLeaders.length === 1
+      && oldLeader !== newLeader && oldLeader && current.get(oldLeader)?.rank === 2
+      ? newLeader : undefined;
 
     rows.forEach((node, i) => {
       const key = leaders[i].key;
@@ -158,10 +166,20 @@ function ObsCategory({ label, leaders }: ReturnType<typeof obsDisplay>[number]) 
       if (!next) return;
       const delta = old ? old.top - next.top : 0;
       const ease = { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
-      if (!old) {
+      if (key === stagedLeader) {
+        // Leave the first row blank until the displaced rows have settled.
+        node.animate(
+          [{ opacity: 0, transform: 'translateX(16px)' }, { opacity: 1, transform: 'translateX(0)' }],
+          { ...ease, delay: 480, duration: 360, fill: 'backwards' },
+        );
+      } else if (!old) {
         node.animate([{ opacity: 0, transform: 'translateX(10px)' }, { opacity: 1, transform: 'translateX(0)' }], ease);
       } else if (delta) {
-        node.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], ease);
+        const descending = stagedLeader && next.rank > old.rank;
+        node.animate(
+          [{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }],
+          descending ? { ...ease, duration: 450 } : ease,
+        );
       } else if (old.result !== next.result) {
         node.animate([{ backgroundColor: 'rgba(249, 186, 211, 0.18)' }, { backgroundColor: 'transparent' }], ease);
       }

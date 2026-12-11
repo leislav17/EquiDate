@@ -199,6 +199,31 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
   </div>;
 }
 
+const obsFrame = 'mx-auto w-full max-w-[320px] space-y-1.5 px-2 py-2 text-white';
+const obsSurface = 'rounded-lg bg-[#0c2334]/95';
+const obsRow = 'grid min-h-11 items-center gap-1.5 px-2 py-1.5';
+const obsPill = 'rounded bg-white/10 py-0.5 text-center text-sm font-black text-[#f9bad3]';
+const obsCategoryColor = 'bg-[#a61e4d] text-xs font-extrabold';
+
+function ObsHeader({ title, total }: { title: string; total?: number }) {
+  const brand = <span className="text-[11px] font-bold text-[#f9bad3]">EquiDate · Resultados en vivo</span>;
+  return <header className="rounded-lg bg-[#123e59]/95 px-3 py-2">
+    <div className="flex items-center justify-between gap-2">
+      <h1 className="min-w-0 break-words text-xl leading-none font-extrabold tracking-tight">{title}</h1>
+      {total == null ? brand : <span className={`${obsPill} shrink-0 px-2 tabular-nums`}
+        aria-label={`Total de participantes: ${total}`}>{total}</span>}
+    </div>
+    {total != null && <div className="mt-1 leading-none">{brand}</div>}
+  </header>;
+}
+
+function ObsPairNames({ rider, horse }: { rider: string; horse: string }) {
+  return <div className="min-w-0 leading-tight">
+    <p className="line-clamp-2 break-words text-xs font-extrabold" title={rider}>{rider}</p>
+    <p className="truncate text-[11px] text-[#d6e3eb]" title={horse}>{horse}</p>
+  </div>;
+}
+
 function ObsScoreboard({ view, classId, preview, nextTanda = 0 }: { view: View; classId: string | null; preview: boolean; nextTanda?: number }) {
 
   if (view.status !== 'live') {
@@ -216,13 +241,8 @@ function ObsScoreboard({ view, classId, preview, nextTanda = 0 }: { view: View; 
       ? <ObsJumpOffRoster key={classId} participants={obsJumpOffParticipants(view.data)} nextTanda={nextTanda} />
       : null;
   }
-  return <main aria-label="TOP 3 de EquiDate" className="mx-auto w-full max-w-[320px] space-y-1.5 px-2 py-2 text-white">
-    <header className="rounded-lg bg-[#123e59]/95 px-3 py-2">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl leading-none font-extrabold tracking-tight">TOP 3</h1>
-        <span className="text-[11px] font-bold text-[#f9bad3]">EquiDate · Resultados en vivo</span>
-      </div>
-    </header>
+  return <main aria-label="TOP 3 de EquiDate" className={obsFrame}>
+    <ObsHeader title="TOP 3" />
     {categories.map(category => <ObsCategory key={category.label} {...category} />)}
   </main>;
 }
@@ -283,23 +303,14 @@ function ObsJumpOffRoster({ participants, nextTanda }: { participants: ReturnTyp
 
   if (!pageCount) return null;
   const start = current * OBS_JUMP_OFF_PAGE_SIZE;
-  return <main aria-label="Participantes del desempate" className="mx-auto w-full max-w-[320px] space-y-1.5 px-2 py-2 text-white">
-    <header className="rounded-lg bg-[#123e59]/95 px-3 py-2">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-base font-extrabold leading-tight">Participantes del desempate</h1>
-        <span className="shrink-0 rounded bg-white/10 px-2 py-0.5 text-sm font-black tabular-nums text-[#f9bad3]"
-          aria-label={`Total de participantes: ${participants.length}`}>{participants.length}</span>
-      </div>
-      <div className="mt-1 flex justify-between gap-2 text-[11px] font-bold text-[#f9bad3]">
-        <span>EquiDate · Resultados en vivo</span>
-      </div>
-    </header>
+  return <main aria-label="Participantes del desempate" className={obsFrame}>
+    <ObsHeader title="Participantes del desempate" total={participants.length} />
     <div className="overflow-hidden rounded-lg">
-      <ul ref={list} className="divide-y divide-white/15 rounded-lg bg-[#0c2334]/95">
-        {participants.slice(start, start + OBS_JUMP_OFF_PAGE_SIZE).map(row => <li key={row.key} className="min-h-11 px-2.5 py-1.5">
-          <p className="line-clamp-2 break-words text-xs font-extrabold" title={row.rider}>{row.rider}</p>
-          <p className="truncate text-[11px] text-[#d6e3eb]" title={row.horse}>{row.horse}</p>
-          <p className="truncate text-[10px] text-[#f9bad3]">{row.category}</p>
+      <ul ref={list} className={`divide-y divide-white/15 ${obsSurface}`}>
+        {participants.slice(start, start + OBS_JUMP_OFF_PAGE_SIZE).map(row => <li key={row.key}
+          className={`${obsRow} grid-cols-[minmax(0,1fr)_auto]`}>
+          <ObsPairNames rider={row.rider} horse={row.horse} />
+          {row.category && <span className={`${obsCategoryColor} max-w-28 rounded px-1.5 py-0.5 text-right leading-tight break-words`}>{row.category}</span>}
         </li>)}
       </ul>
     </div>
@@ -382,15 +393,12 @@ function ObsCategory({ label, leaders }: ReturnType<typeof obsDisplay>[number]) 
     return clearExit;
   }, [leaders]);
 
-  return <section className="overflow-hidden rounded-lg bg-[#0c2334]/95">
-      <h2 className="bg-[#a61e4d] px-2.5 py-1 text-xs font-extrabold break-words">{label}</h2>
+  return <section className={`overflow-hidden ${obsSurface}`}>
+      <h2 className={`${obsCategoryColor} px-2.5 py-1 break-words`}>{label}</h2>
       <ol ref={list} className="relative divide-y divide-white/15">
-        {leaders.map(row => <li key={row.key} data-row-key={row.key} className="grid min-h-11 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-1.5 px-2 py-1.5">
-          <span className="rounded bg-white/10 py-0.5 text-center text-sm font-black text-[#f9bad3]">{row.rank}º</span>
-          <div className="min-w-0 leading-tight">
-            <p className="line-clamp-2 break-words text-xs font-extrabold" title={row.rider}>{row.rider}</p>
-            <p className="truncate text-[11px] text-[#d6e3eb]" title={row.horse}>{row.horse}</p>
-          </div>
+        {leaders.map(row => <li key={row.key} data-row-key={row.key} className={`${obsRow} grid-cols-[24px_minmax(0,1fr)_auto]`}>
+          <span className={obsPill}>{row.rank}º</span>
+          <ObsPairNames rider={row.rider} horse={row.horse} />
           <div className="text-right leading-tight tabular-nums">
             <p className="whitespace-nowrap text-[11px] font-bold">{row.faults} F · {row.seconds.toFixed(2).replace('.', ',')} s</p>
             {row.stage && <p className="text-[9px] text-[#d6e3eb]">{row.stage}</p>}

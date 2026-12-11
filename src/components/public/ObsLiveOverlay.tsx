@@ -36,6 +36,9 @@ async function readLive(classId: string, signal: AbortSignal): Promise<View> {
 
 const testOrigin = 'https://slophgtrynlfesjonbzf.supabase.co';
 type DemoPlace = 0 | 1 | 2 | 3;
+type DemoMode = 'changes' | 'build';
+const nextDemoPlace = [1, 2, 3, 3] as const;
+const demoSteps = ['1.er', '2.º', '3.er'] as const;
 const demoTimes = [65, 54, 58, 61] as const;
 function demoData(place: DemoPlace): ObsData {
   const pairs = [
@@ -58,12 +61,33 @@ function demoData(place: DemoPlace): ObsData {
   };
 }
 
+function progressiveDemoData(completed: DemoPlace): ObsData {
+  const demo = demoData(0);
+  return {
+    ...demo,
+    entries: demo.entries.slice(0, 6).map(pair => ({ ...pair, category: '3MY' })),
+    marks: [50, 51, 52, 56, 59, 62].slice(0, 3 + completed).map((time_seconds, i) => ({
+      position: i + 1, time_seconds, obstacle_faults: 0, phase2_faults: null, phase2_seconds: null,
+    })),
+    outcomes: [1, 2, 3].map(position => ({
+      entry_key: `p:${position}`, part: 1, status: 'eliminated', known_faults: null,
+    })),
+  };
+}
+
 const card = 'rounded-xl bg-[#0c2334]/95 p-3.5 shadow-sm';
 export function ObsLiveOverlay({ classId, preview = false }: { classId: string | null; preview?: boolean }) {
   const canSimulate = preview && !!classId && import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, '') === testOrigin;
   const [demoPlace, setDemoPlace] = useState<DemoPlace | null>(() =>
     canSimulate && new URLSearchParams(window.location.search).has('simular') ? 0 : null
   );
+  const [demoMode, setDemoMode] = useState<DemoMode>(() =>
+    new URLSearchParams(window.location.search).get('simular') === 'progresivo' ? 'build' : 'changes'
+  );
+  const startDemo = (mode: DemoMode) => {
+    setDemoMode(mode);
+    setDemoPlace(0);
+  };
   const isSimulating = canSimulate && demoPlace !== null;
   const [liveView, setView] = useState<View>({ status: 'loading' });
   useEffect(() => {
@@ -90,26 +114,44 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
   }, [classId, isSimulating]);
 
   const view: View = canSimulate && demoPlace !== null
-    ? { status: 'live', data: demoData(demoPlace) }
+    ? { status: 'live', data: demoMode === 'build' ? progressiveDemoData(demoPlace) : demoData(demoPlace) }
     : liveView;
   if (!canSimulate) return <ObsScoreboard view={view} classId={classId} preview={preview} />;
 
   const button = 'rounded-md bg-[#123e59] px-2.5 py-1.5 text-xs font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f9bad3]';
   return <div className="mx-auto max-h-dvh max-w-[320px] overflow-y-auto">
     <aside aria-label="Simulador de puestos" className={`mx-2 mt-2 space-y-2 text-white ${card}`}>
-      {demoPlace === null ? <button type="button" className={button} onClick={() => setDemoPlace(0)}>Simular cambio de TOP 3</button>
-        : <>
+      {demoPlace === null ? <div className="flex flex-wrap gap-1">
+          <button type="button" className={button} onClick={() => startDemo('changes')}>Simular cambio de TOP 3</button>
+          <button type="button" className={button} onClick={() => startDemo('build')}>Completar el TOP 3</button>
+        </div> : <>
           <p className="text-xs font-bold text-[#f9bad3]">Modo simulación · Resultados ficticios</p>
-          <p className="text-xs">Elegí en qué puesto entra Vera Demo.</p>
+          {demoMode === 'build' ? <>
+            <p className="text-xs" role="status">{demoPlace === 0
+              ? 'Tres binomios eliminados. Todavía no hay puestos.'
+              : `Tres eliminados · ${demoPlace} ${demoPlace === 1 ? 'resultado válido' : 'resultados válidos'}`}</p>
+            <div className="flex flex-wrap gap-1">
+              {demoPlace !== 3 && <button type="button" className={button}
+                onClick={() => setDemoPlace(nextDemoPlace[demoPlace])}>Agregar {demoSteps[demoPlace]} resultado</button>}
+              <button type="button" className={button} onClick={() => setDemoPlace(0)}>Reiniciar</button>
+            </div>
+          </> : <>
+            <p className="text-xs">Elegí en qué puesto entra Vera Demo.</p>
+            <div className="flex flex-wrap gap-1">
+              {([1, 2, 3] as const).map(place => <button key={place} type="button" className={`${button} aria-pressed:bg-[#a61e4d]`}
+                aria-pressed={demoPlace === place} onClick={() => setDemoPlace(place)}>{place}.º puesto</button>)}
+              <button type="button" className={button} onClick={() => setDemoPlace(0)}>Reiniciar</button>
+            </div>
+          </>}
           <div className="flex flex-wrap gap-1">
-            {([1, 2, 3] as const).map(place => <button key={place} type="button" className={`${button} aria-pressed:bg-[#a61e4d]`}
-              aria-pressed={demoPlace === place} onClick={() => setDemoPlace(place)}>{place}.º puesto</button>)}
-            <button type="button" className={button} onClick={() => setDemoPlace(0)}>Reiniciar</button>
+            <button type="button" className={button} onClick={() => startDemo(demoMode === 'build' ? 'changes' : 'build')}>
+              {demoMode === 'build' ? 'Simular cambio de TOP 3' : 'Completar el TOP 3'}
+            </button>
+            <button type="button" className={button} onClick={() => setDemoPlace(null)}>Volver al vivo</button>
           </div>
-          <button type="button" className={button} onClick={() => setDemoPlace(null)}>Volver al vivo</button>
         </>}
     </aside>
-    <ObsScoreboard key={isSimulating ? 'demo' : 'live'} view={view} classId={classId} preview={preview} />
+    <ObsScoreboard key={isSimulating ? demoMode : 'live'} view={view} classId={classId} preview={preview} />
   </div>;
 }
 
@@ -125,6 +167,7 @@ function ObsScoreboard({ view, classId, preview }: { view: View; classId: string
   }
 
   const categories = obsDisplay(view.data);
+  if (!categories.length) return null;
   return <main aria-label="TOP 3 de EquiDate" className="mx-auto w-full max-w-[320px] space-y-1.5 px-2 py-2 text-white">
     <header className="rounded-lg bg-[#123e59]/95 px-3 py-2">
       <div className="flex items-center justify-between gap-2">

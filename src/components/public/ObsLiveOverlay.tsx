@@ -34,12 +34,41 @@ async function readLive(classId: string, signal: AbortSignal): Promise<View> {
   } };
 }
 
+const testOrigin = 'https://slophgtrynlfesjonbzf.supabase.co';
+type DemoPlace = 0 | 1 | 2 | 3;
+const demoTimes = [65, 54, 58, 61] as const;
+function demoData(place: DemoPlace): ObsData {
+  const pairs = [
+    ['Luna Demo', 'Estrella', '3MY'],
+    ['Bruno Demo', 'Cometa', '3MY'],
+    ['Alma Demo', 'Nube', '3MY'],
+    ['Vera Demo', 'Relámpago', '3MY'],
+    ['Noa Demo', 'Mora', '3MN'],
+    ['Mateo Demo', 'Faro', '3MN'],
+    ['Luz Demo', 'Ámbar', '3MN'],
+  ];
+  const scores = [56, 60, 63, demoTimes[place], 57, 61, 64];
+  return {
+    entry: { name: '1,00 m · TD' }, versionId: 'demo',
+    entries: pairs.map(([rider, horse, category], i) => ({ rider, horse, category, position: i + 1 })),
+    marks: scores.map((time_seconds, i) => ({
+      position: i + 1, time_seconds, obstacle_faults: 0, phase2_faults: null, phase2_seconds: null,
+    })),
+    manual: [], noShows: [], manualNoShows: [], qualifiers: [], outcomes: [], limits: {},
+  };
+}
+
 const card = 'rounded-xl bg-[#0c2334]/95 p-3.5 shadow-sm';
 export function ObsLiveOverlay({ classId, preview = false }: { classId: string | null; preview?: boolean }) {
-  const [view, setView] = useState<View>({ status: 'loading' });
+  const canSimulate = preview && !!classId && import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, '') === testOrigin;
+  const [demoPlace, setDemoPlace] = useState<DemoPlace | null>(() =>
+    canSimulate && new URLSearchParams(window.location.search).has('simular') ? 0 : null
+  );
+  const isSimulating = canSimulate && demoPlace !== null;
+  const [liveView, setView] = useState<View>({ status: 'loading' });
   useEffect(() => {
     setView({ status: 'loading' });
-    if (!classId || !isSupabaseConfigured()) return;
+    if (isSimulating || !classId || !isSupabaseConfigured()) return;
     let active = true;
     let next: ReturnType<typeof setTimeout>;
     let controller: AbortController;
@@ -58,7 +87,33 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
     };
     void refresh();
     return () => { active = false; controller?.abort(); clearTimeout(next); };
-  }, [classId]);
+  }, [classId, isSimulating]);
+
+  const view: View = canSimulate && demoPlace !== null
+    ? { status: 'live', data: demoData(demoPlace) }
+    : liveView;
+  if (!canSimulate) return <ObsScoreboard view={view} classId={classId} preview={preview} />;
+
+  const button = 'rounded-md bg-[#123e59] px-2.5 py-1.5 text-xs font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f9bad3]';
+  return <div className="mx-auto max-h-dvh max-w-[320px] overflow-y-auto">
+    <aside aria-label="Simulador de puestos" className={`mx-2 mt-2 space-y-2 text-white ${card}`}>
+      {demoPlace === null ? <button type="button" className={button} onClick={() => setDemoPlace(0)}>Simular cambio de TOP 3</button>
+        : <>
+          <p className="text-xs font-bold text-[#f9bad3]">Modo simulación · Resultados ficticios</p>
+          <p className="text-xs">Elegí en qué puesto entra Vera Demo.</p>
+          <div className="flex flex-wrap gap-1">
+            {([1, 2, 3] as const).map(place => <button key={place} type="button" className={`${button} aria-pressed:bg-[#a61e4d]`}
+              aria-pressed={demoPlace === place} onClick={() => setDemoPlace(place)}>{place}.º puesto</button>)}
+            <button type="button" className={button} onClick={() => setDemoPlace(0)}>Reiniciar</button>
+          </div>
+          <button type="button" className={button} onClick={() => setDemoPlace(null)}>Volver al vivo</button>
+        </>}
+    </aside>
+    <ObsScoreboard key={isSimulating ? 'demo' : 'live'} view={view} classId={classId} preview={preview} />
+  </div>;
+}
+
+function ObsScoreboard({ view, classId, preview }: { view: View; classId: string | null; preview: boolean }) {
 
   if (view.status !== 'live') {
     // The OBS source must not cover the picture with stale results or technical errors.

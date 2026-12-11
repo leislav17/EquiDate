@@ -136,7 +136,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
   const jumpOff = liveParts(entry ?? {}).jumpOff;
   const [state,setState] = useState<State>({status:'loading'});
   const [copiedClass, setCopiedClass] = useState<string | null>(null);
-  const copyLiveLink = async () => {
+  const shareLiveLink = async () => {
     const url = new URL(window.location.href);
     const event = events.find(item => item.id === entry?.eventId);
     if (event?.slug) {
@@ -145,6 +145,15 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
       url.hash = '';
     } else {
       url.hash = `live-results/${classId}`;
+    }
+    setCopiedClass(null);
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ url: url.href });
+        return;
+      } catch (error) {
+        if (error && typeof error === 'object' && 'name' in error && error.name === 'AbortError') return;
+      }
     }
     try {
       await navigator.clipboard.writeText(url.href);
@@ -191,8 +200,8 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
           ).join(' · ')}
         </p>}
         {results && snap ? <div className="mt-5 space-y-4">
-          <button type="button" onClick={copyLiveLink} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm font-bold text-[#123E59]">
-            <Link2 size={16} aria-hidden="true"/>Copiar enlace al vivo
+          <button type="button" onClick={shareLiveLink} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm font-bold text-[#123E59]">
+            <Link2 size={16} aria-hidden="true"/>Compartir
           </button>
           <span className="ml-2 text-sm text-neutral-700" role="status">{copiedClass === classId ? 'Enlace copiado' : ''}</span>
           {!snap.finishedAt && (snap.maintenance ? <LiveTrackStatus maintenance={true} /> : <section className={card+' bg-rose-50'}><h2 className={heading}>En pista</h2>{snap.current ? <ResultsRows rows={[{...snap.current, first: emptyScore, second: emptyScore}]} labels={results.labels} twoPhases={results.twoPhases} current/>:<p className="text-sm text-neutral-600">Sin binomio en pista.</p>}</section>)}

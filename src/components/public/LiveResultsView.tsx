@@ -213,9 +213,9 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
               ]} labels={results.labels} twoPhases={results.twoPhases} qualifiedKeys={qualifiedKeys}/>
             </div>)}
           </section>
-          <section className={card}><h2 className={heading}>Resultados pendientes</h2>
-            {results.pending.length ? <ResultsRows rows={results.pending} labels={results.labels} twoPhases={results.twoPhases}/> : <p className="text-sm text-neutral-600">No hay resultados pendientes.</p>}
-          </section>
+          {results.pending.length > 0 && <section className={card}><h2 className={heading}>Resultados pendientes</h2>
+            <ResultsRows rows={results.pending} labels={results.labels} twoPhases={results.twoPhases}/>
+          </section>}
         </div> : <p className="py-6 text-sm text-neutral-600" role={state.status==='error'?'alert':'status'}>{
           state.status==='loading'?'Consultando resultados…':state.status==='official'?'Los resultados oficiales ya están disponibles en el programa del concurso.':
           state.status==='error'?'No se pudieron consultar las marcas. Reintentando…':'Los resultados en vivo no están disponibles para esta prueba.'

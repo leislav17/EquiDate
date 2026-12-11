@@ -16,25 +16,36 @@ const complete = (score: LiveScore) => !score.status && score.faults != null && 
 const attempted = (score: LiveScore) => !!score.status || score.faults != null || score.seconds != null;
 const clean = (v: string | undefined) => v?.trim() || '';
 
-function sortAndRank(rows: Row[], part: 'first' | 'second', offset = 0): Row[] {
-  const sorted = [...rows].sort((a, b) => a[part].faults! - b[part].faults! || a[part].seconds! - b[part].seconds!);
+function rankBy(rows: Row[], compare: (a: Row, b: Row) => number, offset = 0): Row[] {
+  const sorted = [...rows].sort(compare);
   let rank = 0;
   return sorted.map((row, i) => {
-    const last = sorted[i - 1]?.[part];
-    if (!last || row[part].faults !== last.faults || row[part].seconds !== last.seconds) rank = offset + i + 1;
+    const last = sorted[i - 1];
+    if (!last || compare(last, row) !== 0) rank = offset + i + 1;
     return { ...row, rank };
   });
 }
 
+function sortAndRank(rows: Row[], part: 'first' | 'second', offset = 0): Row[] {
+  return rankBy(rows, (a, b) => a[part].faults! - b[part].faults! || a[part].seconds! - b[part].seconds!, offset);
+}
+
+const compareSpecialPhases = (a: Row, b: Row) =>
+  (a.first.faults! + a.second.faults!) - (b.first.faults! + b.second.faults!) ||
+  a.second.seconds! - b.second.seconds!;
+
 export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes: LiveOutcome[], limits: LiveTimeLimits) {
   const { jumpOff, qualifiedSecond, twoPhases } = liveParts(rules);
   const behavior = rules.catalog?.definition.behavior;
+  const isSpecialPhases = behavior === '2FE' || (!behavior && !qualifiedSecond &&
+    /\b(?:2\s*fe|(?:doble|dos|2)\s+(?:fase|fases|faz|fazes)\s+especial(?:es)?)\b/i.test(
+      `${rules.name ?? ''} ${rules.description ?? ''}`));
   const isTod = behavior === 'TOD' || (!behavior && !twoPhases &&
     /(?:^|[^a-z])(?:tod|tiempo [oó]ptimo directo)(?:$|[^a-z])/i.test(`${rules.name ?? ''} ${rules.description ?? ''}`));
   // Do not guess the judging formula for legacy/other formats.
   const againstClock = behavior === 'TD' || (!behavior && !twoPhases &&
     /(?:^|[^a-z])(?:td|tiempo directo)(?:$|[^a-z])/i.test(`${rules.name ?? ''} ${rules.description ?? ''}`));
-  const labels = { first: jumpOff ? 'Recorrido inicial' : qualifiedSecond ? 'Recorrido 1' : twoPhases ? 'Fase 1' : 'Resultado',
+  const labels = { first: jumpOff ? 'Recorrido inicial' : qualifiedSecond ? 'Recorrido 1' : (twoPhases || isSpecialPhases) ? 'Fase 1' : 'Resultado',
     second: jumpOff ? 'Desempate' : qualifiedSecond ? 'Recorrido 2' : 'Fase 2' };
   const height = rules.catalog?.heightCm ?? liveClassHeight(rules.name, rules.description);
   const category = (row: StandingsEntry) => clean(liveCategoryName(rules.catalog, row.category)) || clean(row.category);
@@ -79,7 +90,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   const optimalTimes = [...optimalByGroup].map(([group, seconds]) => ({ group, seconds }));
   const todUsesOptimal = optimalTimes.length > 0;
   const score = (row: StandingsEntry, part: 1 | 2): LiveScore => {
-    if (part === 2 && (!twoPhases || (qualifiedSecond && !row.qualified))) return { faults: null, seconds: null };
+    if (part === 2 && (!(twoPhases || isSpecialPhases) || (qualifiedSecond && !row.qualified))) return { faults: null, seconds: null };
     const exception = byOutcome.get(`${row.key}:${part}`);
     if (exception) return { faults: exception.known_faults, seconds: null, status: exception.status };
     const faults = part === 1 ? row.mark?.obstacle_faults : row.mark?.phase2_faults;
@@ -108,7 +119,8 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
       terminal.set(key, group);
       continue;
     }
-    const missingMark = [first, second].some(s => s.status === 'pending' || (attempted(s) && !s.status && !complete(s)));
+    const missingMark = [first, second].some(s => s.status === 'pending' || (attempted(s) && !s.status && !complete(s))) ||
+      (isSpecialPhases && (!complete(first) || !complete(second) || second.seconds! <= 0));
     if (!label || (missingMark && !(isTod && first.faults != null))) {
       row.reason = [!label ? 'Sin categoría' : '', missingMark ? 'Pendiente' : ''].filter(Boolean).join(' · ');
       pending.push(row);
@@ -123,7 +135,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   for (const [key, group] of terminal) {
     if (!groups.has(key)) groups.set(key, { label: group.label, rows: [] });
   }
-  return { labels, twoPhases, isTod, todUsesOptimal, optimalTimes, configured: jumpOff || againstClock, pending, groups: [...groups].map(([key, {label, rows}]) => {
+  return { labels, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || jumpOff || againstClock, pending, groups: [...groups].map(([key, {label, rows}]) => {
     const selected = entries.filter(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label));
     const jumping = jumpOff && selected.some(row => attempted(score(row, 2)));
     const eligible = rows.filter(row => isTod ? row.first.faults != null : complete(row.first));
@@ -135,6 +147,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
         initial: sortAndRank(eligible.filter(row => !row.qualified), 'first', selected.length), terminal: lastRows(selected.length + eligible.filter(row => !row.qualified).length) };
     }
     return { label: label || 'Sin categoría', jumping, ranked: isTod ? [...eligible].sort(compareTod)
+      : isSpecialPhases ? rankBy(eligible, compareSpecialPhases)
       : jumpOff || againstClock ? sortAndRank(eligible, 'first') : eligible,
       waiting: [], initial: [], terminal: lastRows(eligible.length) };
   }) };

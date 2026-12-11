@@ -250,7 +250,6 @@ function ObsJumpOffRoster({ participants, nextTanda }: { participants: ReturnTyp
       <h1 className="text-base font-extrabold leading-tight">Participantes del desempate</h1>
       <div className="mt-1 flex justify-between gap-2 text-[11px] font-bold text-[#f9bad3]">
         <span>EquiDate · Resultados en vivo</span>
-        {pageCount > 1 && <span>Tanda {current + 1}/{pageCount}</span>}
       </div>
     </header>
     <ul className="divide-y divide-white/15 overflow-hidden rounded-lg bg-[#0c2334]/95">

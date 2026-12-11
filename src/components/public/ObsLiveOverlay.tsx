@@ -289,19 +289,29 @@ function ObsJumpOffRoster({ participants, nextTanda, paused }: {
   participants: ReturnType<typeof obsJumpOffParticipants>; nextTanda: number; paused: boolean;
 }) {
   const pageCount = Math.ceil(participants.length / OBS_JUMP_OFF_PAGE_SIZE);
-  const { list, current } = useObsRotation<HTMLUListElement>(pageCount, nextTanda, paused, OBS_JUMP_OFF_PAGE_MS);
+  const { list, current } = useObsRotation<HTMLDivElement>(pageCount, nextTanda, paused, OBS_JUMP_OFF_PAGE_MS);
   if (!pageCount) return null;
   const start = current * OBS_JUMP_OFF_PAGE_SIZE;
+  const groups = new Map<string, typeof participants>();
+  for (const row of participants.slice(start, start + OBS_JUMP_OFF_PAGE_SIZE)) {
+    const category = row.category ?? '';
+    const group = groups.get(category) ?? [];
+    group.push(row);
+    groups.set(category, group);
+  }
   return <main aria-label="Participantes del desempate" className={obsFrame}>
     <ObsHeader title="Participantes del desempate" total={participants.length} />
     <div className="overflow-hidden rounded-lg">
-      <ul ref={list} className={`divide-y divide-white/15 ${obsSurface}`}>
-        {participants.slice(start, start + OBS_JUMP_OFF_PAGE_SIZE).map(row => <li key={row.key}
-          className={`${obsRow} grid-cols-[minmax(0,1fr)_auto]`}>
-          <ObsPairNames rider={row.rider} horse={row.horse} />
-          {row.category && <span className={`${obsCategoryColor} max-w-28 rounded px-1.5 py-0.5 text-right leading-tight break-words`}>{row.category}</span>}
-        </li>)}
-      </ul>
+      <div ref={list} className="space-y-1.5">
+        {[...groups].map(([category, rows]) => <section key={category} className={`overflow-hidden ${obsSurface}`}>
+          {category && <h2 className={`${obsCategoryColor} px-2.5 py-1 break-words`}>{category}</h2>}
+          <ul className="divide-y divide-white/15">
+            {rows.map(row => <li key={row.key} className={obsRow}>
+              <ObsPairNames rider={row.rider} horse={row.horse} />
+            </li>)}
+          </ul>
+        </section>)}
+      </div>
     </div>
   </main>;
 }

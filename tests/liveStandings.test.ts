@@ -97,3 +97,29 @@ test('TOD uses each group’s optimal time and retains category separation',()=>
     ['school-on-optimal','school-nearer-third'],['third-on-optimal','third-nearer-school'],
   ]);
 });
+
+test('2FE uses aggregate penalties and second-phase time within each category, even without time limits', () => {
+  const rows = [
+    shot('more-faults', 4, 29, {}, [4, 31]), shot('fast', 4, 47, {}, [0, 34]),
+    shot('slow', 0, 30, {}, [4, 39]), shot('tied', 0, 35, {}, [4, 34]),
+    shot('clear', 0, 40, {}, [0, 45]), shot('another-category', 4, 30, {category:'Segunda'}, [4, 40]),
+    shot('first-only', 0, 42), shot('time-missing', 0, 40, {}, [0, 0]), shot('out', 0, 39),
+  ];
+  const view = liveStandings({name:'1,10 m · 2 fases especiales',description:'Modalidad 2FE'}, rows,
+    [{entry_key:'out',part:2,status:'eliminated',known_faults:null}], {});
+  assert.equal(view.configured, true);
+  assert.deepEqual(view.groups.map(g => g.ranked.map(r => [r.key, r.rank])), [
+    [['clear',1],['fast',2],['tied',2],['slow',4],['more-faults',5]], [['another-category',1]],
+  ]);
+  assert.deepEqual(view.pending.map(r => r.key), ['first-only','time-missing']);
+  assert.deepEqual(view.groups[0].terminal.map(r=>[r.key,r.rank]), [['out',undefined]]);
+});
+
+test('2FE can be detected from title alone, and each time limit contributes penalties', () => {
+  const rows = [shot('over-in-both',0,39.01,{},[0,38.01]),shot('within',0,39,{},[0,38])];
+  const view = liveStandings({name:'1,10 m · Doble faz especial'}, rows, [], {1:{sharedAllowed:39},2:{sharedAllowed:38}});
+  assert.equal(view.labels.first,'Fase 1');
+  assert.equal(view.twoPhases,true);
+  assert.deepEqual(view.groups[0].ranked.map(r => [r.key,r.rank,r.first.faults,r.second.faults]), [['within',1,0,0],['over-in-both',2,1,1]]);
+  assert.equal(liveStandings({name:'2 fases',description:'Doble faz común'},rows,[],{}).configured,false);
+});

@@ -236,18 +236,81 @@ function ObsScoreboard({ view, classId, preview, nextTanda = 0 }: { view: View; 
   }
 
   const categories = obsDisplay(view.data);
-  if (!categories.length) {
-    return liveParts(view.data.entry).jumpOff
-      ? <ObsJumpOffRoster key={classId} participants={obsJumpOffParticipants(view.data)} nextTanda={nextTanda} />
-      : null;
-  }
+  if (liveParts(view.data.entry).jumpOff) return <ObsJumpOffScene key={classId} categories={categories}
+    participants={categories.length ? [] : obsJumpOffParticipants(view.data)} nextTanda={nextTanda} />;
+  return categories.length ? <ObsTopThree categories={categories} /> : null;
+}
+
+function ObsTopThree({ categories }: { categories: ReturnType<typeof obsDisplay> }) {
   return <main aria-label="TOP 3 de EquiDate" className={obsFrame}>
     <ObsHeader title="TOP 3" />
     {categories.map(category => <ObsCategory key={category.label} {...category} />)}
   </main>;
 }
 
-function ObsJumpOffRoster({ participants, nextTanda }: { participants: ReturnType<typeof obsJumpOffParticipants>; nextTanda: number }) {
+function ObsJumpOffScene({ categories, participants, nextTanda }: {
+  categories: ReturnType<typeof obsDisplay>;
+  participants: ReturnType<typeof obsJumpOffParticipants>;
+  nextTanda: number;
+}) {
+  const hasRankings = categories.length > 0;
+  const [showRankings, setShowRankings] = useState(hasRankings);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const lastRoster = useRef(participants);
+  const playEntrance = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!hasRankings) lastRoster.current = participants;
+  }, [hasRankings, participants]);
+
+  useLayoutEffect(() => {
+    if (!hasRankings) {
+      if (showRankings) setShowRankings(false);
+      return;
+    }
+    if (showRankings) return;
+    const scene = wrapper.current?.querySelector('main');
+    if (!scene?.animate || !lastRoster.current.length || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setShowRankings(true);
+      return;
+    }
+    const exit = scene.animate(
+      [{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-8px)' }],
+      { duration: 420, easing: 'ease-in-out', fill: 'forwards' },
+    );
+    exit.onfinish = () => {
+      playEntrance.current = true;
+      setShowRankings(true);
+    };
+    return () => { exit.onfinish = null; exit.cancel(); };
+  }, [hasRankings, showRankings]);
+
+  useLayoutEffect(() => {
+    if (!showRankings || !playEntrance.current) return;
+    playEntrance.current = false;
+    const scene = wrapper.current?.querySelector('main');
+    const ease = { easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' as const };
+    const header = scene?.querySelector('header')?.animate(
+      [{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, transform: 'translateX(0)' }],
+      { ...ease, duration: 500 },
+    );
+    const tables = Array.from(scene?.querySelectorAll('section') ?? []).map(table => table.animate(
+      [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'translateY(0)' }],
+      { ...ease, duration: 450, delay: 200 },
+    ));
+    return () => { header?.cancel(); tables.forEach(table => table.cancel()); };
+  }, [showRankings]);
+
+  return <div className="overflow-hidden" ref={wrapper}>
+    {hasRankings && showRankings ? <ObsTopThree categories={categories} />
+      : <ObsJumpOffRoster participants={hasRankings ? lastRoster.current : participants} nextTanda={nextTanda}
+          paused={hasRankings} />}
+  </div>;
+}
+
+function ObsJumpOffRoster({ participants, nextTanda, paused }: {
+  participants: ReturnType<typeof obsJumpOffParticipants>; nextTanda: number; paused: boolean;
+}) {
   const pageCount = Math.ceil(participants.length / OBS_JUMP_OFF_PAGE_SIZE);
   const [page, setPage] = useState(0);
   const current = Math.max(0, Math.min(page, pageCount - 1));
@@ -257,7 +320,7 @@ function ObsJumpOffRoster({ participants, nextTanda }: { participants: ReturnTyp
   const seenTanda = useRef(nextTanda);
 
   const advance = useCallback(() => {
-    if (pageCount < 2 || animation.current?.playState === 'running' || animation.current?.pending) return;
+    if (paused || pageCount < 2 || animation.current?.playState === 'running' || animation.current?.pending) return;
     const showNext = () => setPage(previous => (Math.min(previous, pageCount - 1) + 1) % pageCount);
     if (!list.current?.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       showNext();
@@ -272,13 +335,13 @@ function ObsJumpOffRoster({ participants, nextTanda }: { participants: ReturnTyp
       enterPending.current = true;
       showNext();
     };
-  }, [pageCount]);
+  }, [pageCount, paused]);
 
   useLayoutEffect(() => () => {
     animation.current?.cancel();
     animation.current = null;
     enterPending.current = false;
-  }, [pageCount]);
+  }, [pageCount, paused]);
 
   useLayoutEffect(() => {
     if (!enterPending.current || !list.current) return;
@@ -296,10 +359,10 @@ function ObsJumpOffRoster({ participants, nextTanda }: { participants: ReturnTyp
     advance();
   }, [advance, nextTanda]);
   useEffect(() => {
-    if (pageCount < 2) return;
+    if (paused || pageCount < 2) return;
     const timer = setInterval(advance, OBS_JUMP_OFF_PAGE_MS);
     return () => clearInterval(timer);
-  }, [advance, nextTanda, pageCount]);
+  }, [advance, nextTanda, pageCount, paused]);
 
   if (!pageCount) return null;
   const start = current * OBS_JUMP_OFF_PAGE_SIZE;

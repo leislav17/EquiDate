@@ -138,14 +138,14 @@ function ObsScoreboard({ view, classId, preview }: { view: View; classId: string
 
 function ObsCategory({ label, leaders }: ReturnType<typeof obsDisplay>[number]) {
   const list = useRef<HTMLOListElement>(null);
-  const previous = useRef<Map<string, { top: number; rank: number; result: string }> | null>(null);
+  const previous = useRef<Map<string, { top: number; rank: number; result: string; node: HTMLLIElement }> | null>(null);
 
   useLayoutEffect(() => {
     const rows = Array.from(list.current?.querySelectorAll<HTMLLIElement>('li[data-row-key]') ?? []);
     const prior = previous.current;
     const current = new Map(rows.map((node, i) => [
       leaders[i].key,
-      { top: node.offsetTop, rank: leaders[i].rank, result: JSON.stringify(leaders[i]) },
+      { top: node.offsetTop, rank: leaders[i].rank, result: JSON.stringify(leaders[i]), node },
     ]));
     previous.current = current;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -159,6 +159,31 @@ function ObsCategory({ label, leaders }: ReturnType<typeof obsDisplay>[number]) 
       && oldLeader !== newLeader && oldLeader && current.get(oldLeader)?.rank === 2
       ? newLeader : undefined;
 
+    const formerThirds = [...prior].filter(([, row]) => row.rank === 3);
+    const newThirds = leaders.filter(row => row.rank === 3);
+    const formerThird = formerThirds[0];
+    const newThird = newThirds[0];
+    const stagedThird = !stagedLeader && formerThirds.length === 1 && newThirds.length === 1
+      && formerThird && newThird && !current.has(formerThird[0]) && !prior.has(newThird.key)
+      ? newThird.key : undefined;
+
+    let clearExit: (() => void) | undefined;
+    if (stagedThird && list.current && formerThird) {
+      // Keep the displaced third visible only long enough to slide it out.
+      const old = formerThird[1];
+      const departing = old.node.cloneNode(true) as HTMLLIElement;
+      departing.removeAttribute('data-row-key');
+      departing.setAttribute('aria-hidden', 'true');
+      Object.assign(departing.style, { position: 'absolute', insetInline: '0', top: `${old.top}px`, pointerEvents: 'none' });
+      list.current.append(departing);
+      const exit = departing.animate(
+        [{ opacity: 1, transform: 'translateX(0)' }, { opacity: 0, transform: 'translateX(-16px)' }],
+        { duration: 380, easing: 'ease-in-out', fill: 'forwards' },
+      );
+      exit.onfinish = () => departing.remove();
+      clearExit = () => { exit.cancel(); departing.remove(); };
+    }
+
     rows.forEach((node, i) => {
       const key = leaders[i].key;
       const old = prior.get(key);
@@ -166,8 +191,8 @@ function ObsCategory({ label, leaders }: ReturnType<typeof obsDisplay>[number]) 
       if (!next) return;
       const delta = old ? old.top - next.top : 0;
       const ease = { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
-      if (key === stagedLeader) {
-        // Leave the first row blank until the displaced rows have settled.
+      if (key === stagedLeader || key === stagedThird) {
+        // Leave room for the displaced results before revealing the new row.
         node.animate(
           [{ opacity: 0, transform: 'translateX(16px)' }, { opacity: 1, transform: 'translateX(0)' }],
           { ...ease, delay: 480, duration: 360, fill: 'backwards' },
@@ -184,6 +209,7 @@ function ObsCategory({ label, leaders }: ReturnType<typeof obsDisplay>[number]) 
         node.animate([{ backgroundColor: 'rgba(249, 186, 211, 0.18)' }, { backgroundColor: 'transparent' }], ease);
       }
     });
+    return clearExit;
   }, [leaders]);
 
   return <section className="overflow-hidden rounded-lg bg-[#0c2334]/95">

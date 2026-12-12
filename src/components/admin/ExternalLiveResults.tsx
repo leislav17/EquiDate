@@ -11,7 +11,7 @@ import {ManualLiveRow} from './ManualLiveRow';
 import {ManualEntryForm, type LiveEntryEdit} from './ManualEntryForm';
 import {type ManualEntry} from '../../utils/liveMatches';
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Copy, GripVertical, Pencil, Play, Pause, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Copy, ExternalLink, GripVertical, Pencil, Play, Pause, Plus, Trash2 } from 'lucide-react';
 import { LiveFinishControl } from './LiveFinishControl';
 import { supabase } from '../../lib/supabase';
 import { liveParts } from '../../utils/livePhases';
@@ -36,6 +36,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
   const [error,setError]=useState(''), [message,setMessage]=useState('');
   const [dragging,setDragging]=useState<string|null>(null);
   const [previewOrder,setPreviewOrder]=useState<string[]|null>(null);
+  const [copiedObsUrl, setCopiedObsUrl] = useState<string | null>(null);
   const [editing,setEditing]=useState<LiveEntryEdit|'new'|null>(null);
   const tableRegion=useRef<HTMLDivElement>(null);
   const drag=useRef<{position:string;target:string;startX:number;startY:number;moved:boolean}|null>(null);
@@ -229,7 +230,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     else {await load();setMessage('Orden del vivo actualizado.');}
     setBusy(null);
   };
-  const changeClass=(id:string)=>{setQuery('');setTrackStatus(null);setPreviewOrder(null);setClassId(id);setEditing(null);setDrafts({});setError('');setMessage('');};
+  const changeClass=(id:string)=>{setCopiedObsUrl(null);setQuery('');setTrackStatus(null);setPreviewOrder(null);setClassId(id);setEditing(null);setDrafts({});setError('');setMessage('');};
   const change=(pos:number,key:'faults'|'seconds'|'secondFaults'|'secondSeconds',value:string,mark?:Mark)=>setDrafts(current=>({...current,[pos]:{...(current[pos] || {faults:mark?.obstacle_faults?.toString()||'0',seconds:mark?.time_seconds?.toString()||'',secondFaults:mark?.phase2_faults?.toString() ?? '',secondSeconds:mark?.phase2_seconds?.toString() ?? ''}),[key]:value}}));
   const save=async(row:Participant,mark?:Mark)=>{
     if(!chosen)return;
@@ -302,27 +303,40 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     <p className="text-sm text-neutral-600 break-words">{eventName} · Las marcas se publican como provisorias.</p>
     {loading ? <p>Cargando pruebas…</p> : <>
       <label className="block text-sm font-bold max-w-xl">Prueba<select className={input+' mt-1 max-w-full'} value={classId} disabled={trackBusy} onChange={e=>changeClass(e.target.value)}><option value="">Elegí una prueba</option>{classes.map(c=><option key={c.id} value={c.id}>{c.event_date.split('-').reverse().join('/')} · Prueba {c.number} — {c.name}</option>)}</select></label>
-      {chosen && <div className="space-y-3 rounded-lg border border-neutral-200 bg-white p-3">
-        {[
-          { title:'Resultados en vivo', path:OBS_PATH, size:OBS_SIZE, hint:'Se muestra mientras el vivo está compartido. Aumentá la altura si hay más categorías.' },
-          { title:'Orden de ingreso', path:OBS_START_PATH, size:OBS_START_SIZE, hint:`Muestra el orden publicado de a ${OBS_START_PAGE_SIZE}, aunque el vivo todavía no haya empezado.` },
-        ].map(({title,path,size,hint}) => <div key={path} className="border-b border-neutral-200 pb-2 last:border-b-0 last:pb-0">
-          <p className="text-xs font-bold text-[#123E59]">OBS · {title}</p>
-          <button type="button" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#123E59]" onClick={async () => {
-            const url = new URL(path + chosen.id, window.location.origin).href;
-            try {
-              await navigator.clipboard.writeText(url);
-              setError(''); setMessage(`Enlace de ${title.toLowerCase()} para OBS copiado.`);
-            } catch {
-              window.prompt('Copiá este enlace para OBS', url);
-            }
-          }}><Copy size={16} aria-hidden="true"/>Copiar enlace{path === OBS_START_PATH ? ' de orden de ingreso' : ' para transmisión'}</button>
-          <a className="ml-4 text-sm font-semibold text-[#123E59] underline" href={path + chosen.id + '?vista'} target="_blank" rel="noopener noreferrer">
-            {path === OBS_START_PATH ? 'Ver orden de ingreso para OBS' : 'Ver marcador'}
-          </a>
-          <p className="text-xs text-neutral-600">Fuente de navegador: {size.width} × {size.height} px. {hint}</p>
-        </div>)}
-      </div>}
+      {chosen && <details key={chosen.id + ':obs'} className="group rounded-xl border border-neutral-200 bg-white">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2 font-bold text-[#123E59] [&::-webkit-details-marker]:hidden">
+          Transmisión para OBS
+          <ChevronDown size={18} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="grid gap-3 border-t border-neutral-200 p-3">
+          {[
+            { title:'Orden de ingreso', path:OBS_START_PATH, size:OBS_START_SIZE, preview:'Ver orden de ingreso', hint:`Muestra el orden publicado de a ${OBS_START_PAGE_SIZE}, aunque el vivo todavía no haya empezado.` },
+            { title:'Resultados en vivo', path:OBS_PATH, size:OBS_SIZE, preview:'Ver marcador', hint:'Se muestra mientras el vivo está compartido. Aumentá la altura si hay más categorías.' },
+          ].map(({title,path,size,preview,hint}) => {
+            const url = new URL(path + chosen.id, window.location.origin);
+            return <section key={path} aria-label={title} className="rounded-lg border border-neutral-200 p-3">
+              <h2 className="text-sm font-bold text-[#123E59]">{title}</h2>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#123E59] px-3 text-sm font-bold text-[#123E59] hover:bg-slate-50" onClick={async () => {
+                  setCopiedObsUrl(null);
+                  try {
+                    await navigator.clipboard.writeText(url.href);
+                    setCopiedObsUrl(url.href);
+                  } catch {
+                    window.prompt('Copiá este enlace para OBS', url.href);
+                  }
+                }}><Copy size={16} aria-hidden="true"/>Copiar enlace</button>
+                <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#123E59] px-3 text-sm font-bold text-white hover:bg-[#0d324a]"
+                  onClick={() => window.open(url.href + '?vista', '_blank', 'noopener,noreferrer')}>
+                  <ExternalLink size={16} aria-hidden="true"/>{preview}
+                </button>
+                <span className="text-xs font-semibold text-green-700" role="status">{copiedObsUrl === url.href ? 'Enlace copiado' : ''}</span>
+              </div>
+              <p className="mt-2 text-xs text-neutral-600">Fuente de navegador: {size.width} × {size.height} px. {hint}</p>
+            </section>;
+          })}
+        </div>
+      </details>}
       {!classes.length && <p className="text-sm text-neutral-600">No hay pruebas con orden de ingreso publicado.</p>}
       {chosen && !chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs"><button type="button" disabled={starting} onClick={()=>void startLive()} className="inline-flex items-center gap-2 bg-[#A61E4D] text-white px-4 min-h-11 rounded-lg font-bold disabled:opacity-50"><Play size={18}/>{starting?'Iniciando…':'Iniciar carga de resultados en vivo'}</button></div>}
       {chosen && chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs min-w-0">

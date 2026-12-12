@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from 'react';
+
 export const obsFrame = 'mx-auto w-full max-w-[320px] space-y-1.5 px-2 py-2 text-white';
 export const obsSurface = 'rounded-lg bg-[#0c2334]/95';
 export const obsRow = 'grid min-h-11 items-center gap-1.5 px-2 py-1.5';
@@ -19,5 +21,33 @@ export function ObsPairNames({ rider, horse, roomy = false }: { rider: string; h
   return <div className="min-w-0 leading-tight">
     <p className={`uppercase line-clamp-2 break-words font-extrabold ${roomy ? 'text-sm/4' : 'text-xs'}`} title={rider}>{rider}</p>
     <p className={`uppercase truncate text-[#d6e3eb] ${roomy ? 'text-xs/3.5' : 'text-[11px]'}`} title={horse}>{horse}</p>
+  </div>;
+}
+
+
+function ObsFittedInlineName({name,horse=false}:{name:string;horse?:boolean}) {
+  const slot=useRef<HTMLSpanElement>(null), text=useRef<HTMLSpanElement>(null);
+  useLayoutEffect(()=>{
+    const box=slot.current, line=text.current;
+    if(!box||!line)return;
+    const fit=()=>{
+      const inset=Number.parseFloat(getComputedStyle(box).paddingLeft)||0;
+      const scale=Math.max(0,Math.min(1,(box.clientWidth-inset-1)/Math.max(1,line.offsetWidth)));
+      line.style.setProperty('--obs-name-fit',String(scale));
+    };
+    fit();
+    const observer=new ResizeObserver(fit);
+    observer.observe(box);observer.observe(line);
+    return ()=>observer.disconnect();
+  },[name,horse]);
+  return <span ref={slot} className={`flex h-4 min-w-0 items-center overflow-hidden leading-4 ${horse?'border-l border-white/15 pl-2 text-[#d6e3eb]':'font-extrabold'}`} title={name}>
+    <span ref={text} className="inline-block w-max shrink-0 origin-left whitespace-nowrap align-middle uppercase [transform:scale(var(--obs-name-fit,1))]">{name}</span>
+  </span>;
+}
+
+export function ObsInlinePairNames({rider,horse}: {rider:string;horse:string}) {
+  return <div data-obs-inline-pair className="grid w-full min-w-0 grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)] items-center gap-1.5 text-xs">
+    <ObsFittedInlineName name={rider}/>
+    <ObsFittedInlineName name={horse} horse/>
   </div>;
 }

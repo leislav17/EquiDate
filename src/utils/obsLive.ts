@@ -10,7 +10,13 @@ import type { LiveTimeLimits } from './liveTimeLimits.ts';
 export const OBS_PATH = '/obs/prueba/';
 export const OBS_SIZE = { width: 320, height: 460 };
 export const OBS_REFRESH_MS = 5000;
-export const OBS_JUMP_OFF_PAGE_SIZE = 5;
+export const OBS_JUMP_OFF_SIZE = { width: 480, height: 520 };
+export const OBS_JUMP_OFF_PAGE_SIZE = 10;
+export const OBS_DOUBLE_ROUND_PAGE_SIZE = 5;
+export function obsSecondRoundPages<T>(rows: readonly T[], jumpOff: boolean): T[][] {
+  const size=jumpOff?OBS_JUMP_OFF_PAGE_SIZE:OBS_DOUBLE_ROUND_PAGE_SIZE;
+  return Array.from({length:Math.ceil(rows.length/size)},(_,i)=>rows.slice(i*size,(i+1)*size));
+}
 export const OBS_JUMP_OFF_PAGE_MS = 6000;
 const classIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 

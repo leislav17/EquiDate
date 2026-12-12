@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import type { LiveOutcome } from '../../utils/liveStandings';
-import { ObsHeader, ObsPairNames, obsCategoryColor, obsFrame, obsPill, obsRow, obsSurface } from './ObsPresentation';
+import { ObsHeader, ObsInlinePairNames, ObsPairNames, obsCategoryColor, obsFrame, obsPill, obsRow, obsSurface } from './ObsPresentation';
 import { useObsRotation } from './useObsRotation';
 import { readQualificationLimits } from '../../utils/liveQualificationLimits';
 import { liveParts } from '../../utils/livePhases';
-import { OBS_JUMP_OFF_PAGE_MS, OBS_JUMP_OFF_PAGE_SIZE, OBS_REFRESH_MS, obsClassificationPages, obsDisplay, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../../utils/obsLive';
+import { OBS_JUMP_OFF_PAGE_MS, OBS_JUMP_OFF_PAGE_SIZE, OBS_REFRESH_MS, obsClassificationPages, obsDisplay, obsSecondRoundPages, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../../utils/obsLive';
 
 type View = { status: 'loading' | 'hidden' | 'error' } | { status: 'live'; data: ObsData };
 
@@ -93,9 +93,11 @@ function progressiveDemoData(completed: DemoPlace): ObsData {
   };
 }
 
-function jumpOffDemoData(tandas: number, finished: boolean): ObsData {
-  const previewRows = Array.from({ length: 5 * tandas }, (_, i) => ({
-    position: i + 1, rider: `Jinete Demo ${i + 1}`, horse: `Caballo Demo ${i + 1}`,
+const jumpOffDemoCount=(step:DemoPlace)=>OBS_JUMP_OFF_PAGE_SIZE+step*5;
+function jumpOffDemoData(step: DemoPlace, finished: boolean): ObsData {
+  const previewRows = Array.from({ length: jumpOffDemoCount(step) }, (_, i) => ({
+    position: i + 1, rider: i===2?'Martina del Valle Rodríguez de los Santos':`Jinete Demo ${i + 1}`,
+    horse: i===2?'Solaguayre Amanecer de la Escondida':`Caballo Demo ${i + 1}`,
     category: i < 10 ? '3MY' : '3MN',
   }));
   return { ...demoData(0), entry: { name: '1,30 m · 1D · DEMO' },
@@ -111,7 +113,8 @@ function jumpOffDemoData(tandas: number, finished: boolean): ObsData {
 function classificationDemoData(finished: boolean): ObsData {
   const demo = demoData(0);
   const entries = Array.from({length: 11}, (_, i) => ({
-    position: i + 1, rider: `Jinete Demo ${i + 1}`, horse: `Caballo Demo ${i + 1}`, category: i < 8 ? '3MY' : '3MN',
+    position: i + 1, rider: i===2?'Martina del Valle Rodríguez de los Santos':`Jinete Demo ${i + 1}`,
+    horse: i===2?'Solaguayre Amanecer de la Escondida':`Caballo Demo ${i + 1}`, category: i < 8 ? '3MY' : '3MN',
   }));
   return {...demo, entries,
     marks: entries.map(({position}) => ({
@@ -171,14 +174,14 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
   }, [classId, isSimulating]);
 
   const view: View = canSimulate && demoPlace !== null
-    ? { status: 'live', data: demoMode === 'jump' ? jumpOffDemoData(demoPlace + 1, demoJumpFinished)
+    ? { status: 'live', data: demoMode === 'jump' ? jumpOffDemoData(demoPlace, demoJumpFinished)
       : demoMode === 'build' ? progressiveDemoData(demoPlace)
       : demoMode === 'final' ? classificationDemoData(demoFinalFinished) : demoData(demoPlace) }
     : liveView;
   if (!canSimulate) return <ObsScoreboard view={view} classId={classId} preview={preview} />;
 
   const button = 'rounded-md bg-[#123e59] px-2.5 py-1.5 text-xs font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f9bad3]';
-  return <div className="mx-auto max-h-dvh max-w-[320px] overflow-y-auto">
+  return <div className={`mx-auto max-h-dvh overflow-y-auto ${demoMode==='jump'?'max-w-[480px]':'max-w-[320px]'}`}>
     <aside aria-label="Simulador de puestos" className={`mx-2 mt-2 space-y-2 text-white ${card}`}>
       {demoPlace === null ? <div className="flex flex-wrap gap-1">
           <button type="button" className={button} onClick={() => startDemo('changes')}>Simular cambio de TOP 3</button>
@@ -189,7 +192,7 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
           <p className="text-xs font-bold text-[#f9bad3]">Modo simulación · Resultados ficticios</p>
           {demoMode === 'jump' ? <>
             <p className="text-xs" role="status">{demoJumpFinished ? 'Primer resultado del desempate guardado.'
-              : `${(demoPlace + 1) * 5} participantes del desempate`}</p>
+              : `${jumpOffDemoCount(demoPlace)} participantes del desempate`}</p>
             <div className="flex flex-wrap gap-1">
               {!demoJumpFinished && demoPlace <= 1 && <button type="button" className={button}
                 onClick={() => setDemoPlace(nextDemoPlace[demoPlace])}>Agregar 5 participantes</button>}
@@ -254,7 +257,7 @@ function ObsScoreboard({ view, classId, preview, nextTanda = 0 }: { view: View; 
   const categories = obsDisplay(view.data);
   const { jumpOff, qualifiedSecond } = liveParts(view.data.entry);
   if (qualifiedSecond) return <ObsSecondRoundScene key={classId} categories={categories}
-    participants={categories.length ? [] : obsSecondRoundParticipants(view.data)} nextTanda={nextTanda}
+    participants={categories.length ? [] : obsSecondRoundParticipants(view.data)} nextTanda={nextTanda} jumpOff={jumpOff}
     title={jumpOff ? 'Participantes del desempate' : 'Participantes del segundo recorrido'} />;
   return categories.length ? <ObsTopThree categories={categories} /> : null;
 }
@@ -286,11 +289,12 @@ function ObsClassification({ pages, nextTanda }: { pages: ReturnType<typeof obsC
   </main>;
 }
 
-function ObsSecondRoundScene({ categories, participants, nextTanda, title }: {
+function ObsSecondRoundScene({ categories, participants, nextTanda, title, jumpOff }: {
   categories: ReturnType<typeof obsDisplay>;
   participants: ReturnType<typeof obsSecondRoundParticipants>;
   nextTanda: number;
   title: string;
+  jumpOff: boolean;
 }) {
   const hasRankings = categories.length > 0;
   const [showRankings, setShowRankings] = useState(hasRankings);
@@ -343,34 +347,34 @@ function ObsSecondRoundScene({ categories, participants, nextTanda, title }: {
   return <div className="overflow-hidden" ref={wrapper}>
     {hasRankings && showRankings ? <ObsTopThree categories={categories} />
       : <ObsSecondRoundRoster participants={hasRankings ? lastRoster.current : participants} nextTanda={nextTanda}
-          paused={hasRankings} title={title} />}
+          paused={hasRankings} title={title} jumpOff={jumpOff} />}
   </div>;
 }
 
-function ObsSecondRoundRoster({ participants, nextTanda, paused, title }: {
-  participants: ReturnType<typeof obsSecondRoundParticipants>; nextTanda: number; paused: boolean; title: string;
+function ObsSecondRoundRoster({ participants, nextTanda, paused, title, jumpOff }: {
+  participants: ReturnType<typeof obsSecondRoundParticipants>; nextTanda: number; paused: boolean; title: string; jumpOff: boolean;
 }) {
-  const pageCount = Math.ceil(participants.length / OBS_JUMP_OFF_PAGE_SIZE);
+  const pages=obsSecondRoundPages(participants,jumpOff);
+  const pageCount=pages.length;
   const { list, current } = useObsRotation<HTMLDivElement>(pageCount, nextTanda, paused, OBS_JUMP_OFF_PAGE_MS);
   if (!pageCount) return null;
-  const start = current * OBS_JUMP_OFF_PAGE_SIZE;
   // Contiguous sections retain the exact entry order even if categories alternate.
   const groups: { category: string; rows: typeof participants }[] = [];
-  for (const row of participants.slice(start, start + OBS_JUMP_OFF_PAGE_SIZE)) {
+  for (const row of (pages[current]??[])) {
     const category = row.category ?? '';
     const last = groups.at(-1);
     if (last?.category === category) last.rows.push(row);
     else groups.push({ category, rows: [row] });
   }
-  return <main aria-label={title} className={obsFrame}>
+  return <main aria-label={title} className={jumpOff?'mx-auto w-full max-w-[480px] space-y-1.5 px-2 py-2 text-white':obsFrame}>
     <ObsHeader title={title} total={participants.length} dark />
     <div className="overflow-hidden rounded-lg">
       <div ref={list} className="space-y-1.5">
         {groups.map(({ category, rows }) => <section key={rows[0].key} className={`overflow-hidden ${obsSurface}`}>
-          {category && <h2 className={`${obsCategoryColor} px-2.5 py-1 break-words`}>{category}</h2>}
+          {category && <h2 className={`${obsCategoryColor} px-2.5 ${jumpOff?'py-0.5':'py-1'} break-words`}>{category}</h2>}
           <ul className="divide-y divide-white/15">
-            {rows.map(row => <li key={row.key} className={obsRow}>
-              <ObsPairNames rider={row.rider} horse={row.horse} />
+            {rows.map(row => <li key={row.key} className={jumpOff?'grid min-h-6 items-center px-2.5 py-0.5':obsRow}>
+              {jumpOff?<ObsInlinePairNames rider={row.rider} horse={row.horse}/>:<ObsPairNames rider={row.rider} horse={row.horse}/>}
             </li>)}
           </ul>
         </section>)}

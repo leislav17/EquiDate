@@ -1,3 +1,4 @@
+import { liveViewReader } from '../../lib/liveViewRevision';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
@@ -64,30 +65,6 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
   const reducedMotion=useReducedMotion();
   const [legacyOpts]=useState(()=>readObsEntryOptions(new URLSearchParams(window.location.search)));
   const [opts,setOpts]=useState(legacyOpts);
-  useEffect(()=>{
-    if(!classId||!isSupabaseConfigured())return;
-    let active=true;
-    let timer:ReturnType<typeof setTimeout>;
-    let controller:AbortController|undefined;
-    const run=async()=>{
-      controller=new AbortController();
-      const deadline=setTimeout(()=>controller?.abort(),7000);
-      try{
-        const {data,error}=await supabase.from('obs_entry_settings').select('settings')
-          .eq('class_id',classId).abortSignal(controller.signal).maybeSingle();
-        if(active&&!error){
-          const next=effectiveObsEntryOptions(data?.settings,legacyOpts);
-          setOpts(previous=>sameObsEntryOptions(previous,next)?previous:next);
-        }
-      }catch{/* keep the last saved display through transient outages */}
-      finally{
-        clearTimeout(deadline);
-        if(active)timer=setTimeout(()=>void run(),OBS_ENTRY_REFRESH_MS);
-      }
-    };
-    void run();
-    return ()=>{active=false;clearTimeout(timer);controller?.abort();};
-  },[classId,legacyOpts]);
   const canDemo=preview && import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/,'')===TEST_PROJECT;
   const [demo,setDemo]=useState<number|null>(()=>canDemo&&new URLSearchParams(window.location.search).has('simular')?0:null);
   const [demoTrack,setDemoTrack]=useState<LiveTrackState>('active');
@@ -114,16 +91,33 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
     return ()=>controller.abort();
   },[opts]);
   useEffect(()=>{
-    if(simulating)return;
+    setView({status:'loading'});
     if(!classId||!isSupabaseConfigured()){setView({status:'error'});return;}
     let active=true;
     let timer:ReturnType<typeof setTimeout>;
     let controller:AbortController|undefined;
+    const readChanged = liveViewReader<{view?:View;settings?:unknown;settingsOk:boolean}>(classId,
+      value => value.settingsOk && value.view?.status !== 'error');
     const run=async()=>{
-      controller=new AbortController();
-      const deadline=setTimeout(()=>controller?.abort(),7000);
-      try{const next=await readEntry(classId,controller.signal);if(active)setView(next);}
-      catch{if(active)setView({status:'error'});}
+      const request = new AbortController();
+      controller=request;
+      const deadline=setTimeout(()=>request.abort(),7000);
+      try {
+        const next=await readChanged(request.signal, async()=>{
+          const [result, view] = await Promise.all([
+            supabase.from('obs_entry_settings').select('settings').eq('class_id',classId).abortSignal(request.signal).maybeSingle(),
+            simulating ? undefined : readEntry(classId,request.signal),
+          ]);
+          return {view, settings:result.data?.settings, settingsOk:!result.error};
+        });
+        if(active&&next){
+          if(next.settingsOk){
+            const options=effectiveObsEntryOptions(next.settings,legacyOpts);
+            setOpts(previous=>sameObsEntryOptions(previous,options)?previous:options);
+          }
+          if(next.view)setView(next.view);
+        }
+      }catch{if(active&&!simulating)setView({status:'error'});}
       finally{
         clearTimeout(deadline);
         if(active)timer=setTimeout(()=>void run(),OBS_ENTRY_REFRESH_MS);
@@ -131,7 +125,7 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
     };
     void run();
     return ()=>{active=false;clearTimeout(timer);controller?.abort();};
-  },[classId,simulating]);
+  },[classId,legacyOpts,simulating]);
   const sample=demo===null?null:examples[demo];
   const shown:View=demo===null?view:{
     status:'visible',name:'1,00 m · 1D · FINAL',category:competitionCategoryLabel(sample?.category)||'Tercera',

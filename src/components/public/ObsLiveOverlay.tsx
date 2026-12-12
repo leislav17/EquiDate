@@ -1,3 +1,4 @@
+import { liveViewReader } from '../../lib/liveViewRevision';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import type { LiveOutcome } from '../../utils/liveStandings';
@@ -41,7 +42,7 @@ async function readLive(classId: string, signal: AbortSignal): Promise<View> {
       ? supabase.from('live_qualification_limits').select('limits').eq('class_id', classId).abortSignal(signal).maybeSingle()
       : { data: null, error: null },
   ]);
-  if ([marks, tracking, manual, manualTracking, qualifiers, limits, outcomes, qualificationLimits].some(row => row.error)) return { status: 'error' };
+  if ([marks, tracking, manual, manualTracking, qualifiers, limits, outcomes, order, secondOrder, qualificationLimits].some(row => row.error)) return { status: 'error' };
   return { status: 'live', data: {
     entry: obsEntry,
     entries: snapshot.data.entries, finishedAt: snapshot.data.finished_at,
@@ -154,14 +155,15 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
     setView({ status: 'loading' });
     if (isSimulating || !classId || !isSupabaseConfigured()) return;
     let active = true;
+    const readChanged = liveViewReader<View>(classId, value => value.status !== 'error');
     let next: ReturnType<typeof setTimeout>;
     let controller: AbortController;
     const refresh = async () => {
       controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 8000);
       try {
-        const state = await readLive(classId, controller.signal);
-        if (active) setView(state);
+        const state = await readChanged(controller.signal, () => readLive(classId, controller.signal));
+        if (active && state) setView(state);
       } catch {
         if (active) setView({ status: 'error' });
       } finally {

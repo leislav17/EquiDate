@@ -1,3 +1,4 @@
+import { liveViewReader } from '../../lib/liveViewRevision';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { isObsEntryLogo, OBS_LOGO_BUCKET, obsUploadedLogoFilename, obsUploadedLogoName, obsUploadedLogoPath } from '../../utils/obsEntry';
@@ -83,6 +84,7 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
   useEffect(() => {
     if (demo||!classId||!isSupabaseConfigured()) return;
     let active=true;
+    const readChanged=liveViewReader<State>(classId, state=>state.status!=='error');
     let timer:ReturnType<typeof setTimeout>;
     let controller:AbortController;
     const refresh=async()=>{
@@ -90,23 +92,25 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
       const signal=controller.signal;
       const timeout=setTimeout(()=>controller.abort(),8000);
       try {
-        const [result,cls,settings]=await Promise.all([
-          supabase.from('start_lists').select('version:start_list_versions!start_lists_class_id_version_id_fkey(entries)').eq('class_id',classId).abortSignal(signal).maybeSingle(),
-          supabase.from('competition_classes').select('name,event_id').eq('id',classId).abortSignal(signal).maybeSingle(),
-          supabase.from('obs_start_order_settings').select('logo,class_title,event_title').eq('class_id',classId).abortSignal(signal).maybeSingle(),
-        ]);
-        if(!active)return;
-        if(result.error||cls.error){setState({status:'error'});return;}
-        const joined=result.data?.version;
-        const entries=obsStartRows((Array.isArray(joined)?joined[0]:joined)?.entries);
-        if(!entries.length||!cls.data){setState({status:'hidden'});return;}
-        const eventId=cls.data.event_id;
-        const [event,logo]=await Promise.all([
-          supabase.from('events').select('name').eq('id',eventId).eq('status','published').abortSignal(signal).maybeSingle(),
-          settings.data?.logo?resolveLogo(eventId,settings.data.logo,signal):null,
-        ]);
-        if(active)setState(event.data?{status:'ready',entries,title:settings.data?.class_title || cls.data.name?.trim() || '',eventName:settings.data?.event_title || event.data.name,logo}
-          :{status:event.error?'error':'hidden'});
+        const value=await readChanged(signal, async():Promise<State>=>{
+          const [result,cls,settings]=await Promise.all([
+            supabase.from('start_lists').select('version:start_list_versions!start_lists_class_id_version_id_fkey(entries)').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+            supabase.from('competition_classes').select('name,event_id').eq('id',classId).abortSignal(signal).maybeSingle(),
+            supabase.from('obs_start_order_settings').select('logo,class_title,event_title').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+          ]);
+          if(result.error||cls.error||settings.error)return {status:'error'};
+          const joined=result.data?.version;
+          const entries=obsStartRows((Array.isArray(joined)?joined[0]:joined)?.entries);
+          if(!entries.length||!cls.data)return {status:'hidden'};
+          const eventId=cls.data.event_id;
+          const [event,logo]=await Promise.all([
+            supabase.from('events').select('name').eq('id',eventId).eq('status','published').abortSignal(signal).maybeSingle(),
+            settings.data?.logo?resolveLogo(eventId,settings.data.logo,signal):null,
+          ]);
+          return event.data?{status:'ready',entries,title:settings.data?.class_title || cls.data.name?.trim() || '',eventName:settings.data?.event_title || event.data.name,logo}
+            :{status:event.error?'error':'hidden'};
+        });
+        if(active&&value)setState(value);
       }catch{if(active)setState({status:'error'});}
       finally{clearTimeout(timeout);if(active)timer=setTimeout(refresh,4000);}
     };

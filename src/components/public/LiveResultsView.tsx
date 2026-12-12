@@ -1,3 +1,4 @@
+import { liveViewReader } from '../../lib/liveViewRevision';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Award, Link2 } from 'lucide-react';
@@ -53,7 +54,7 @@ async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecon
     supabase.from('live_qualification_limits').select('limits').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     doubleRound ? supabase.from('live_double_round_order').select('entries').eq('class_id',classId).abortSignal(signal).maybeSingle() : {data:null,error:null},
   ]);
-  if ([marks,tracking,manual,manualTracking,qualifiers,limit,outcomes,maintenance].some(value=>value.error)) return { status: 'error' };
+  if ([marks,tracking,manual,manualTracking,qualifiers,limit,outcomes,maintenance,order,qualificationLimits,secondOrder].some(value=>value.error)) return { status: 'error' };
   const byPosition = new Map((marks.data ?? []).map(mark => [mark.position,mark]));
   const qualified = new Set((qualifiers.data ?? []).map(row => row.entry_key));
   const start = snap.data.entries as StartEntry[];
@@ -176,6 +177,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
 
   useEffect(() => {
     let active = true;
+    const readChanged = liveViewReader<State>(classId, value => value.status !== 'error');
     let controller: AbortController | undefined;
     let next: ReturnType<typeof setTimeout> | undefined;
     setState({status: 'loading'});
@@ -195,8 +197,8 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
         setState(previous => previous.status === 'live' ? previous : {status: 'error'});
       };
       try {
-        const update = await readSnapshot(classId, request.signal, qualifiedSecond, doubleRound);
-        if (active) {
+        const update = await readChanged(request.signal, () => readSnapshot(classId, request.signal, qualifiedSecond, doubleRound));
+        if (active && update) {
           if (update.status === 'error') onError();
           else {
             setState(update);

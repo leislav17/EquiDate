@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 
-export const obsWideFrame = 'mx-auto w-full max-w-[480px] space-y-1.5 px-2 py-2 text-white';
-export const obsFrame = 'mx-auto w-full max-w-[320px] space-y-1.5 px-2 py-2 text-white';
+export const obsFrameWidth = 'w-full max-w-[480px]';
+export const obsFrame = `mx-auto ${obsFrameWidth} space-y-1.5 px-2 py-2 text-white`;
 export const obsSurface = 'rounded-lg bg-[#0c2334]/95';
 export const obsRow = 'grid min-h-11 items-center gap-1.5 px-2 py-1.5';
 export const obsPill = 'rounded bg-white/10 py-0.5 text-center text-sm font-black text-[#f9bad3]';

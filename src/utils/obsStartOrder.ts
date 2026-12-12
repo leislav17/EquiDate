@@ -1,7 +1,7 @@
 import { competitionCategoryLabel } from './competitionCategories.ts';
 
 export const OBS_START_PATH = '/obs/orden/';
-export const OBS_START_SIZE = { width: 320, height: 700 };
+export const OBS_START_SIZE = { width: 1920, height: 1080 };
 export const OBS_START_PAGE_SIZE = 10;
 export const OBS_START_PAGE_MS = 12000;
 
@@ -30,4 +30,15 @@ export function obsStartHeading(value: { number?: string | number | null; name?:
   const name = value?.name?.trim() ?? '';
   if (!number && !name) return '';
   return ['Prueba' + (number ? ' ' + number : ''), name].filter(Boolean).join(' · ');
+}
+
+
+export function obsStartCategoryShort(category:string):string {
+ const label=competitionCategoryLabel(category);
+ const compact:Record<string,string>={
+  'Tercera Mayor':'3MY','Tercera Menor':'3MN','Tercera':'3RA','Segunda':'2DA','Primera':'1RA',
+  'Escuela Mayor':'ESC MY','Escuela Menor':'ESC MN','Escuela':'ESC',
+  'Iniciados Mayor':'INIC MY','Iniciados Menor':'INIC MN','Iniciados':'INIC',
+ };
+ return (compact[label]??label).toLocaleUpperCase('es-AR');
 }

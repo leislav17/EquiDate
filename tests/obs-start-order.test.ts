@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {obsClassId} from '../src/utils/obsLive.ts';
-import {OBS_START_PATH,obsStartPage,obsStartRows,obsStartHeading} from '../src/utils/obsStartOrder.ts';
+import {OBS_START_PATH,OBS_START_SIZE,obsStartCategoryShort,obsStartPage,obsStartRows,obsStartHeading} from '../src/utils/obsStartOrder.ts';
 
 test('the separate OBS path accepts a class ID without colliding with results', () => {
   const id='de96a7ca-0f26-4648-a4c5-81732f13b6ca';
@@ -22,4 +22,16 @@ test('the order overlay shows only the test number and name in its subtitle', ()
   assert.equal(obsStartHeading({number:' 12 ',name:' 1,30 m · Un desempate '}),'Prueba 12 · 1,30 m · Un desempate');
   assert.equal(obsStartHeading({name:'Gran Premio'}),'Prueba · Gran Premio');
   assert.equal(obsStartHeading(null),'');
+});
+
+
+test('start-order output is HD and displays the compact categories without trimming the club',()=>{
+  assert.deepEqual(OBS_START_SIZE,{width:1920,height:1080});
+  assert.equal(obsStartCategoryShort('TERCERA MENOR'),'3MN');
+  assert.equal(obsStartCategoryShort('Esc. MY'),'ESC MY');
+  assert.equal(obsStartCategoryShort('INIC'),'INIC');
+  assert.equal(obsStartCategoryShort('Segunda'),'2DA');
+  assert.equal(obsStartCategoryShort('Primera'),'1RA');
+  const club='Centro Ecuestre del Valle y Club Hípico de los Andes';
+  assert.equal(obsStartRows([{position:1,rider:'Ejemplo',horse:'Ejemplo',category:'3MN',club}])[0].club,club);
 });

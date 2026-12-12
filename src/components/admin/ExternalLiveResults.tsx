@@ -18,7 +18,6 @@ import { LiveFinishControl } from './LiveFinishControl';
 import { supabase } from '../../lib/supabase';
 import { liveParts } from '../../utils/livePhases';
 import { liveTimingCategory, type ClassCatalog } from '../../utils/competitionCatalog';
-import { OBS_START_PAGE_SIZE, OBS_START_PATH, OBS_START_SIZE } from '../../utils/obsStartOrder';
 import { OBS_JUMP_OFF_SIZE, OBS_PATH, OBS_SIZE } from '../../utils/obsLive';
 import { liveEntryMatches } from '../../utils/liveEntryPosition';
 import { combinedLiveKeys, mergeSecondRoundOrder, moveLivePosition, orderLiveEntries } from '../../utils/liveOrder';
@@ -344,8 +343,8 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
           <ChevronDown size={18} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-180" />
         </summary>
         <div className="grid gap-3 border-t border-neutral-200 p-3">
+          <ObsEntryControls key={chosen.id+':start'} classId={chosen.id} className={chosen.name} eventId={eventId} startOrder />
           {[
-            { title:'Orden de ingreso', path:OBS_START_PATH, size:OBS_START_SIZE, preview:'Ver orden de ingreso', hint:`Muestra el orden publicado de a ${OBS_START_PAGE_SIZE}, aunque el vivo todavía no haya empezado.` },
             { title:'Resultados en vivo', path:OBS_PATH, size:jumpOff?OBS_JUMP_OFF_SIZE:OBS_SIZE, preview:'Ver marcador', hint:'Se muestra mientras el vivo está compartido. Aumentá la altura si hay más categorías.' },
           ].map(({title,path,size,preview,hint}) => {
             const url = new URL(path + chosen.id, window.location.origin);

@@ -24,7 +24,7 @@ test('OBS uploads require current event access and pause notices do not touch th
    GRANT USAGE ON SCHEMA storage TO authenticated,anon;
    GRANT SELECT,INSERT ON storage.objects TO authenticated,anon;
    GRANT SELECT ON events,competition_classes,live_result_starts TO anon,authenticated;`);
-  for(const file of ['20261209205000_live_track_maintenance','20261212174530_obs_logo_uploads_and_track_state','20261212175643_obs_entry_saved_settings']) await db.exec(readFileSync('supabase/migrations/'+file+'.sql','utf8'));
+  for(const file of ['20261209205000_live_track_maintenance','20261212174530_obs_logo_uploads_and_track_state','20261212175643_obs_entry_saved_settings','20261212182312_obs_start_order_logo']) await db.exec(readFileSync('supabase/migrations/'+file+'.sql','utf8'));
   await db.query("INSERT INTO auth.users VALUES($1,'{\"equidate_external\":true}',NULL),($2,'{\"equidate_external\":true}',NULL)",[usr,other]);
   await db.query("INSERT INTO events VALUES($1,current_date,'published','jumping'),($2,current_date,'published','jumping')",[evt,otherEvt]);
   await db.query("INSERT INTO competition_classes VALUES($1,$2)",[cls,evt]);
@@ -35,12 +35,14 @@ test('OBS uploads require current event access and pause notices do not touch th
   const set=(state:string|null)=>db.query<{state:string}>('SELECT equidate_live_track_state($1,$2) state',[cls,state]);
   const defaults={title:'',categories:'',broadcaster:'',club:''};
   const edit=(settings:unknown)=>db.query<{options:unknown}>('SELECT equidate_obs_entry_settings($1,$2) options',[cls,settings==null?null:JSON.stringify(settings)]);
+  const setOrderLogo=(logo:string|null)=>db.query<{logo:string}>('SELECT equidate_obs_start_order_logo($1,$2) logo',[cls,logo]);
   const add=(name:string)=>db.query("INSERT INTO storage.objects VALUES('obs-logos',$1)",[name]);
   await db.exec('SET ROLE authenticated');
   await identity(other);
   await assert.rejects(add(path),{code:'42501'});
   await assert.rejects(set('stopped'),{code:'42501'});
   await assert.rejects(edit(defaults),{code:'42501'});
+  await assert.rejects(setOrderLogo(''),{code:'42501'});
   await identity(usr);
   await assert.rejects(add(otherEvt+'/'+cls+'--escudo.png'),{code:'42501'});
   await assert.rejects(add(evt+'/'+cls+'--escudo.svg'),{code:'42501'});
@@ -51,6 +53,11 @@ test('OBS uploads require current event access and pause notices do not touch th
   const edited={...defaults,title:'Apertura',categories:'Primera',club:'archivo:'+cls+'--escudo.png'};
   assert.deepEqual((await edit(edited)).rows[0].options,edited);
   assert.deepEqual((await edit(null)).rows[0].options,edited);
+  assert.equal((await setOrderLogo(null)).rows[0].logo,'');
+  await assert.rejects(setOrderLogo('https://wrong.test/logo.png'),{code:'22023'});
+  await assert.rejects(setOrderLogo('archivo:'+cls+'--otro.png'),{code:'22023'});
+  assert.equal((await setOrderLogo('archivo:'+cls+'--escudo.png')).rows[0].logo,'archivo:'+cls+'--escudo.png');
+  assert.deepEqual((await edit(null)).rows[0].options,edited);
   assert.deepEqual((await db.query('SELECT name FROM storage.objects')).rows,[{name:path}]);
   await assert.rejects(set('other'),{code:'22023'});
   assert.equal((await set('stopped')).rows[0].state,'stopped');
@@ -58,6 +65,8 @@ test('OBS uploads require current event access and pause notices do not touch th
   assert.deepEqual((await db.query('SELECT mode FROM live_track_maintenance')).rows,[{mode:'stopped'}]);
   assert.equal((await db.query('SELECT name FROM storage.objects')).rows.length,0);
   assert.deepEqual((await db.query('SELECT settings FROM obs_entry_settings')).rows,[{settings:edited}]);
+  assert.deepEqual((await db.query('SELECT logo FROM obs_start_order_settings')).rows,[{logo:'archivo:'+cls+'--escudo.png'}]);
+  await assert.rejects(setOrderLogo(''),{code:'42501'});
   await assert.rejects(edit(defaults),{code:'42501'});
   await db.exec('RESET ROLE; SET ROLE authenticated');
   await identity(other);
@@ -67,6 +76,8 @@ test('OBS uploads require current event access and pause notices do not touch th
   assert.equal((await set('active')).rows[0].state,'active');
   await assert.rejects(db.query("UPDATE obs_entry_settings SET settings='{}'"),{code:'42501'});
   assert.deepEqual((await edit(defaults)).rows[0].options,defaults);
+  assert.equal((await setOrderLogo(null)).rows[0].logo,'archivo:'+cls+'--escudo.png');
+  assert.equal((await setOrderLogo('')).rows[0].logo,'');
   await db.exec('RESET ROLE');
   assert.equal((await db.query<{current_position:number}>('SELECT current_position FROM sample_live')).rows[0].current_position,7);
   await db.exec("UPDATE events SET status='draft',end_date=current_date-3; SET ROLE anon");

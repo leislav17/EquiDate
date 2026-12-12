@@ -337,13 +337,14 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     <p className="text-sm text-neutral-600 break-words">{eventName} · Las marcas se publican como provisorias.</p>
     {loading ? <p>Cargando pruebas…</p> : <>
       <label className="block text-sm font-bold max-w-xl">Prueba<select className={input+' mt-1 max-w-full'} value={classId} disabled={trackBusy} onChange={e=>changeClass(e.target.value)}><option value="">Elegí una prueba</option>{classes.map(c=><option key={c.id} value={c.id}>{c.event_date.split('-').reverse().join('/')} · Prueba {c.number} — {c.name}</option>)}</select></label>
-      {chosen && <details key={chosen.id + ':obs'} className="group rounded-xl border border-neutral-200 bg-white">
+      {chosen && <details key={chosen.id + ':obs'} className="group/obs-panel rounded-xl border border-neutral-200 bg-white">
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2 font-bold text-[#123E59] [&::-webkit-details-marker]:hidden">
           Transmisión para OBS
-          <ChevronDown size={18} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-180" />
+          <ChevronDown size={18} aria-hidden="true" className="shrink-0 transition-transform group-open/obs-panel:rotate-180" />
         </summary>
         <div className="grid gap-3 border-t border-neutral-200 p-3">
           <ObsEntryControls key={chosen.id+':start'} classId={chosen.id} className={chosen.name} eventId={eventId} startOrder />
+          <ObsEntryControls key={chosen.id} classId={chosen.id} className={chosen.name} eventId={eventId} />
           {[
             { title:'Resultados en vivo', path:OBS_PATH, size:jumpOff?OBS_JUMP_OFF_SIZE:OBS_SIZE, preview:'Ver marcador', hint:'Se muestra mientras el vivo está compartido. Aumentá la altura si hay más categorías.' },
           ].map(({title,path,size,preview,hint}) => {
@@ -369,7 +370,6 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
               <p className="mt-2 text-xs text-neutral-600">Fuente de navegador: {size.width} × {size.height} px. {hint}</p>
             </section>;
           })}
-          <ObsEntryControls key={chosen.id} classId={chosen.id} className={chosen.name} eventId={eventId} />
         </div>
       </details>}
       {!classes.length && <p className="text-sm text-neutral-600">No hay pruebas con orden de ingreso publicado.</p>}

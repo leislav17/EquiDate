@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Copy, ExternalLink, Save, Upload } from 'lucide-react';
+import { ChevronDown, Copy, ExternalLink, Save, Upload } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { OBS_START_PATH, OBS_START_SIZE, OBS_START_PAGE_SIZE } from '../../utils/obsStartOrder';
 import { isObsEntryLogo, normalizeObsEntryOptions, obsEntrySourceUrl, sameObsEntryOptions, OBS_ENTRY_SIZE, OBS_ENTRY_TEXT_MAX, OBS_LOGO_BUCKET, OBS_LOGO_MAX_BYTES, obsLogoFilename, obsUploadedLogoChoice, obsUploadedLogoName, obsUploadedLogoPath, type ObsEntryLogo, type ObsEntryOptions } from '../../utils/obsEntry';
@@ -149,8 +149,12 @@ export function ObsEntryControls({classId,className,eventId,startOrder=false}: {
       <Upload size={16} aria-hidden="true"/>{uploading===key?'Adjuntando…':'Adjuntar logo'}
     </button>
   </div>;
-  return <section aria-label={heading} className="rounded-lg border border-neutral-200 p-3">
-    <h2 className="text-sm font-bold text-[#123E59]">{heading}</h2>
+  return <details className="group/obs-settings rounded-lg border border-neutral-200">
+    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-bold text-[#123E59] [&::-webkit-details-marker]:hidden">
+      {heading}
+      <ChevronDown size={18} aria-hidden="true" className="shrink-0 transition-transform group-open/obs-settings:rotate-180" />
+    </summary>
+    <div className="border-t border-neutral-200 p-3">
     <p className="mt-1 text-xs text-neutral-600">Estos ajustes solo cambian lo que se muestra en OBS.</p>
     <div className="mt-3 grid gap-3 sm:grid-cols-2">
       {startOrder?<>
@@ -198,5 +202,7 @@ export function ObsEntryControls({classId,className,eventId,startOrder=false}: {
       <span role="status" className="text-xs font-semibold text-green-700">{copied?'Enlace copiado':''}</span>
     </div>
     <p className="mt-2 text-xs text-neutral-600">Fuente de navegador: {size.width} × {size.height} px. {startOrder?`Muestra hasta ${OBS_START_PAGE_SIZE} binomios por tanda, aunque todavía no haya empezado el vivo.`: 'Cambia con el binomio en pista mientras el vivo está compartido.'} Los cambios guardados se reflejan en el mismo enlace.</p>
-  </section>;
+    </div>
+  </details>;
 }
+

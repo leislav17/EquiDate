@@ -216,7 +216,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
           <section className={card}><h2 className={heading}>Clasificación provisoria</h2>
             {results.isTod && <p className="text-sm text-neutral-600">{results.todUsesOptimal
               ? 'Orden provisorio por faltas y cercanía al tiempo óptimo cuando está disponible.'
-              : 'Orden provisorio por faltas, sin desempatar por tiempo.'}</p>}
+              : 'Orden provisorio por faltas. La clasificación se podrá ver cuando se conozca el tiempo óptimo de la prueba al finalizar la misma.'}</p>}
             {!results.configured && !results.isTod && <p className="text-sm text-neutral-600">Marcas sin puesto: la clasificación automática todavía no está definida para este formato.</p>}
             {!results.groups.length && <p className="text-sm text-neutral-600">Todavía no hay resultados para mostrar.</p>}
             {results.groups.map(group=><div className="mt-4" key={group.label}>

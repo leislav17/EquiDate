@@ -46,7 +46,7 @@ test('RET and ELIM close the same results table by recording order; missing cate
   assert.equal(view.pending.length,0);
 });
 
-test('TOD sorts known faults with no time tie-break or provisional place; unrecorded pairs stay pending',()=>{
+test('TOD without an optimal time sorts by faults then ascending time, without assigning places',()=>{
   const rows=[
     shot('four',4,65),shot('zero-slow',0,72),shot('zero-fast',0,57),
     shot('zero-no-time',0,0,{mark:null}),shot('eight',8,50),
@@ -62,7 +62,7 @@ test('TOD sorts known faults with no time tie-break or provisional place; unreco
   assert.equal(view.isTod,true);
   assert.equal(view.todUsesOptimal,false);
   assert.deepEqual(view.groups[0].ranked.map(r=>[r.key,r.rank,r.first.faults,r.first.seconds]),[
-    ['zero-slow',undefined,0,72],['zero-fast',undefined,0,57],['zero-no-time',undefined,0,null],
+    ['zero-fast',undefined,0,57],['zero-slow',undefined,0,72],['zero-no-time',undefined,0,null],
     ['four',undefined,4,65],['eight',undefined,8,50],
   ]);
   assert.deepEqual(view.pending.map(r=>[r.key,r.reason]),[

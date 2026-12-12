@@ -71,6 +71,13 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     const optimal = optimalFor(row);
     return optimal != null && Number.isFinite(optimal) && optimal > 0;
   };
+  const compareTodProvisional = (a: Row, b: Row) => {
+    const faults = a.first.faults! - b.first.faults!;
+    if (faults) return faults;
+    if (a.first.seconds == null) return b.first.seconds == null ? 0 : 1;
+    if (b.first.seconds == null) return -1;
+    return a.first.seconds - b.first.seconds;
+  };
   const compareTod = (a: Row, b: Row) => {
     const faults = a.first.faults! - b.first.faults!;
     if (faults || !hasOptimal(a) || !hasOptimal(b)) return faults;
@@ -173,7 +180,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
         ranked: [...sortAndRank(finished, 'second'), ...eligible.filter(row => !done.has(row.key))],
         waiting: [], initial: [], terminal: lastRows(eligible.length) };
     }
-    return { label: label || 'Sin categoría', jumping, ranked: isTod ? rankOptimal ? rankBy(eligible.filter(row => complete(row.first) && hasOptimal(row)), compareTod) : [...eligible].sort(compareTod)
+    return { label: label || 'Sin categoría', jumping, ranked: isTod ? rankOptimal ? rankBy(eligible.filter(row => complete(row.first) && hasOptimal(row)), compareTod) : [...eligible].sort(eligible.every(hasOptimal) ? compareTod : compareTodProvisional)
       : isSpecialPhases ? rankBy(eligible, compareSpecialPhases)
       : againstClock ? sortAndRank(eligible, 'first') : eligible,
       waiting: [], initial: [], terminal: lastRows(eligible.length) };

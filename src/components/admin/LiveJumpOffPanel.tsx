@@ -7,12 +7,14 @@ import { type JumpOffEntry } from '../../utils/liveJumpOffEntry';
 type PanelProps = {
   rows: JumpOffEntry[];
   busy: boolean;
+  currentKey: string | null;
+  onTracking: (key: string, checked: boolean) => void;
   blocked: (key: string) => boolean;
   outcome: (key: string) => LiveOutcome | undefined;
   save: (key: string, phase: PhaseWrite) => Promise<boolean>;
 };
 
-export function LiveJumpOffPanel({ rows, busy, blocked, outcome, save }: PanelProps) {
+export function LiveJumpOffPanel({ rows, busy, currentKey, onTracking, blocked, outcome, save }: PanelProps) {
   return <details className="group mt-4 rounded-xl border border-neutral-200 bg-white">
     <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3 font-bold text-[#123E59] focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
       <ChevronDown aria-hidden="true" size={18} className="shrink-0 transition-transform group-open:rotate-180" />
@@ -25,15 +27,15 @@ export function LiveJumpOffPanel({ rows, busy, blocked, outcome, save }: PanelPr
             <th scope="col" className="p-3">Tiempo (seg.)</th><th scope="col" className="p-3">Acción</th></tr>
         </thead>
         <tbody className="block divide-y divide-neutral-200 md:table-row-group">
-          {rows.map(row => <JumpOffRow key={row.key} row={row} busy={busy} blocked={blocked(row.key)} outcome={outcome(row.key)} save={save} />)}
+          {rows.map(row => <JumpOffRow key={row.key} row={row} busy={busy} current={currentKey===row.key} onTracking={checked=>onTracking(row.key,checked)} blocked={blocked(row.key)} outcome={outcome(row.key)} save={save} />)}
         </tbody>
       </table>
     </div> : <p className="border-t border-neutral-200 px-4 py-3 text-sm text-neutral-600">Marcá «Pasa al desempate» en el orden de ingreso para agregar un binomio.</p>}
   </details>;
 }
 
-function JumpOffRow({ row, busy, blocked, outcome, save }: {
-  row: JumpOffEntry; busy: boolean; blocked: boolean; outcome?: LiveOutcome; save: PanelProps['save'];
+function JumpOffRow({ row, busy, current, onTracking, blocked, outcome, save }: {
+  row: JumpOffEntry; busy: boolean; current: boolean; onTracking: (checked: boolean) => void; blocked: boolean; outcome?: LiveOutcome; save: PanelProps['save'];
 }) {
   const [draft, setDraft] = useState<{ faults: string; seconds: string } | null>(null);
   const [invalid, setInvalid] = useState('');
@@ -58,10 +60,15 @@ function JumpOffRow({ row, busy, blocked, outcome, save }: {
       setInvalid(error instanceof Error ? error.message : 'Revisá las faltas y el tiempo.');
     } finally {setSaving(false);}
   };
-  return <tr data-jump-off-key={row.key} className="grid grid-cols-2 gap-2 p-3 md:table-row md:p-0">
+  return <tr data-jump-off-key={row.key} className={`grid grid-cols-2 gap-2 p-3 md:table-row md:p-0 ${current ? 'bg-rose-50' : ''}`}>
     <td className="col-span-2 min-w-0 md:p-3">
       <span className="uppercase block font-bold break-words text-[#123E59]">{row.label ? `(${row.label}) ` : ''}{row.rider}</span>
       <span className="uppercase block break-words font-bold italic text-neutral-600">{row.horse}</span>
+      <label className="inline-flex min-h-9 items-center gap-2 text-xs font-bold text-[#123E59] has-[:disabled]:opacity-50">
+        <input type="checkbox" checked={current} disabled={busy || saving || (!current && (!row.completedFirst || row.absent || blocked))}
+          onChange={e=>onTracking(e.target.checked)} aria-label={`En pista en el desempate: ${row.rider}`} className="size-4 accent-[#A61E4D]"/>
+        En pista
+      </label>
       {!row.completedFirst && <span className="block text-xs text-neutral-600">Guardá primero el recorrido inicial.</span>}
       {row.absent && <span className="block text-xs text-neutral-600">No se presentó.</span>}
       {blocked && <span className="block text-xs text-neutral-600">El recorrido inicial tiene un estado especial.</span>}

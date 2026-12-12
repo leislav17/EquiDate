@@ -386,6 +386,13 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
         </div>
         {jumpOff && <LiveJumpOffPanel key={chosen.id} rows={liveJumpOffEntries(chosen,ordered)}
           busy={busy!==null || outcomeState?.classId!==classId}
+          currentKey={chosen.manualTracking?.current_manual_id ? 'm:'+chosen.manualTracking.current_manual_id
+            : chosen.tracking?.current_position != null ? 'p:'+chosen.tracking.current_position : null}
+          onTracking={(key,checked)=>{
+            const action=checked?'current':'clear';
+            if(key.startsWith('m:')) void setManualTracking(key.slice(2),action);
+            else void setTracking(Number(key.slice(2)),action);
+          }}
           blocked={key=>outcomes.some(o=>o.entry_key===key&&o.part===1)}
           outcome={key=>existingOutcome(key,2)}
           save={(key,second)=>savePhases(key,null,second)}/>}

@@ -17,6 +17,7 @@ import { SponsorSection } from './SponsorSection';
 type Snapshot = {
   finishedAt: string | null;
   maintenance: boolean;
+  stopped?: boolean;
   entries: StandingsEntry[];
   current?: StandingsEntry;
   outcomes: LiveOutcome[];
@@ -44,7 +45,7 @@ async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecon
     supabase.from('live_second_round_qualifiers').select('entry_key').eq('class_id',classId).abortSignal(signal),
     supabase.from('live_time_limits').select('settings').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('live_result_outcomes').select('entry_key,part,status,known_faults,recorded_order').eq('class_id',classId).abortSignal(signal),
-    supabase.from('live_track_maintenance').select('class_id').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+    supabase.from('live_track_maintenance').select('mode').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     qualifiedSecond ? id
       ? supabase.from('live_combined_order').select('entries').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal).maybeSingle()
       : supabase.from('live_manual_only_order').select('entries').eq('class_id',classId).abortSignal(signal).maybeSingle()
@@ -69,7 +70,7 @@ async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecon
   ).flatMap(key => { const row = byKey.get(key); return row ? [row] : []; }) : unsortedEntries;
   const currentKey = manualTracking.data?.current_manual_id ? 'm:'+manualTracking.data.current_manual_id
     : tracking.data?.current_position != null ? 'p:'+tracking.data.current_position : null;
-  return { status: 'live', snapshot: { maintenance:!!maintenance.data, finishedAt:snap.data.finished_at ?? null, entries, current:entries.find(row=>row.key===currentKey && !row.absent),
+  return { status: 'live', snapshot: { maintenance:!!maintenance.data, stopped:maintenance.data?.mode==='stopped', finishedAt:snap.data.finished_at ?? null, entries, current:entries.find(row=>row.key===currentKey && !row.absent),
     outcomes:(outcomes.data ?? []) as LiveOutcome[], limits:limit.data?.settings ?? {},
     doubleRoundOrder: secondOrder.data?.entries,
     qualificationLimits: readQualificationLimits(qualificationLimits.data?.limits) } };
@@ -261,7 +262,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
           </button>
           <span className="ml-2 text-sm text-neutral-700" role="status">{copiedClass === classId ? 'Enlace copiado' : ''}</span>
           {!snap.finishedAt && (snap.maintenance
-            ? <LiveTrackStatus maintenance={true} />
+            ? <LiveTrackStatus maintenance={true} stopped={snap.stopped} />
             : snap.current && <section className={card+' bg-rose-50'}>
                 <h2 className={heading}>En pista</h2>
                 <ResultsRows rows={[{...snap.current, first: emptyScore, second: emptyScore}]} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC} current/>

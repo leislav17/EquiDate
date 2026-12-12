@@ -1,3 +1,4 @@
+import { isLiveTrackState, liveTrackStateLabel, type LiveTrackState } from '../../utils/liveTrackState';
 import { ObsEntryControls } from './ObsEntryControls';
 import { LiveJumpOffPanel } from './LiveJumpOffPanel';
 import { liveJumpOffEntries } from '../../utils/liveJumpOffEntry';
@@ -30,7 +31,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
   const [classId,setClassId]=useState('');
   const [query,setQuery]=useState('');
   const [statusDrafts, setStatusDrafts] = useState<Record<string, OutcomeChoice>>({});
-  const [trackStatus,setTrackStatus]=useState<{classId:string;active:boolean}|null>(null);
+  const [trackStatus,setTrackStatus]=useState<{classId:string;state:LiveTrackState}|null>(null);
   const [trackBusy,setTrackBusy]=useState(false);
   const [outcomeState,setOutcomeState]=useState<{classId:string;rows:LiveOutcome[]}|null>(null);
   const [drafts,setDrafts]=useState<Record<number,{faults:string;seconds:string;secondFaults:string;secondSeconds:string}>>({});
@@ -68,23 +69,23 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     let active=true;
     void (async()=>{
       try {
-        const { data,error }=await supabase.rpc('equidate_live_track_maintenance',{target_class:classId});
+        const { data,error }=await supabase.rpc('equidate_live_track_state',{target_class:classId});
         if(!active) return;
-        if(error || typeof data!=='boolean') throw new Error('maintenance read failed');
-        setTrackStatus({classId,active:data});
-      } catch {if(active) setError('No se pudo consultar el acondicionamiento de pista.');}
+        if(error || !isLiveTrackState(data)) throw new Error('maintenance read failed');
+        setTrackStatus({classId,state:data});
+      } catch {if(active) setError('No se pudo consultar el estado de la pista.');}
     })();
     return ()=>{active=false;};
   },[classId,started]);
-  const toggleTrackMaintenance=async()=>{
+  const setTrackState=async(state:LiveTrackState)=>{
     if(!currentTrackStatus || trackBusy) return;
     setTrackBusy(true);setError('');setMessage('');
     try {
-      const { data,error }=await supabase.rpc('equidate_live_track_maintenance',{target_class:classId,new_state:!currentTrackStatus.active});
-      if(error || typeof data!=='boolean') throw new Error('maintenance write failed');
-      setTrackStatus({classId,active:data});
-      setMessage(data?'Acondicionamiento de pista activado.':'Prueba reanudada.');
-    } catch {setError('No se pudo cambiar el acondicionamiento de pista. Intentá nuevamente.');}
+      const { data,error }=await supabase.rpc('equidate_live_track_state',{target_class:classId,new_state:state});
+      if(error || !isLiveTrackState(data)) throw new Error('maintenance write failed');
+      setTrackStatus({classId,state:data});
+      setMessage(data==='active'?'Prueba reanudada.':liveTrackStateLabel(data)+'.');
+    } catch {setError('No se pudo cambiar el estado de la pista. Intentá nuevamente.');}
     finally {setTrackBusy(false);}
   };
 
@@ -369,7 +370,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
               <p className="mt-2 text-xs text-neutral-600">Fuente de navegador: {size.width} × {size.height} px. {hint}</p>
             </section>;
           })}
-          <ObsEntryControls key={chosen.id} classId={chosen.id} className={chosen.name} />
+          <ObsEntryControls key={chosen.id} classId={chosen.id} className={chosen.name} eventId={eventId} />
         </div>
       </details>}
       {!classes.length && <p className="text-sm text-neutral-600">No hay pruebas con orden de ingreso publicado.</p>}
@@ -380,14 +381,16 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
             <button type="button" disabled={visibilityBusy} onClick={()=>void toggleVisibility()} className={chosen.publicVisible ? liveActionButton+' bg-[#A61E4D] hover:bg-[#85163c]' : liveBlueButton}>
               {visibilityBusy?'Guardando…':chosen.publicVisible?'Dejar de compartir resultados en vivo':'Volver a compartir resultados en vivo'}
             </button>
-            <button type="button" disabled={!currentTrackStatus || trackBusy} onClick={()=>void toggleTrackMaintenance()} className={liveBlueButton}>
-              {currentTrackStatus?.active ? <Play size={16} className="shrink-0" aria-hidden="true" /> : <Pause size={16} className="shrink-0" aria-hidden="true" />}
-              {currentTrackStatus?.active ? 'Reanudar prueba' : 'Acondicionamiento de pista'}
-            </button>
+            {(['maintenance','stopped'] as const).map(state=><button key={state} type="button"
+              disabled={!currentTrackStatus||trackBusy} aria-pressed={currentTrackStatus?.state===state}
+              onClick={()=>void setTrackState(currentTrackStatus?.state===state?'active':state)} className={liveBlueButton}>
+              {currentTrackStatus?.state===state?<Play size={16} aria-hidden="true"/>:<Pause size={16} aria-hidden="true"/>}
+              {currentTrackStatus?.state===state?'Reanudar prueba':liveTrackStateLabel(state)}
+            </button>)}
             <LiveFinishControl key={chosen.id} eventId={eventId} classId={chosen.id} toolbarButtonClass={liveBlueButton}/>
           </div>
           <p className="mt-2 text-sm text-neutral-600">{chosen.publicVisible?'Los resultados en vivo son visibles en el sitio público.':'Los resultados en vivo no se comparten. Los datos siguen guardados.'}</p>
-          {currentTrackStatus?.active && <p role="status" className="text-sm font-semibold text-[#A61E4D]">Acondicionamiento activo</p>}
+          {currentTrackStatus && currentTrackStatus.state!=='active' && <p role="status" className="text-sm font-semibold text-[#A61E4D]">{liveTrackStateLabel(currentTrackStatus.state)}</p>}
         </div>
         <LiveTimeLimitsForm key={chosen.id} eventId={eventId} classId={chosen.id} tableC={tableC} onLimitsChange={onLimitsChange}
           height={chosen.catalog?.heightCm ?? liveClassHeight(chosen.name, chosen.description)}

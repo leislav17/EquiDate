@@ -2,6 +2,8 @@ export const OBS_ENTRY_PATH = '/obs/zocalo/';
 export const OBS_ENTRY_SIZE = { width: 1920, height: 1080 };
 export const OBS_ENTRY_REFRESH_MS = 3000;
 export const OBS_ENTRY_TEXT_MAX = 80;
+export const OBS_LOGO_BUCKET = 'obs-logos';
+export const OBS_LOGO_MAX_BYTES = 2 * 1024 * 1024;
 
 export type ObsEntryOptions = { title: string; categories: string; broadcaster: string; club: string };
 export type ObsEntryPair = { rider: string; horse: string; category?: string | null };
@@ -11,10 +13,33 @@ const empty = (): ObsEntryOptions => ({ title: '', categories: '', broadcaster: 
 const text = (x: unknown) => typeof x==='string' ? Array.from(x.replace(/\s+/g,' ').trim()).slice(0, OBS_ENTRY_TEXT_MAX).join('') : '';
 const id = (x: unknown) => typeof x==='string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x) ? x.toLowerCase() : '';
 
+const uploadPrefix = 'archivo:';
+const filenamePattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}--[a-z0-9-]{1,48}\.png$/;
+export function obsUploadedLogoFilename(choice: string): string {
+  const value=choice.startsWith(uploadPrefix)?choice.slice(uploadPrefix.length):'';
+  return filenamePattern.test(value)?value:'';
+}
+export function obsUploadedLogoChoice(filename: string): string {
+  return filenamePattern.test(filename)?uploadPrefix+filename:'';
+}
+export function obsUploadedLogoPath(eventId: string, choice: string): string {
+  const file=obsUploadedLogoFilename(choice);
+  return id(eventId)&&file?id(eventId)+'/'+file:'';
+}
+export function obsLogoFilename(fileName: string, nonce: string): string {
+  const stem=fileName.replace(/\.[^.]+$/,'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/[^a-z0-9]+/g,'-').slice(0,48).replace(/^-+|-+$/g,'')||'logo';
+  return id(nonce)?id(nonce)+'--'+stem+'.png':'';
+}
+export function obsUploadedLogoName(filename:string):string {
+  return filenamePattern.test(filename)?filename.split('--')[1].slice(0,-4).replace(/-/g,' '):'';
+}
+const logoChoice = (x:unknown) => typeof x==='string'&&obsUploadedLogoFilename(x)?x:id(x);
+
 export function normalizeObsEntryOptions(input: unknown): ObsEntryOptions {
   if (!input || typeof input !== 'object') return empty();
   const {title,categories,broadcaster,club} = input as Partial<ObsEntryOptions>;
-  return {title:text(title),categories:text(categories),broadcaster:id(broadcaster),club:id(club)};
+  return {title:text(title),categories:text(categories),broadcaster:logoChoice(broadcaster),club:logoChoice(club)};
 }
 
 export function readObsEntryOptions(params: URLSearchParams): ObsEntryOptions {

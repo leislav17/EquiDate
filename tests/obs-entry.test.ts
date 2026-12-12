@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isObsEntryLogo, normalizeObsEntryOptions, obsEntryActivePair, obsEntryLabels, obsEntryUrl, readObsEntryOptions } from '../src/utils/obsEntry.ts';
+import { isObsEntryLogo, normalizeObsEntryOptions, obsEntryActivePair, obsEntryLabels, obsEntryUrl, obsLogoFilename, obsUploadedLogoChoice, obsUploadedLogoPath, readObsEntryOptions } from '../src/utils/obsEntry.ts';
 
 const classId='de96a7ca-0f26-4648-a4c5-81732f13b6ca';
 const logo='abca7bdc-0f26-4648-a4c5-81732f13b6ca';
@@ -33,4 +33,14 @@ test('numbered and manual pairs advance, unmark, and ignore absences',()=>{
   assert.equal(obsEntryActivePair([p,q],[m],{current_position:1,no_shows:[1]},null),null);
   assert.equal(obsEntryActivePair([p,q],[m],{current_position:null},null),null);
   assert.equal(obsEntryActivePair([p,q],[],{current_position:2},{current_manual_id:logo}),null);
+});
+test('an uploaded logo stays in its contest and survives copying the source link',()=>{
+  const file=obsLogoFilename('Escudo Núñez & Cía.WEBP',logo);
+  assert.equal(file,logo+'--escudo-nunez-cia.png');
+  const selection=obsUploadedLogoChoice(file);
+  const url=obsEntryUrl('https://test.example',classId,{title:'',categories:'',broadcaster:'',club:selection});
+  assert.equal(readObsEntryOptions(url.searchParams).club,selection);
+  assert.equal(obsUploadedLogoPath(classId,selection),classId+'/'+file);
+  assert.equal(obsUploadedLogoPath('../otro',selection),'');
+  assert.equal(obsUploadedLogoPath(classId,'archivo:../'+file),'');
 });

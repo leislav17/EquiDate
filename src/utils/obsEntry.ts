@@ -58,6 +58,18 @@ export function obsEntryUrl(origin: string, classId: string, draft: ObsEntryOpti
   return url;
 }
 
+export function obsEntrySourceUrl(origin:string,classId:string,preview=false):URL {
+  return obsEntryUrl(origin,classId,empty(),preview);
+}
+
+export function sameObsEntryOptions(a:ObsEntryOptions,b:ObsEntryOptions):boolean {
+  return a.title===b.title&&a.categories===b.categories&&a.broadcaster===b.broadcaster&&a.club===b.club;
+}
+
+export function effectiveObsEntryOptions(saved:unknown,legacy:ObsEntryOptions):ObsEntryOptions {
+  return saved==null?legacy:normalizeObsEntryOptions(saved);
+}
+
 export function obsEntryLabels(opts: ObsEntryOptions, className: string, category: string) {
   return { title: opts.title || className.trim(), categories: (opts.categories || category).toLocaleUpperCase('es-AR') };
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isObsEntryLogo, normalizeObsEntryOptions, obsEntryActivePair, obsEntryLabels, obsEntryUrl, obsLogoFilename, obsUploadedLogoChoice, obsUploadedLogoPath, readObsEntryOptions } from '../src/utils/obsEntry.ts';
+import { isObsEntryLogo, normalizeObsEntryOptions, obsEntryActivePair, effectiveObsEntryOptions, obsEntryLabels, obsEntrySourceUrl, obsEntryUrl, obsLogoFilename, obsUploadedLogoChoice, obsUploadedLogoPath, readObsEntryOptions } from '../src/utils/obsEntry.ts';
 
 const classId='de96a7ca-0f26-4648-a4c5-81732f13b6ca';
 const logo='abca7bdc-0f26-4648-a4c5-81732f13b6ca';
@@ -43,4 +43,12 @@ test('an uploaded logo stays in its contest and survives copying the source link
   assert.equal(obsUploadedLogoPath(classId,selection),classId+'/'+file);
   assert.equal(obsUploadedLogoPath('../otro',selection),'');
   assert.equal(obsUploadedLogoPath(classId,'archivo:../'+file),'');
+});
+test('saved values, including a reset, override any legacy link without changing the new source URL',()=>{
+  const legacy=readObsEntryOptions(new URLSearchParams({prueba:'Texto viejo',categorias:'Segunda'}));
+  const empty=normalizeObsEntryOptions(null);
+  assert.deepEqual(effectiveObsEntryOptions(null,legacy),legacy);
+  assert.deepEqual(effectiveObsEntryOptions(empty,legacy),empty);
+  assert.equal(effectiveObsEntryOptions({...empty,title:'Texto nuevo'},legacy).title,'Texto nuevo');
+  assert.equal(obsEntrySourceUrl('https://test.example',classId).href,'https://test.example/obs/zocalo/'+classId);
 });

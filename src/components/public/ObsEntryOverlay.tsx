@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { publicLiveRiderName } from '../../utils/publicLiveNames';
-import { isObsEntryLogo, obsEntryActivePair, obsEntryLabels, OBS_ENTRY_REFRESH_MS, OBS_LOGO_BUCKET, obsUploadedLogoPath, obsUploadedLogoFilename, obsUploadedLogoName, readObsEntryOptions, type ObsEntryLogo, type ObsEntryPair } from '../../utils/obsEntry';
+import { effectiveObsEntryOptions, sameObsEntryOptions, isObsEntryLogo, obsEntryActivePair, obsEntryLabels, OBS_ENTRY_REFRESH_MS, OBS_LOGO_BUCKET, obsUploadedLogoPath, obsUploadedLogoFilename, obsUploadedLogoName, readObsEntryOptions, type ObsEntryLogo, type ObsEntryPair } from '../../utils/obsEntry';
 import { isLiveTrackState, liveTrackStateLabel, type LiveTrackState } from '../../utils/liveTrackState';
 import './obsEntry.css';
 
@@ -62,7 +62,32 @@ function FitCopy({children,layoutKey}: {children:ReactNode;layoutKey:string}) {
 
 export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:boolean}) {
   const reducedMotion=useReducedMotion();
-  const [opts]=useState(()=>readObsEntryOptions(new URLSearchParams(window.location.search)));
+  const [legacyOpts]=useState(()=>readObsEntryOptions(new URLSearchParams(window.location.search)));
+  const [opts,setOpts]=useState(legacyOpts);
+  useEffect(()=>{
+    if(!classId||!isSupabaseConfigured())return;
+    let active=true;
+    let timer:ReturnType<typeof setTimeout>;
+    let controller:AbortController|undefined;
+    const run=async()=>{
+      controller=new AbortController();
+      const deadline=setTimeout(()=>controller?.abort(),7000);
+      try{
+        const {data,error}=await supabase.from('obs_entry_settings').select('settings')
+          .eq('class_id',classId).abortSignal(controller.signal).maybeSingle();
+        if(active&&!error){
+          const next=effectiveObsEntryOptions(data?.settings,legacyOpts);
+          setOpts(previous=>sameObsEntryOptions(previous,next)?previous:next);
+        }
+      }catch{/* keep the last saved display through transient outages */}
+      finally{
+        clearTimeout(deadline);
+        if(active)timer=setTimeout(()=>void run(),OBS_ENTRY_REFRESH_MS);
+      }
+    };
+    void run();
+    return ()=>{active=false;clearTimeout(timer);controller?.abort();};
+  },[classId,legacyOpts]);
   const canDemo=preview && import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/,'')===TEST_PROJECT;
   const [demo,setDemo]=useState<number|null>(()=>canDemo&&new URLSearchParams(window.location.search).has('simular')?0:null);
   const [demoTrack,setDemoTrack]=useState<LiveTrackState>('active');

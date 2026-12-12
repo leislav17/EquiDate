@@ -7,6 +7,33 @@ import { dressageFinalKey, publishedResults, resultPdf, resultColumnGroups, type
 import { resultDisplayColumns, resultDisplayValue } from '../../utils/resultDisplay';
 import { DressageResultRows } from './DressageResultRows';
 import { SponsorSection } from './SponsorSection';
+import { resultPlaqueData, type ResultPlaque, type ResultPlaqueContext } from '../../utils/resultPlaque';
+
+function PlaqueDownload({ plaque }: { plaque: ResultPlaque }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function download() {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const { downloadResultPlaque } = await import('../../utils/renderResultPlaque');
+      await downloadResultPlaque(plaque);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <>
+    <button type="button" aria-label={`Descargar placa PNG de ${plaque.rider} y ${plaque.horse}`} title="Descargar placa PNG"
+      aria-busy={busy} disabled={busy} onClick={() => void download()}
+      className="absolute -right-2.5 -top-3.5 inline-flex h-11 w-11 items-center justify-center rounded-md text-neutral-500 hover:text-[#123E59] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[#123E59] disabled:opacity-50">
+      <Download size={13} aria-hidden="true" />
+    </button>
+    {failed && <p role="alert" className="text-xs font-medium text-[#A61E4D]">No se pudo descargar. Probá de nuevo.</p>}
+  </>;
+}
 
 export function ResultDetailsPanel({ details = {} }: { details?: ResultDetails }) {
   if (!details.definition && !details.height && !details.allowedTime && !details.optimalTime && !details.rounds?.length) return null;
@@ -18,12 +45,12 @@ export function ResultDetailsPanel({ details = {} }: { details?: ResultDetails }
   </div>;
 }
 
-export function ResultRows({ entries, columns }: { entries: ResultEntry[]; columns: ResultColumn[] }) {
+export function ResultRows({ entries, columns, plaqueContext }: { entries: ResultEntry[]; columns: ResultColumn[]; plaqueContext?: ResultPlaqueContext }) {
   if (columns.some(col => col.key === dressageFinalKey)) return <DressageResultRows entries={entries} columns={columns} />;
-  return <JumpingResultRows entries={entries} columns={columns} />;
+  return <JumpingResultRows entries={entries} columns={columns} plaqueContext={plaqueContext} />;
 }
 
-function JumpingResultRows({ entries, columns: sourceColumns }: { entries: ResultEntry[]; columns: ResultColumn[] }) {
+function JumpingResultRows({ entries, columns: sourceColumns, plaqueContext }: { entries: ResultEntry[]; columns: ResultColumn[]; plaqueContext?: ResultPlaqueContext }) {
   const columns = resultDisplayColumns(sourceColumns.filter(col => col.key !== 'award'));
   const awards = entries.flatMap(row => {
     const award = row.values?.award?.trim();
@@ -68,11 +95,13 @@ function JumpingResultRows({ entries, columns: sourceColumns }: { entries: Resul
           <th scope="col" rowSpan={grouped ? 2 : 1} className="result-person result-frozen-heading"><span>Jinete / Caballo</span><span className="block text-[9px] sm:text-[10px] font-normal text-white/75 mt-0.5">Club · Categoría</span></th>
           {groups.map((group,i) => group.label ? <th key={i} scope="colgroup" colSpan={group.columns.length} className="result-group-heading">{group.label}</th> : <Fragment key={i}>{group.columns.map(col => header(col, grouped ? 2 : 1))}</Fragment>)}
         </tr>{grouped && <tr>{groups.filter(g => g.label).flatMap(g => g.columns).map(col => header(col))}</tr>}</thead>
-        <tbody>{entries.map((row, index) => <tr key={row.position} className={`group ${index > 0 && competitionCategoryLabel(row.category).toLocaleLowerCase() !== competitionCategoryLabel(entries[index - 1].category).toLocaleLowerCase() ? 'result-category-start' : ''}`}>
+        <tbody>{entries.map((row, index) => {
+          const plaque = plaqueContext ? resultPlaqueData(plaqueContext, row) : null;
+          return <tr key={row.position} className={`group ${index > 0 && competitionCategoryLabel(row.category).toLocaleLowerCase() !== competitionCategoryLabel(entries[index - 1].category).toLocaleLowerCase() ? 'result-category-start' : ''}`}>
           <td className={`result-place result-frozen-cell tabular-nums ${row.qualified === true ? 'text-[#A61E4D] font-bold' : 'text-neutral-500'}`} aria-label={row.qualified === true ? `Puesto ${row.rank || ''}, clasificado` : undefined}>{row.rank || ''}</td>
-          <td className="result-person result-frozen-cell"><div className="grid gap-y-0.5"><p className="uppercase font-bold text-[#123E59] [overflow-wrap:anywhere]">{row.rider}</p><p className="uppercase text-neutral-700 [overflow-wrap:anywhere]">{row.horse}</p>{(row.club || row.category) && <p className="uppercase mt-0.5 text-[10px] sm:text-[11px] text-neutral-500 [overflow-wrap:anywhere]">{row.club}{row.club && row.category ? ' · ' : ''}{competitionCategoryLabel(row.category)}</p>}</div></td>
+          <td className="result-person result-frozen-cell"><div className="grid gap-y-0.5"><div className="relative"><p className={`uppercase font-bold text-[#123E59] [overflow-wrap:anywhere] ${plaque ? 'pr-8' : ''}`}>{row.rider}</p>{plaque && <PlaqueDownload plaque={plaque} />}</div><p className="uppercase text-neutral-700 [overflow-wrap:anywhere]">{row.horse}</p>{(row.club || row.category) && <p className="uppercase mt-0.5 text-[10px] sm:text-[11px] text-neutral-500 [overflow-wrap:anywhere]">{row.club}{row.club && row.category ? ' · ' : ''}{competitionCategoryLabel(row.category)}</p>}</div></td>
           {columns.map(col => <td key={col.key} className="result-metric-cell tabular-nums" title={col.label}>{value(row, col.key)}</td>)}
-        </tr>)}</tbody>
+        </tr>; })}</tbody>
       </table>
     </div>
     {awards.length > 0 && <div className="rounded-b-xl border-x border-b border-neutral-200 px-4 py-3">
@@ -93,6 +122,7 @@ export function ResultsView({ classId }: { classId: string }) {
   const [search, setSearch] = useState('');
   const canonicalNames = useCanonicalRiderNames();
   const entry = classes.find(c => c.id === classId);
+  const eventName = events.find(e => e.id === entry?.eventId)?.name;
   const result = publishedResults(classId, resultHeads, resultVersions);
   const pdf = resultPdf(documents, classId);
   const query = search.trim().toLocaleLowerCase();
@@ -113,7 +143,7 @@ export function ResultsView({ classId }: { classId: string }) {
       <ResultDetailsPanel details={result.details} />
       <h2 className="font-semibold mt-5">Resultados <span className="font-normal text-neutral-500">· {result.entries.length} participantes</span></h2>
       <label className="flex items-center gap-2 border border-neutral-200 rounded-lg px-3 mt-5 mb-3"><Search size={18} className="text-neutral-400" /><input aria-label="Buscar en resultados" placeholder="Buscar jinete, caballo o club" className="min-h-11 w-full min-w-0 bg-transparent text-sm" value={search} onChange={e => setSearch(e.target.value)} /></label>
-      <ResultRows entries={rows} columns={result.columns} />
+      <ResultRows entries={rows} columns={result.columns} plaqueContext={eventName ? { eventName, className: entry.name, classNumber: entry.number } : undefined} />
       {!result.entries.length && <p className="py-8 text-neutral-500">Resultados publicados sin participantes.</p>}
       {!!result.entries.length && !rows.length && <p className="py-8 text-neutral-500">No hay coincidencias.</p>}
     </>}

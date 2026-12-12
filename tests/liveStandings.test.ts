@@ -177,3 +177,29 @@ test('1D ranks a sole clear first, then reserves the clear places on a second cl
   assert.deepEqual(after[0].initial.map(r=>[r.key,r.rank]),[['four',3],['eight',4]]);
   assert.deepEqual(after[1].ranked.map(r=>[r.key,r.rank]),[['other-category',1]]);
 });
+
+test('DR second-round entry queue reverses first-round total faults and elapsed time, and preserves ties', () => {
+  const rows = [
+    shot('clear',0,50,{qualified:true}),
+    shot('slow-four',4,65,{qualified:true},[0,44]),
+    shot('fast-four-a',4,60,{qualified:true}),
+    shot('unselected',12,60),
+    shot('fast-four-b',4,60,{qualified:true}),
+    shot('time-faults',0,75.2,{qualified:true}),
+    shot('not-yet',0,null,{qualified:true}),
+    shot('absent',12,60,{qualified:true,absent:true}),
+    shot('no-initial-mark',0,55,{qualified:true}),
+    shot('retired-second',0,52,{qualified:true}),
+  ];
+  const view = liveStandings({name:'1,20 m · DR', liveFormat:'double_round'},rows,[
+    {entry_key:'no-initial-mark',part:1,status:'retired',known_faults:null},
+    {entry_key:'retired-second',part:2,status:'retired',known_faults:null},
+  ],{'1':{sharedAllowed:70}});
+  assert.deepEqual(view.secondRoundOrder.map(row=>[row.key,row.first.faults,row.rank]), [
+    ['time-faults',6,undefined], ['slow-four',4,undefined], ['fast-four-a',4,undefined],
+    ['fast-four-b',4,undefined], ['retired-second',0,undefined], ['clear',0,undefined],
+  ]);
+  assert.equal(view.secondRoundOrder[1].second.seconds,44);
+  assert.equal(view.secondRoundOrder[4].second.status,'retired');
+  assert.equal(liveStandings({name:'1,20 m · 1D'},rows,[],{}).secondRoundOrder.length,0);
+});

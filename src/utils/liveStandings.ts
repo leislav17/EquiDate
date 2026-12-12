@@ -38,6 +38,7 @@ const compareSpecialPhases = (a: Row, b: Row) =>
 export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes: LiveOutcome[], limits: LiveTimeLimits, { rankOptimal = false }: { rankOptimal?: boolean } = {}) {
   const { jumpOff, qualifiedSecond, twoPhases, specialPhases: isSpecialPhases,
     regularPhases: isRegularPhases, firstTimeOptional } = liveParts(rules);
+  const doubleRound = qualifiedSecond && !jumpOff;
   const behavior = rules.catalog?.definition.behavior;
   // Unknown first time is not a fabricated time or a time penalty.
   const firstComplete = (score: LiveScore) => complete(score) ||
@@ -146,7 +147,15 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   for (const [key, group] of terminal) {
     if (!groups.has(key)) groups.set(key, { label: group.label, rows: [] });
   }
-  return { labels, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || isRegularPhases || jumpOff || againstClock, pending, groups: [...groups].map(([key, {label, rows}]) => {
+  // This is the order of entry for round two, not the overall classification.
+  // Sort on the same first-round totals shown publicly (including any time faults).
+  const secondRoundOrder = doubleRound ? entries.flatMap<Row>(entry => {
+    if (!entry.qualified || entry.absent) return [];
+    const first = score(entry, 1);
+    if (!complete(first)) return [];
+    return [{ ...entry, category: category(entry), first, second: score(entry, 2) }];
+  }).sort((a, b) => b.first.faults! - a.first.faults! || b.first.seconds! - a.first.seconds!) : [];
+  return { labels, secondRoundOrder, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || isRegularPhases || jumpOff || againstClock, pending, groups: [...groups].map(([key, {label, rows}]) => {
     const selected = entries.filter(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label));
     const jumping = jumpOff && selected.some(row => attempted(score(row, 2)));
     const eligible = rows.filter(row => isTod ? row.first.faults != null : firstComplete(row.first));

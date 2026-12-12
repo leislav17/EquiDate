@@ -12,9 +12,10 @@ type Props = {
   categories: (string | undefined)[];
   firstLabel: string;
   secondLabel?: string;
+  onLimitsChange?: (classId: string, limits: LiveTimeLimits) => void;
 };
 
-export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, categories, firstLabel, secondLabel }: Props) {
+export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, categories, firstLabel, secondLabel, onLimitsChange }: Props) {
   const [saved, setSaved] = useState<LiveTimeLimits | null>(null);
   const [draft, setDraft] = useState<LiveTimeLimits>({});
   const [error, setError] = useState('');
@@ -33,10 +34,11 @@ export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, cat
         }
         setSaved(data);
         setDraft(data);
+        onLimitsChange?.(classId, data ?? {});
         setError('');
       });
     return () => { active = false; };
-  }, [eventId, classId, reload]);
+  }, [eventId, classId, reload, onLimitsChange]);
 
   const parts: [Part, string][] = [['1', firstLabel]];
   if (secondLabel) parts.push(['2', secondLabel]);
@@ -80,6 +82,7 @@ export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, cat
       }
       setSaved(data);
       setDraft(data);
+      onLimitsChange?.(classId, data ?? {});
       setMessage('Tiempos guardados. Se actualizaron las faltas por tiempo.');
     } catch {
       setError('No se pudieron guardar los tiempos. Volvé a intentar.');

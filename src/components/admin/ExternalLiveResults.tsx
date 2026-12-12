@@ -2,15 +2,15 @@ import { LiveJumpOffPanel } from './LiveJumpOffPanel';
 import { liveJumpOffEntries } from '../../utils/liveJumpOffEntry';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { LiveOutcomeControl, phaseWrite, type PhaseWrite, type MarkDraft, type OutcomeChoice } from './LiveOutcomeControl';
-import { type LiveOutcome } from '../../utils/liveStandings';
+import { liveStandings, type LiveOutcome } from '../../utils/liveStandings';
 import { LiveQualificationForm } from './LiveQualificationForm';
 import { qualificationCategories } from '../../utils/liveQualificationLimits';
 import { LiveTimeLimitsForm } from './LiveTimeLimitsForm';
-import { liveClassHeight } from '../../utils/liveTimeLimits';
+import { liveClassHeight, type LiveTimeLimits } from '../../utils/liveTimeLimits';
 import {ManualLiveRow} from './ManualLiveRow';
 import {ManualEntryForm, type LiveEntryEdit} from './ManualEntryForm';
 import {type ManualEntry} from '../../utils/liveMatches';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, Copy, ExternalLink, GripVertical, Pencil, Play, Pause, Plus, Trash2 } from 'lucide-react';
 import { LiveFinishControl } from './LiveFinishControl';
 import { supabase } from '../../lib/supabase';
@@ -264,7 +264,20 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     onPointerDown={e=>{if(busy!==null)return; tableRegion.current?.setPointerCapture(e.pointerId); drag.current={position:key,target:key,startX:e.clientX,startY:e.clientY,moved:false};}}
     onKeyDown={e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();const target=ordered[index+(e.key==='ArrowUp'?-1:1)];if(target)void move(key,target);}}}><GripVertical aria-hidden="true" size={20}/></button>;
   const { jumpOff, qualifiedSecond: isDouble, twoPhases, firstTimeOptional } = liveParts(chosen ?? {});
-  const inlineSecond = twoPhases && !jumpOff;
+  const inlineSecond = twoPhases && !isDouble;
+  const [orderTimeLimits, setOrderTimeLimits] = useState<{ classId: string; limits: LiveTimeLimits } | null>(null);
+  const onLimitsChange=useCallback((id:string,limits:LiveTimeLimits)=>setOrderTimeLimits({classId:id,limits}),[]);
+  const roundRows = chosen && isDouble ? liveJumpOffEntries(chosen,ordered) : [];
+  if (chosen && isDouble && !jumpOff && roundRows.length) {
+    const participantByPosition = new Map(chosen.entries.map(row=>[String(row.position),row]));
+    const manualById = new Map((chosen.manual??[]).map(row=>[row.id,row]));
+    const scored = liveStandings(chosen, roundRows.map(row=>({
+      ...row, qualified:true, category:row.key.startsWith('m:')
+        ? manualById.get(row.key.slice(2))?.category : participantByPosition.get(row.key.slice(2))?.category,
+    })),outcomes,orderTimeLimits?.classId===chosen.id ? orderTimeLimits.limits : {}).secondRoundOrder;
+    const index = new Map(scored.map((row,i)=>[row.key,i]));
+    roundRows.sort((a,b)=>(index.get(a.key)??roundRows.length)-(index.get(b.key)??roundRows.length));
+  }
   const qualifierBox=(key:string,checked:boolean,rider:string)=><label className="flex items-center gap-2 mt-2 text-xs font-semibold text-[#123E59]"><input type="checkbox" checked={checked} disabled={busy!==null} onChange={e=>void setQualified(key,e.target.checked)} aria-label={`${jumpOff?'Pasa al desempate':'Pasa al segundo recorrido'}: ${rider}`} className="h-4 w-4 accent-[#A61E4D]"/>{jumpOff?'Pasa al desempate':'Pasa al segundo recorrido'}</label>;
   return <section className="equidate-container py-6 sm:py-8 space-y-5">
     <button onClick={onBack} className="inline-flex items-center gap-2 text-sm font-semibold text-[#123E59] min-h-11"><ArrowLeft size={18}/>Volver al concurso</button>
@@ -323,7 +336,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
           <p className="mt-2 text-sm text-neutral-600">{chosen.publicVisible?'Los resultados en vivo son visibles en el sitio público.':'Los resultados en vivo no se comparten. Los datos siguen guardados.'}</p>
           {currentTrackStatus?.active && <p role="status" className="text-sm font-semibold text-[#A61E4D]">Acondicionamiento activo</p>}
         </div>
-        <LiveTimeLimitsForm key={chosen.id} eventId={eventId} classId={chosen.id}
+        <LiveTimeLimitsForm key={chosen.id} eventId={eventId} classId={chosen.id} onLimitsChange={onLimitsChange}
           height={chosen.catalog?.heightCm ?? liveClassHeight(chosen.name, chosen.description)}
           secondHeight={chosen.catalog?.secondHeightCm ?? undefined}
           categories={[...chosen.entries, ...(chosen.manual ?? [])].map(row => liveTimingCategory(chosen.catalog, row.category))}
@@ -384,7 +397,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
             })}</tbody>
           </table>
         </div>
-        {jumpOff && <LiveJumpOffPanel key={chosen.id} rows={liveJumpOffEntries(chosen,ordered)}
+        {isDouble && <LiveJumpOffPanel key={chosen.id} rows={roundRows} doubleRound={!jumpOff}
           busy={busy!==null || outcomeState?.classId!==classId}
           currentKey={chosen.manualTracking?.current_manual_id ? 'm:'+chosen.manualTracking.current_manual_id
             : chosen.tracking?.current_position != null ? 'p:'+chosen.tracking.current_position : null}

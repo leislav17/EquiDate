@@ -25,7 +25,7 @@ type Snapshot = {
 };
 type State = { status: 'loading' | 'closed' | 'official' | 'error' } | { status: 'live'; snapshot: Snapshot };
 
-async function readSnapshot(classId: string, signal: AbortSignal, jumpOff: boolean): Promise<State> {
+async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecond: boolean): Promise<State> {
   const [snap, official, pdf] = await Promise.all([
     supabase.from('live_start_snapshots').select('version_id,entries,finished_at').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('result_lists').select('version_id').eq('class_id',classId).abortSignal(signal).maybeSingle(),
@@ -44,7 +44,7 @@ async function readSnapshot(classId: string, signal: AbortSignal, jumpOff: boole
     supabase.from('live_time_limits').select('settings').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('live_result_outcomes').select('entry_key,part,status,known_faults,recorded_order').eq('class_id',classId).abortSignal(signal),
     supabase.from('live_track_maintenance').select('class_id').eq('class_id',classId).abortSignal(signal).maybeSingle(),
-    jumpOff ? id
+    qualifiedSecond ? id
       ? supabase.from('live_combined_order').select('entries').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal).maybeSingle()
       : supabase.from('live_manual_only_order').select('entries').eq('class_id',classId).abortSignal(signal).maybeSingle()
       : {data:null,error:null},
@@ -62,7 +62,7 @@ async function readSnapshot(classId: string, signal: AbortSignal, jumpOff: boole
       absent:manualTracking.data?.no_shows?.includes(row.id)})),
   ];
   const byKey = new Map(unsortedEntries.map(row => [row.key, row]));
-  const entries = jumpOff ? combinedLiveKeys(
+  const entries = qualifiedSecond ? combinedLiveKeys(
     orderLiveEntries(start, tracking.data?.live_order).map(row => row.position), manualRows.map(row => row.id), order.data?.entries,
   ).flatMap(key => { const row = byKey.get(key); return row ? [row] : []; }) : unsortedEntries;
   const currentKey = manualTracking.data?.current_manual_id ? 'm:'+manualTracking.data.current_manual_id
@@ -84,7 +84,7 @@ function ScoreCells({ score }: { score: LiveScore }) {
 }
 
 function ResultsRows({ rows, labels, twoPhases, current, qualifiedKeys }: {
-  rows: (StandingsEntry & { first: LiveScore; second: LiveScore; rank?: number; reason?: string; section?: string; awaitingJumpOff?: boolean })[];
+  rows: (StandingsEntry & { first: LiveScore; second: LiveScore; rank?: number; reason?: string; section?: string; awaitingSecondRound?: boolean })[];
   labels: { first: string; second: string };
   twoPhases: boolean;
   current?: boolean;
@@ -107,7 +107,7 @@ function ResultsRows({ rows, labels, twoPhases, current, qualifiedKeys }: {
       </thead>
       <tbody>{rows.map(row => <React.Fragment key={row.key}>
         {row.section && <tr><th colSpan={twoPhases ? 5 : 3} className="bg-neutral-100 px-2 py-2 text-xs text-[#123E59]">{row.section}</th></tr>}
-        <tr className={current ? 'bg-rose-200' : row.awaitingJumpOff ? 'bg-neutral-100' : ''}>
+        <tr className={current ? 'bg-rose-200' : row.awaitingSecondRound ? 'bg-neutral-100' : ''}>
         <td className="px-2 py-5 border-b border-neutral-200 align-top text-sm sm:text-base leading-snug break-words [overflow-wrap:anywhere]">
           <span className="block uppercase font-bold text-[#123E59]">
             {(qualifiedKeys?.has(row.key) || row.rank != null) && <span className="mr-1 inline-flex items-center gap-1 align-middle text-[#A61E4D]">
@@ -170,13 +170,13 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
     const refresh=async()=>{
       controller=new AbortController();
       const abort=setTimeout(()=>controller.abort(),10000);
-      try { const update=await readSnapshot(classId,controller.signal,jumpOff); if(active)setState(update); }
+      try { const update=await readSnapshot(classId,controller.signal,qualifiedSecond); if(active)setState(update); }
       catch { if (active) setState({status:'error'}); }
       finally { clearTimeout(abort); if(active)next=setTimeout(refresh,15000); }
     };
     void refresh();
     return()=>{active=false;controller?.abort();clearTimeout(next);};
-  },[classId,jumpOff]);
+  },[classId,qualifiedSecond]);
 
   const snap=state.status==='live' ? state.snapshot : null;
   const results=snap ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits) : null;
@@ -186,6 +186,8 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
   const qualificationResults = results?.isTod && snap && Object.keys(snap.qualificationLimits).length
     ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits,{rankOptimal:true})
     : results;
+  const secondRoundKeys = new Set(results?.secondRoundOrder.map(row=>row.key));
+  const otherPending = results?.pending.filter(row=>!secondRoundKeys.has(row.key)) ?? [];
   const qualifiedKeys = liveQualifiedKeys(qualificationResults?.groups ?? [], snap?.qualificationLimits ?? {});
   const card='rounded-xl border border-neutral-200 px-3 py-4 sm:px-5';
   const heading='font-display text-lg font-extrabold text-[#123E59]';
@@ -219,19 +221,26 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
               : 'Orden provisorio por faltas. La clasificación se podrá ver cuando se conozca el tiempo óptimo de la prueba al finalizar la misma.'}</p>}
             {!results.configured && !results.isTod && <p className="text-sm text-neutral-600">Marcas sin puesto: la clasificación automática todavía no está definida para este formato.</p>}
             {!results.groups.length && <p className="text-sm text-neutral-600">Todavía no hay resultados para mostrar.</p>}
-            {results.groups.map(group=><div className="mt-4" key={group.label}>
-              <h3 className="uppercase font-bold text-[#123E59]">{group.label}</h3>
-              {group.jumping && <p className="text-sm font-semibold text-[#A61E4D]">Desempate</p>}
-              <ResultsRows rows={[
+            {results.groups.map(group=>{
+              const rows = [
                 ...group.ranked,
-                ...group.waiting.map((row, i) => ({ ...row, awaitingJumpOff: true, section: i === 0 ? 'Pasan al desempate' : undefined })),
+                ...group.waiting.map((row, i) => ({ ...row, awaitingSecondRound: true, section: i === 0 ? 'Pasan al desempate' : undefined })),
                 ...group.initial,
                 ...group.terminal,
-              ]} labels={results.labels} twoPhases={showSecond} qualifiedKeys={qualifiedKeys}/>
-            </div>)}
+              ].filter(row=>!secondRoundKeys.has(row.key));
+              return rows.length ? <div className="mt-4" key={group.label}>
+                <h3 className="uppercase font-bold text-[#123E59]">{group.label}</h3>
+                {group.jumping && <p className="text-sm font-semibold text-[#A61E4D]">Desempate</p>}
+                <ResultsRows rows={rows} labels={results.labels} twoPhases={showSecond && (jumpOff || !qualifiedSecond)} qualifiedKeys={qualifiedKeys}/>
+              </div> : null;
+            })}
           </section>
-          {results.pending.length > 0 && <section className={card}><h2 className={heading}>Resultados pendientes</h2>
-            <ResultsRows rows={results.pending} labels={results.labels} twoPhases={showSecond}/>
+          {results.secondRoundOrder.length > 0 && <section className={card}><h2 className={heading}>Pasan al segundo recorrido</h2>
+            <ResultsRows rows={results.secondRoundOrder.map(row=>({...row,awaitingSecondRound:true}))}
+              labels={results.labels} twoPhases={showSecond} />
+          </section>}
+          {otherPending.length > 0 && <section className={card}><h2 className={heading}>Resultados pendientes</h2>
+            <ResultsRows rows={otherPending} labels={results.labels} twoPhases={showSecond}/>
           </section>}
         </div> : <p className="py-6 text-sm text-neutral-600" role={state.status==='error'?'alert':'status'}>{
           state.status==='loading'?'Consultando resultados…':state.status==='official'?'Los resultados oficiales ya están disponibles en el programa del concurso.':

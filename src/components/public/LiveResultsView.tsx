@@ -171,21 +171,61 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
       window.prompt('Copiá el enlace al vivo', url.href);
     }
   };
-  useEffect(()=>{
-    let active=true;
-    let controller:AbortController;
-    let next:ReturnType<typeof setTimeout>;
-    setState({status:'loading'});
-    const refresh=async()=>{
-      controller=new AbortController();
-      const abort=setTimeout(()=>controller.abort(),10000);
-      try { const update=await readSnapshot(classId,controller.signal,qualifiedSecond,doubleRound); if(active)setState(update); }
-      catch { if (active) setState({status:'error'}); }
-      finally { clearTimeout(abort); if(active)next=setTimeout(refresh,15000); }
+  const [refreshFailed, setRefreshFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let controller: AbortController | undefined;
+    let next: ReturnType<typeof setTimeout> | undefined;
+    setState({status: 'loading'});
+    setRefreshFailed(false);
+    const schedule = () => {
+      if (active && !document.hidden) next = setTimeout(() => void refresh(), 8000);
     };
+    const refresh = async () => {
+      clearTimeout(next);
+      if (!active || controller || document.hidden || navigator.onLine === false) return;
+      const request = new AbortController();
+      controller = request;
+      const timeout = setTimeout(() => request.abort(), 10000);
+      const onError = () => {
+        if (!active) return;
+        setRefreshFailed(true);
+        setState(previous => previous.status === 'live' ? previous : {status: 'error'});
+      };
+      try {
+        const update = await readSnapshot(classId, request.signal, qualifiedSecond, doubleRound);
+        if (active) {
+          if (update.status === 'error') onError();
+          else {
+            setState(update);
+            setRefreshFailed(false);
+          }
+        }
+      } catch {
+        onError();
+      } finally {
+        clearTimeout(timeout);
+        controller = undefined;
+        schedule();
+      }
+    };
+    const resume = () => { if (!document.hidden) void refresh(); };
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('focus', resume);
+    window.addEventListener('online', resume);
+    window.addEventListener('pageshow', resume);
     void refresh();
-    return()=>{active=false;controller?.abort();clearTimeout(next);};
-  },[classId,qualifiedSecond,doubleRound]);
+    return () => {
+      active = false;
+      controller?.abort();
+      clearTimeout(next);
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('focus', resume);
+      window.removeEventListener('online', resume);
+      window.removeEventListener('pageshow', resume);
+    };
+  }, [classId, qualifiedSecond, doubleRound]);
 
   const snap=state.status==='live' ? state.snapshot : null;
   const results=snap ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits,{rankDoubleRound:true,doubleRoundOrder:snap.doubleRoundOrder}) : null;
@@ -208,6 +248,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
         <p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry?.number}</p>
         <h1 className="font-display text-2xl font-bold text-[#123E59] break-words">{entry?.name || 'Resultados en vivo'}</h1>
         <p className="mt-2 text-sm font-bold text-[#A61E4D]">Resultados provisorios · No oficiales{snap?.finishedAt && <> · <span>Prueba terminada</span></>}</p>
+        {refreshFailed && snap && <p className="mt-2 text-sm text-neutral-600" role="status">No se pudo actualizar. Mostrando los últimos resultados recibidos.</p>}
         {!!results?.optimalTimes.length && <p className="mt-1 text-sm font-semibold text-[#123E59]">
           Tiempo óptimo: {results.optimalTimes.map(({group, seconds}) =>
             (results.optimalTimes.length > 1 ? (({school:'Escuela', third:'Tercera', shared:'General'} as Record<string,string>)[group] + ' ') : '')

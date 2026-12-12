@@ -15,7 +15,7 @@ test('2F and 2FE can save unknown initial timing without weakening access or sta
       create table start_list_versions(id uuid primary key,class_id uuid,entries jsonb,unique(class_id,id));
       create table start_lists(class_id uuid primary key,version_id uuid);
       grant select on events,competition_classes,start_lists,start_list_versions to anon,authenticated;`);
-    for(const name of ['20261118151405_provisional_live_results.sql','20261119104700_live_results_two_phases.sql','20261119105343_live_tracking.sql','20261119230837_live_reorder.sql','20261120010000_manual_live_entries.sql','20261120020000_live_manual_order.sql','20261120130308_combined_live_tracking_order.sql','20261120163022_manual_live_tracking.sql','20261120124332_live_result_starts.sql','20261120170632_live_results_visibility.sql','20261120214451_double_round_qualification.sql','20261121072240_recognize_single_jump_off.sql','20261122130000_live_start_snapshot.sql','20261205003846_live_result_outcomes.sql','20261122140000_edit_live_entry.sql','20261209124956_edit_live_entry_club.sql','20261209132419_live_class_finished.sql','20261204233813_manual_live_mark_timestamp.sql','20261211225000_optional_first_phase_live_time.sql','20261212002400_combined_live_row_save.sql'])
+    for(const name of ['20261118151405_provisional_live_results.sql','20261119104700_live_results_two_phases.sql','20261119105343_live_tracking.sql','20261119230837_live_reorder.sql','20261120010000_manual_live_entries.sql','20261120020000_live_manual_order.sql','20261120130308_combined_live_tracking_order.sql','20261120163022_manual_live_tracking.sql','20261120124332_live_result_starts.sql','20261120170632_live_results_visibility.sql','20261120214451_double_round_qualification.sql','20261121072240_recognize_single_jump_off.sql','20261122130000_live_start_snapshot.sql','20261205003846_live_result_outcomes.sql','20261122140000_edit_live_entry.sql','20261209124956_edit_live_entry_club.sql','20261209132419_live_class_finished.sql','20261204233813_manual_live_mark_timestamp.sql','20261211225000_optional_first_phase_live_time.sql','20261212002400_combined_live_row_save.sql','20261212013400_clear_live_phase.sql','20261212014200_advance_second_round.sql'])
       await db.exec(readFileSync('supabase/migrations/'+name,'utf8'));
 
     const u='00000000-0000-0000-0000-000000000001',e='00000000-0000-0000-0000-000000000002',c='00000000-0000-0000-0000-000000000003',v='00000000-0000-0000-0000-000000000004',m='00000000-0000-0000-0000-000000000005';
@@ -111,5 +111,82 @@ test('2F and 2FE can save unknown initial timing without weakening access or sta
     await db.exec('reset role');
     assert.equal((await db.query<{phase2_seconds:string}>('select phase2_seconds from provisional_live_results where position=1')).rows[0].phase2_seconds,'32.00');
     assert.equal((await db.query<{n:number}>("select count(*)::int n from live_result_outcomes where entry_key='p:1'")).rows[0].n,0);
+    // An explicit clear deletes only the targeted scores and statuses.
+    const state = async () => (await db.query(
+      "select s.entries,(select jsonb_agg(t) from live_tracking t) tracking,(select jsonb_agg(t) from manual_live_tracking t) manual_tracking from live_start_snapshots s"
+    )).rows;
+    const beforeClear = await state();
+    await db.exec('set role authenticated');
+    await assert.rejects(combined('p:1',{clear:true},null),/Borrá primero el resultado de la segunda parte/);
+    await assert.rejects(combined('p:1',{clear:true},{clear:true}),/Borrá un recorrido a la vez/);
+    await assert.rejects(combined('p:99',{clear:true},null),/Binomio inválido/);
+    await combined('p:1',{status:'pending',faults:4},null);
+    await combined('p:1',null,{clear:true});
+    await db.exec('reset role');
+    assert.deepEqual((await db.query("select status,known_faults from live_result_outcomes where entry_key='p:1'")).rows,[{status:'pending',known_faults:4}]);
+    assert.deepEqual((await db.query('select obstacle_faults,time_seconds,phase2_faults,phase2_seconds from provisional_live_results where position=1')).rows,[{obstacle_faults:4,time_seconds:null,phase2_faults:null,phase2_seconds:null}]);
+    await db.exec('set role authenticated');
+    await combined('p:1',{clear:true},null);
+    await combined('p:1',{clear:true},null); // Idempotent after clearing.
+    await combined('p:2',{clear:true},null); // Status-only published mark.
+    await combined(`m:${m}`,{faults:0,seconds:50},null);
+    await combined(`m:${m}`,null,{status:'pending',faults:4});
+    await assert.rejects(combined(`m:${m}`,{clear:true},null),/Borrá primero el resultado de la segunda parte/);
+    await combined(`m:${m}`,null,{clear:true});
+    await combined(`m:${m}`,{clear:true},null);
+    await db.exec('reset role');
+    assert.deepEqual((await db.query('select position from provisional_live_results')).rows,[]);
+    assert.deepEqual((await db.query("select rider,horse,obstacle_faults,time_seconds,phase2_faults,phase2_seconds from manual_live_entries where id=$1",[m])).rows,
+      [{rider:'Demo',horse:'Polo',obstacle_faults:null,time_seconds:null,phase2_faults:null,phase2_seconds:null}]);
+    assert.deepEqual((await db.query('select status from live_result_outcomes')).rows,[]);
+    assert.deepEqual(await state(),beforeClear);
+    // Second-round tracking follows its displayed queue, never the first-round order.
+    const stageSave = (key:string, phase:object, order:string[], version:string=v) => db.query(
+      'select equidate_save_second_round_and_advance($1,$2,$3,$4,$5)', [c,version,key,phase,order]);
+    const p1='p:1',p2='p:2',m1=`m:${m}`,m2=`m:${nextManual}`;
+    const stageOrder=[p2,m2,m1,p1];
+    const current = async () => (await db.query<{key:string}>(
+      "select coalesce((select 'm:'||current_manual_id::text from manual_live_tracking where class_id=$1),(select 'p:'||current_position::text from live_tracking where class_id=$1)) key",[c]
+    )).rows[0].key;
+    await db.query("update competition_classes set name='Doble recorrido',catalog=null where id=$1",[c]);
+    await db.query("insert into live_second_round_qualifiers select $1,unnest($2::text[])",[c,[`p:${v}:1`,`p:${v}:2`,m1,m2]]);
+    await db.exec('set role authenticated');
+    for (const key of [p1,p2,m1,m2]) await combined(key,{faults:0,seconds:55},null);
+    await db.exec('reset role');
+    await db.query("update live_tracking set current_position=2 where class_id=$1",[c]);
+    await db.query("update manual_live_tracking set current_manual_id=null,no_shows=array[$2]::uuid[] where class_id=$1",[c,nextManual]);
+    await db.exec('set role anon');
+    await assert.rejects(stageSave(p2,{faults:0,seconds:40},stageOrder),/permission denied/);
+    await db.exec('reset role;set role authenticated');
+    await assert.rejects(stageSave(p2,{faults:0,seconds:40},stageOrder,c),/Listado cambiado/);
+    await assert.rejects(stageSave(p2,{faults:0,seconds:40},[p2,'p:99']),/orden del segundo recorrido cambió/);
+    await assert.rejects(stageSave(p2,{faults:0,seconds:40},[p2,p2]),/orden del segundo recorrido cambió/);
+    await stageSave(p2,{status:'pending'},stageOrder);
+    await db.exec('reset role');
+    assert.equal(await current(),p2); // Pending did not advance.
+    await db.exec('set role authenticated');
+    await stageSave(p2,{faults:0,seconds:40},stageOrder);
+    await db.exec('reset role');
+    assert.equal(await current(),m1); // Skips no-show, then follows manually supplied DR order.
+    await db.exec('set role authenticated');
+    await stageSave(p2,{faults:4,seconds:40},stageOrder);
+    await db.exec('reset role');
+    assert.equal(await current(),m1); // A correction for a different binomio leaves tracking alone.
+    await db.exec('set role authenticated');
+    await stageSave(m1,{status:'retired'},stageOrder);
+    await db.exec('reset role');
+    assert.equal(await current(),p1);
+    await db.query("update competition_classes set name='1D',catalog=null where id=$1",[c]);
+    await db.exec('set role authenticated');
+    await stageSave(p1,{status:'eliminated'},[p1,m2,m1,p2]);
+    await db.exec('reset role');
+    assert.equal(await current(),null); // No-show and completed numeric/status entries all skipped.
+    await db.query("update live_tracking set current_position=2 where class_id=$1",[c]);
+    await db.exec('set role authenticated');
+    await stageSave(p2,{faults:0,seconds:35},stageOrder);
+    await stageSave(p2,{clear:true},stageOrder);
+    await db.exec('reset role');
+    assert.equal(await current(),p2); // Correcting or clearing the selected previous result does not advance.
+    assert.equal((await db.query<{phase2_seconds:string|null}>('select phase2_seconds from provisional_live_results where position=2')).rows[0].phase2_seconds,null);
   } finally { await db.close(); }
 });

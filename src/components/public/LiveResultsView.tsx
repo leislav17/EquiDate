@@ -22,10 +22,11 @@ type Snapshot = {
   outcomes: LiveOutcome[];
   limits: LiveTimeLimits;
   qualificationLimits: QualificationLimits;
+  doubleRoundOrder?: string[];
 };
 type State = { status: 'loading' | 'closed' | 'official' | 'error' } | { status: 'live'; snapshot: Snapshot };
 
-async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecond: boolean): Promise<State> {
+async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecond: boolean, doubleRound: boolean): Promise<State> {
   const [snap, official, pdf] = await Promise.all([
     supabase.from('live_start_snapshots').select('version_id,entries,finished_at').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('result_lists').select('version_id').eq('class_id',classId).abortSignal(signal).maybeSingle(),
@@ -35,7 +36,7 @@ async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecon
   if (official.data || pdf.data?.length) return { status: 'official' };
   if (!snap.data) return { status: 'closed' };
   const id = snap.data.version_id;
-  const [marks, tracking, manual, manualTracking, qualifiers, limit, outcomes, maintenance, order, qualificationLimits] = await Promise.all([
+  const [marks, tracking, manual, manualTracking, qualifiers, limit, outcomes, maintenance, order, qualificationLimits, secondOrder] = await Promise.all([
     id ? supabase.from('provisional_live_results').select('position,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal) : {data:[],error:null},
     id ? supabase.from('live_tracking').select('current_position,no_shows,live_order').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal).maybeSingle() : {data:null,error:null},
     supabase.from('manual_live_entries').select('id,rider,horse,category,club,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).order('created_at').abortSignal(signal),
@@ -49,6 +50,7 @@ async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecon
       : supabase.from('live_manual_only_order').select('entries').eq('class_id',classId).abortSignal(signal).maybeSingle()
       : {data:null,error:null},
     supabase.from('live_qualification_limits').select('limits').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+    doubleRound ? supabase.from('live_double_round_order').select('entries').eq('class_id',classId).abortSignal(signal).maybeSingle() : {data:null,error:null},
   ]);
   if ([marks,tracking,manual,manualTracking,qualifiers,limit,outcomes,maintenance].some(value=>value.error)) return { status: 'error' };
   const byPosition = new Map((marks.data ?? []).map(mark => [mark.position,mark]));
@@ -69,6 +71,7 @@ async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecon
     : tracking.data?.current_position != null ? 'p:'+tracking.data.current_position : null;
   return { status: 'live', snapshot: { maintenance:!!maintenance.data, finishedAt:snap.data.finished_at ?? null, entries, current:entries.find(row=>row.key===currentKey && !row.absent),
     outcomes:(outcomes.data ?? []) as LiveOutcome[], limits:limit.data?.settings ?? {},
+    doubleRoundOrder: secondOrder.data?.entries,
     qualificationLimits: readQualificationLimits(qualificationLimits.data?.limits) } };
 }
 
@@ -139,6 +142,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
   const {classes,events,setSelectedEventId}=useEquestrian();
   const entry=classes.find(c=>c.id===classId);
   const { jumpOff, qualifiedSecond } = liveParts(entry ?? {});
+  const doubleRound = qualifiedSecond && !jumpOff;
   const [state,setState] = useState<State>({status:'loading'});
   const [copiedClass, setCopiedClass] = useState<string | null>(null);
   const shareLiveLink = async () => {
@@ -175,18 +179,17 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
     const refresh=async()=>{
       controller=new AbortController();
       const abort=setTimeout(()=>controller.abort(),10000);
-      try { const update=await readSnapshot(classId,controller.signal,qualifiedSecond); if(active)setState(update); }
+      try { const update=await readSnapshot(classId,controller.signal,qualifiedSecond,doubleRound); if(active)setState(update); }
       catch { if (active) setState({status:'error'}); }
       finally { clearTimeout(abort); if(active)next=setTimeout(refresh,15000); }
     };
     void refresh();
     return()=>{active=false;controller?.abort();clearTimeout(next);};
-  },[classId,qualifiedSecond]);
+  },[classId,qualifiedSecond,doubleRound]);
 
   const snap=state.status==='live' ? state.snapshot : null;
-  const results=snap ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits,{rankDoubleRound:true}) : null;
+  const results=snap ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits,{rankDoubleRound:true,doubleRoundOrder:snap.doubleRoundOrder}) : null;
   const secondOutcomes = new Set(snap?.outcomes.filter(row => row.part === 2).map(row => row.entry_key));
-  const doubleRound = qualifiedSecond && !jumpOff;
   const showSecond = !!results?.twoPhases && (doubleRound ? results.secondRoundStarted : !qualifiedSecond || !!snap?.entries.some(row =>
     row.qualified && !row.absent && (row.mark?.phase2_faults != null || row.mark?.phase2_seconds != null || secondOutcomes.has(row.key))));
   const qualificationResults = results?.isTod && snap && Object.keys(snap.qualificationLimits).length

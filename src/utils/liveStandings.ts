@@ -1,5 +1,6 @@
 import { competitionCategoryLabel } from "./competitionCategories.ts";
 import { categoryKey, liveCategoryName, liveTimingCategory, type ClassCatalog } from './competitionCatalog.ts';
+import { mergeSecondRoundOrder } from './liveOrder.ts';
 import { liveParts } from './livePhases.ts';
 import { liveClassHeight, resolvePartTimes, timeGroup, totalLiveFaults, tableCAdjustedTime, tableCKnockdownSeconds, type LiveTimeLimits } from './liveTimeLimits.ts';
 
@@ -35,7 +36,7 @@ const compareSpecialPhases = (a: Row, b: Row) =>
   (a.first.faults! + a.second.faults!) - (b.first.faults! + b.second.faults!) ||
   a.second.seconds! - b.second.seconds!;
 
-export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes: LiveOutcome[], limits: LiveTimeLimits, { rankOptimal = false, rankDoubleRound = false }: { rankOptimal?: boolean; rankDoubleRound?: boolean } = {}) {
+export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes: LiveOutcome[], limits: LiveTimeLimits, { rankOptimal = false, rankDoubleRound = false, doubleRoundOrder }: { rankOptimal?: boolean; rankDoubleRound?: boolean; doubleRoundOrder?: readonly string[] } = {}) {
   const { jumpOff, qualifiedSecond, twoPhases, specialPhases: isSpecialPhases,
     regularPhases: isRegularPhases, tableC, firstTimeOptional } = liveParts(rules);
   const doubleRound = qualifiedSecond && !jumpOff;
@@ -152,12 +153,13 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   }
   // This is the order of entry for round two, not the overall classification.
   // Sort on the same first-round totals shown publicly (including any time faults).
-  const secondRoundOrder = doubleRound ? entries.flatMap<Row>(entry => {
+  const naturalSecondRound = doubleRound ? entries.flatMap<Row>(entry => {
     if (!entry.qualified || entry.absent) return [];
     const first = score(entry, 1);
     if (!complete(first)) return [];
     return [{ ...entry, category: category(entry), first, second: score(entry, 2) }];
   }).sort((a, b) => b.first.faults! - a.first.faults! || b.first.seconds! - a.first.seconds!) : [];
+  const secondRoundOrder=mergeSecondRoundOrder(naturalSecondRound,doubleRoundOrder);
   const hasSecondResult = (row: Row) => complete(row.second) || row.second.status === 'retired' || row.second.status === 'eliminated';
   const secondRoundStarted = publicDoubleRound && secondRoundOrder.some(hasSecondResult);
   const secondRoundWaiting = secondRoundStarted ? secondRoundOrder.filter(row=>!hasSecondResult(row)) : [];

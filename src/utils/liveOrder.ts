@@ -19,3 +19,19 @@ export function combinedLiveKeys(positions:number[], manualIds:string[], saved:s
   return result;
 }
 
+
+/** Preserve manual precedence among surviving qualifiers; insert new ones near their natural neighbors. */
+export function mergeSecondRoundOrder<T extends {key:string}>(natural:T[], saved:readonly string[] | null | undefined):T[] {
+  if (!saved?.length) return natural;
+  const byKey=new Map(natural.map(row=>[row.key,row]));
+  const keys=[...new Set(saved)].filter(key=>byKey.has(key));
+  if (!keys.length) return natural;
+  for(let i=0;i<natural.length;i++){
+    const key=natural[i].key;
+    if(keys.includes(key))continue;
+    const anchor=natural.slice(i+1).find(row=>keys.includes(row.key));
+    if(anchor)keys.splice(keys.indexOf(anchor.key),0,key);
+    else keys.push(key);
+  }
+  return keys.map(key=>byKey.get(key)!);
+}

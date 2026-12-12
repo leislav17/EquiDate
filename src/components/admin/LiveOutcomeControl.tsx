@@ -1,11 +1,11 @@
 import type { LiveStatus } from '../../utils/liveStandings';
 
 export type OutcomeChoice = LiveStatus | '';
-export type PhaseWrite = { faults: number; seconds: number | null } | { status: LiveStatus | null; faults?: number | null };
+export type PhaseWrite = { faults: number; seconds: number | null } | { status: LiveStatus | null; faults?: number | null } | { clear: true };
 export type MarkDraft = { faults: string; seconds: string; secondFaults: string; secondSeconds: string };
 
 export function phaseWrite(choice: OutcomeChoice, faults: string, seconds: string, options: {
-  optionalTime?: boolean; optionalPhase?: boolean; hasStoredStatus?: boolean;
+  optionalTime?: boolean; optionalPhase?: boolean; hasStoredStatus?: boolean; hasStoredMark?: boolean;
 } = {}): PhaseWrite | null {
   const f = faults.trim(), t = seconds.trim().replace(',', '.');
   const validFaults = /^\d{1,3}$/.test(f);
@@ -13,7 +13,7 @@ export function phaseWrite(choice: OutcomeChoice, faults: string, seconds: strin
     if (choice === 'pending' && f && !validFaults) throw Error('Ingresá faltas enteras entre 0 y 999 o dejalas vacías.');
     return { status: choice, faults: choice === 'pending' && f ? Number(f) : null };
   }
-  if (options.optionalPhase && !f && !t) return options.hasStoredStatus ? { status: null } : null;
+  if (!f && !t) return options.hasStoredMark || options.hasStoredStatus ? { clear: true } : null;
   if (!validFaults || (!(options.optionalTime && !t) && (!/^\d+(?:\.\d{1,2})?$/.test(t) || Number(t) > 9999999))) {
     throw Error('Ingresá faltas enteras y un tiempo válido con hasta dos decimales.');
   }

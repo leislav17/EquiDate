@@ -270,3 +270,14 @@ test('TC ranks only by adjusted time, with an explicit penalty of 3 or 4 seconds
   assert.equal(unknown.knockdownSeconds,null);
   assert.equal(unknown.groups[0].ranked.length,0);
 });
+
+test('DR manual round-two ordering changes the queue, not the ranking or cutoff places',()=>{
+  const mk=(key:string,f:number,s:number,second?:[number,number])=>shot(key,f,s,{qualified:true},second);
+  const entries=[mk('a',0,55,[4,38]),mk('b',4,59,[4,40]),mk('c',0,56),shot('outside',8,64)];
+  const rules={name:'1,20 m · DR'};
+  const actual=liveStandings(rules,entries,[],{},{rankDoubleRound:true,doubleRoundOrder:['a','b','c']});
+  assert.deepEqual(actual.secondRoundOrder.map(x=>x.key),['a','b','c']);
+  assert.deepEqual(actual.groups[0].ranked.map(x=>[x.key,x.rank]),[['a',1],['b',2]]);
+  assert.deepEqual(actual.groups[0].initial.map(x=>[x.key,x.rank]),[['outside',4]]);
+  assert.deepEqual(actual.secondRoundWaiting.map(x=>x.key),['c']);
+});

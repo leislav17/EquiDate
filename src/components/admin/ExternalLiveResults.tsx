@@ -2,7 +2,7 @@ import { LiveJumpOffPanel } from './LiveJumpOffPanel';
 import { liveJumpOffEntries } from '../../utils/liveJumpOffEntry';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { LiveOutcomeControl, phaseWrite, type PhaseWrite, type MarkDraft, type OutcomeChoice } from './LiveOutcomeControl';
-import { liveStandings, type LiveOutcome } from '../../utils/liveStandings';
+import { liveStandings, type LiveOutcome, type StandingsEntry } from '../../utils/liveStandings';
 import { LiveQualificationForm } from './LiveQualificationForm';
 import { qualificationCategories } from '../../utils/liveQualificationLimits';
 import { LiveTimeLimitsForm } from './LiveTimeLimitsForm';
@@ -19,7 +19,7 @@ import { liveTimingCategory, type ClassCatalog } from '../../utils/competitionCa
 import { OBS_START_PAGE_SIZE, OBS_START_PATH, OBS_START_SIZE } from '../../utils/obsStartOrder';
 import { OBS_PATH, OBS_SIZE } from '../../utils/obsLive';
 import { liveEntryMatches } from '../../utils/liveEntryPosition';
-import { combinedLiveKeys, moveLivePosition, orderLiveEntries } from '../../utils/liveOrder';
+import { combinedLiveKeys, mergeSecondRoundOrder, moveLivePosition, orderLiveEntries } from '../../utils/liveOrder';
 
 type Participant = {position:number; entry_label?:string|null; rider:string; horse:string; category?:string; club?:string|null};
 type Mark = {position:number; obstacle_faults:number; time_seconds:number|null; phase2_faults:number|null; phase2_seconds:number|null};
@@ -109,30 +109,40 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     statusDrafts[key+':'+part] ?? existingOutcome(key,part)?.status ?? '';
   const chooseOutcome = (key: string, part: 1|2, status: OutcomeChoice) =>
     setStatusDrafts(current=>({...current,[key+':'+part]:status}));
-  const savePhases = async (key: string, first: PhaseWrite|null, second: PhaseWrite|null, busyKey = -1) => {
+  const savePhases = async (key: string, first: PhaseWrite|null, second: PhaseWrite|null, busyKey = -1, stageOrder?: string[]) => {
     if (!chosen || busy !== null || outcomeState?.classId !== chosen.id) return false;
     setBusy(busyKey);setError('');setMessage('');
     try {
-      const {data,error}=await supabase.rpc('equidate_save_live_row',{
-        target_class: chosen.id, start_version: chosen.versionId || null, target_key: key, first_phase: first, second_phase: second,
-      });
+      const target={ target_class: chosen.id, start_version: chosen.versionId || null, target_key: key };
+      const {data,error}=await (stageOrder && second && !first
+        ? supabase.rpc('equidate_save_second_round_and_advance',{...target,second_phase:second,stage_order:stageOrder})
+        : supabase.rpc('equidate_save_live_row',{...target,first_phase:first,second_phase:second}));
+      if(error?.message?.includes('Borrá primero el resultado')) {setError('Borrá primero el resultado de la segunda parte.');return false;}
       if(error || !Array.isArray(data)) throw Error('Save failed');
       setOutcomeState({classId:chosen.id,rows:data as LiveOutcome[]});
       setStatusDrafts(current=>{const next={...current}; if(first)delete next[key+':1']; if(second)delete next[key+':2']; return next;});
       await load();
-      setMessage('Resultado provisorio guardado.');
+      setMessage((first&&'clear' in first)||(second&&'clear' in second)?'Marca provisoria quitada.':'Resultado provisorio guardado.');
       return true;
     } catch {
       setError('No se pudo confirmar el guardado. Revisá el resultado antes de volver a intentar.');
       return false;
     } finally {setBusy(null);}
   };
-  const saveEntry = async (key: string, values: MarkDraft, canSaveSecond: boolean, optionalFirstTime: boolean, busyKey?: number) => {
+  const saveEntry = async (key: string, values: MarkDraft, canSaveSecond: boolean, optionalFirstTime: boolean,
+      stored: StandingsEntry['mark'], busyKey?: number) => {
     try {
       const choice = outcomeChoice(key,1);
-      const first = phaseWrite(choice, values.faults, values.seconds, {optionalTime:optionalFirstTime});
+      const first = phaseWrite(choice, values.faults, values.seconds,{
+        optionalTime:optionalFirstTime, hasStoredStatus:!!existingOutcome(key,1),
+        hasStoredMark:stored?.obstacle_faults!=null || stored?.time_seconds!=null,
+      });
+      if(first && 'clear' in first) return await savePhases(key,first,null,busyKey);
       const second = canSaveSecond && !choice ? phaseWrite(outcomeChoice(key,2), values.secondFaults, values.secondSeconds,
-        {optionalPhase:true,hasStoredStatus:!!existingOutcome(key,2)}) : null;
+        {optionalPhase:true,hasStoredStatus:!!existingOutcome(key,2),
+          hasStoredMark:stored?.phase2_faults!=null || stored?.phase2_seconds!=null}) : null;
+      if(second && 'clear' in second) return await savePhases(key,null,second,busyKey);
+      if(!first&&!second)return true;
       return await savePhases(key, first, second, busyKey);
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Revisá las faltas y los tiempos.');
@@ -267,6 +277,46 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
   const inlineSecond = twoPhases && !isDouble;
   const [orderTimeLimits, setOrderTimeLimits] = useState<{ classId: string; limits: LiveTimeLimits } | null>(null);
   const onLimitsChange=useCallback((id:string,limits:LiveTimeLimits)=>setOrderTimeLimits({classId:id,limits}),[]);
+  const [manualRoundOrder, setManualRoundOrder] = useState<{ classId:string; version:string; entries:string[]; revision:number }|null>(null);
+  const roundOrderClass=isDouble&&!jumpOff&&started ? classId : '';
+  const roundOrderVersion=chosen?.versionId??'';
+  useEffect(()=>{
+    if(!roundOrderClass)return;
+    let active=true;
+    void supabase.rpc('equidate_double_round_order',{target_class:roundOrderClass,start_version:roundOrderVersion||null}).then(({data,error})=>{
+      if(!active)return;
+      if(error || !Array.isArray(data?.entries) || !Number.isInteger(data?.revision)) {
+        setError('No se pudo consultar el orden del segundo recorrido.');
+        return;
+      }
+      setManualRoundOrder({classId:roundOrderClass,version:roundOrderVersion,entries:data.entries,revision:data.revision});
+    });
+    return ()=>{active=false;};
+  },[roundOrderClass,roundOrderVersion]);
+  const savedRoundOrder = manualRoundOrder?.classId===roundOrderClass && manualRoundOrder.version===roundOrderVersion ? manualRoundOrder : null;
+  const saveRoundOrder = async(entries:string[])=>{
+    if(!savedRoundOrder || !roundOrderClass || busy!==null)return false;
+    setBusy(-1);setError('');setMessage('');
+    try {
+      const args={target_class:roundOrderClass,start_version:roundOrderVersion||null};
+      const {data,error}=await supabase.rpc('equidate_double_round_order',{
+        ...args,expected_revision:savedRoundOrder.revision,new_entries:entries,
+      });
+      if(error || !Array.isArray(data?.entries) || !Number.isInteger(data?.revision)){
+        const fresh=await supabase.rpc('equidate_double_round_order',args);
+        if(Array.isArray(fresh.data?.entries) && Number.isInteger(fresh.data?.revision))
+          setManualRoundOrder({classId:roundOrderClass,version:roundOrderVersion,entries:fresh.data.entries,revision:fresh.data.revision});
+        setError('No se pudo guardar el orden del segundo recorrido. Volvé a intentarlo.');
+        return false;
+      }
+      setManualRoundOrder({classId:roundOrderClass,version:roundOrderVersion,entries:data.entries,revision:data.revision});
+      setMessage('Orden del segundo recorrido guardado.');
+      return true;
+    } catch {
+      setError('No se pudo confirmar el orden del segundo recorrido.');
+      return false;
+    } finally {setBusy(null);}
+  };
   const roundRows = chosen && isDouble ? liveJumpOffEntries(chosen,ordered) : [];
   if (chosen && isDouble && !jumpOff && roundRows.length) {
     const participantByPosition = new Map(chosen.entries.map(row=>[String(row.position),row]));
@@ -278,6 +328,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     const index = new Map(scored.map((row,i)=>[row.key,i]));
     roundRows.sort((a,b)=>(index.get(a.key)??roundRows.length)-(index.get(b.key)??roundRows.length));
   }
+  const shownRoundRows = jumpOff ? roundRows : mergeSecondRoundOrder(roundRows,savedRoundOrder?.entries);
   const qualifierBox=(key:string,checked:boolean,rider:string)=><label className="flex items-center gap-2 mt-2 text-xs font-semibold text-[#123E59]"><input type="checkbox" checked={checked} disabled={busy!==null} onChange={e=>void setQualified(key,e.target.checked)} aria-label={`${jumpOff?'Pasa al desempate':'Pasa al segundo recorrido'}: ${rider}`} className="h-4 w-4 accent-[#A61E4D]"/>{jumpOff?'Pasa al desempate':'Pasa al segundo recorrido'}</label>;
   return <section className="equidate-container py-6 sm:py-8 space-y-5">
     <button onClick={onBack} className="inline-flex items-center gap-2 text-sm font-semibold text-[#123E59] min-h-11"><ArrowLeft size={18}/>Volver al concurso</button>
@@ -368,7 +419,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
               <tr><th scope="col" className="px-3 pb-2 border-l border-white/20">{tableC ? 'Derribos' : 'Faltas'}</th><th scope="col" className="px-3 pb-2">Tiempo (seg.)</th>{inlineSecond&&<><th scope="col" className="px-3 pb-2 border-l border-white/20">Faltas</th><th scope="col" className="px-3 pb-2">Tiempo (seg.)</th></>}</tr>
             </thead>
             <tbody className="block divide-y divide-neutral-200 md:table-row-group md:divide-y-0">{visibleKeys.map((key,index)=>{
-              if(key.startsWith('m:')) {const row=(chosen.manual??[]).find(m=>`m:${m.id}`===key);const qualified=chosen.roundQualifiers.includes(key);return row ? <ManualLiveRow key={key} row={row} firstOutcome={existingOutcome(key,1)} secondOutcome={existingOutcome(key,2)} firstChoice={outcomeChoice(key,1)} secondChoice={outcomeChoice(key,2)} onOutcome={(part,status)=>chooseOutcome(key,part,status)} onResultSave={values=>saveEntry(key,values,inlineSecond&&(!isDouble||qualified),firstTimeOptional)} hasOutcome={outcomes.some(o=>o.entry_key===key&&o.part===1)} twoPhases={inlineSecond} tableC={tableC} firstTimeOptional={firstTimeOptional} doubleRound={isDouble} jumpOff={jumpOff} secondEnabled={!jumpOff&&(!isDouble||qualified)} qualifierControl={isDouble?qualifierBox(key,qualified,row.rider):null} dragHandle={dragButton(key,row.rider,index)} dragging={dragging===key} current={chosen.manualTracking?.current_manual_id===row.id} absent={chosen.manualTracking?.no_shows?.includes(row.id)??false} disabled={busy!==null || outcomeState?.classId!==classId} onEdit={()=>setEditing(row)} editor={entryEditor(key)} removeControl={removeButton(row)} onTracking={action=>void setManualTracking(row.id,action)} /> : null;}
+              if(key.startsWith('m:')) {const row=(chosen.manual??[]).find(m=>`m:${m.id}`===key);const qualified=chosen.roundQualifiers.includes(key);return row ? <ManualLiveRow key={key} row={row} firstOutcome={existingOutcome(key,1)} secondOutcome={existingOutcome(key,2)} firstChoice={outcomeChoice(key,1)} secondChoice={outcomeChoice(key,2)} onOutcome={(part,status)=>chooseOutcome(key,part,status)} onResultSave={values=>saveEntry(key,values,inlineSecond&&(!isDouble||qualified),firstTimeOptional,row)} hasOutcome={outcomes.some(o=>o.entry_key===key&&o.part===1)} twoPhases={inlineSecond} tableC={tableC} firstTimeOptional={firstTimeOptional} doubleRound={isDouble} jumpOff={jumpOff} secondEnabled={!jumpOff&&(!isDouble||qualified)} qualifierControl={isDouble?qualifierBox(key,qualified,row.rider):null} dragHandle={dragButton(key,row.rider,index)} dragging={dragging===key} current={chosen.manualTracking?.current_manual_id===row.id} absent={chosen.manualTracking?.no_shows?.includes(row.id)??false} disabled={busy!==null || outcomeState?.classId!==classId} onEdit={()=>setEditing(row)} editor={entryEditor(key)} removeControl={removeButton(row)} onTracking={action=>void setManualTracking(row.id,action)} /> : null;}
               const row=chosen.entries.find(item=>`p:${item.position}`===key); if(!row)return null;
               const mark=chosen.marks.find(m=>m.position===row.position);
               const firstChoice = outcomeChoice(key,1), secondChoice = outcomeChoice(key,2);
@@ -392,12 +443,13 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
                 <td className="block p-0 md:table-cell md:align-top md:p-2 md:border-t md:border-neutral-200 md:min-w-24 min-w-0"><span aria-hidden="true" className="block text-xs font-bold text-neutral-700 mb-1 md:hidden">{tableC?'Derribos':jumpOff?'Recorrido · Faltas':isDouble?'Recorrido 1 · Faltas':twoPhases?'Fase 1 · Faltas':'Faltas'}</span><input aria-label={`${tableC?'Derribos':'Faltas'} ${twoPhases?'fase 1 ':''}de ${row.rider}`} className={input} disabled={outcomeDisabled||!!isAbsent||firstChoice==='retired'||firstChoice==='eliminated'} inputMode="numeric" value={draft.faults} onChange={e=>change(row.position,'faults',e.target.value,draft)}/></td>
                 <td className="block p-0 md:table-cell md:align-top md:p-2 md:border-t md:border-neutral-200 md:min-w-28 min-w-0"><span aria-hidden="true" className="block text-xs font-bold text-neutral-700 mb-1 md:hidden">{jumpOff?'Recorrido · Tiempo (seg.)':isDouble?'Recorrido 1 · Tiempo (seg.)':twoPhases?'Fase 1 · Tiempo (seg.)':'Tiempo (seg.)'}</span><input aria-label={`Tiempo ${twoPhases?'fase 1 ':''}de ${row.rider}`} className={input} disabled={outcomeDisabled||!!isAbsent||!!firstChoice} inputMode="decimal" placeholder={firstTimeOptional ? 'Opcional' : undefined} value={draft.seconds} onChange={e=>change(row.position,'seconds',e.target.value,draft)}/><LiveOutcomeControl label={`Estado del recorrido inicial: ${row.rider}`} value={firstChoice} disabled={outcomeDisabled||!!isAbsent} onChange={choice=>{chooseOutcome(key,1,choice);if(choice==='pending'&&!mark&&!drafts[row.position]&&!savedFirst)change(row.position,'faults','',draft);}}/></td>
                 {inlineSecond&&( !isDouble||qualified ? <><td className="block p-0 md:table-cell md:align-top md:p-2 md:border-t md:border-neutral-200 md:min-w-24 min-w-0"><span aria-hidden="true" className="block text-xs font-bold text-neutral-700 mb-1 md:hidden">{jumpOff?'Desempate · Faltas':isDouble?'Recorrido 2 · Faltas':'Fase 2 · Faltas'}</span><input aria-label={`Faltas fase 2 de ${row.rider}`} className={input} disabled={outcomeDisabled||!!isAbsent||!!firstChoice||secondChoice==='retired'||secondChoice==='eliminated'} inputMode="numeric" value={draft.secondFaults} onChange={e=>change(row.position,'secondFaults',e.target.value,draft)}/></td><td className="block p-0 md:table-cell md:align-top md:p-2 md:border-t md:border-neutral-200 md:min-w-28 min-w-0"><span aria-hidden="true" className="block text-xs font-bold text-neutral-700 mb-1 md:hidden">{jumpOff?'Desempate · Tiempo (seg.)':isDouble?'Recorrido 2 · Tiempo (seg.)':'Fase 2 · Tiempo (seg.)'}</span><input aria-label={`Tiempo fase 2 de ${row.rider}`} className={input} disabled={outcomeDisabled||!!isAbsent||!!firstChoice||!!secondChoice} inputMode="decimal" value={draft.secondSeconds} onChange={e=>change(row.position,'secondSeconds',e.target.value,draft)}/><LiveOutcomeControl label={`Estado de la segunda parte: ${row.rider}`} value={secondChoice} disabled={outcomeDisabled||!!isAbsent||!!firstChoice} onChange={choice=>chooseOutcome(key,2,choice)}/></td></> : <><td className="hidden md:table-cell md:border-t md:border-neutral-200"/><td className="hidden md:table-cell md:border-t md:border-neutral-200"/></>)}
-                <td className="col-span-2 block p-0 md:table-cell md:p-2 md:border-t md:border-neutral-200"><button disabled={outcomeDisabled||isAbsent} onClick={()=>void saveEntry(key,draft,inlineSecond&&(!isDouble||qualified),firstTimeOptional,row.position).then(ok=>{if(ok)setDrafts(current=>{const next={...current};delete next[row.position];return next;});})} className="w-full md:w-auto bg-[#123E59] text-white px-4 h-10 rounded-lg text-sm font-bold disabled:opacity-50">{busy===row.position?'Guardando…':mark?'Corregir':'Guardar'}</button></td>
+                <td className="col-span-2 block p-0 md:table-cell md:p-2 md:border-t md:border-neutral-200"><button disabled={outcomeDisabled||isAbsent} onClick={()=>void saveEntry(key,draft,inlineSecond&&(!isDouble||qualified),firstTimeOptional,mark,row.position).then(ok=>{if(ok)setDrafts(current=>{const next={...current};delete next[row.position];return next;});})} className="w-full md:w-auto bg-[#123E59] text-white px-4 h-10 rounded-lg text-sm font-bold disabled:opacity-50">{busy===row.position?'Guardando…':mark?'Corregir':'Guardar'}</button></td>
               </tr>;
             })}</tbody>
           </table>
         </div>
-        {isDouble && <LiveJumpOffPanel key={chosen.id} rows={roundRows} doubleRound={!jumpOff}
+        {isDouble && <LiveJumpOffPanel key={chosen.id} rows={shownRoundRows} doubleRound={!jumpOff}
+          onReorder={!jumpOff && savedRoundOrder ? saveRoundOrder : undefined}
           busy={busy!==null || outcomeState?.classId!==classId}
           currentKey={chosen.manualTracking?.current_manual_id ? 'm:'+chosen.manualTracking.current_manual_id
             : chosen.tracking?.current_position != null ? 'p:'+chosen.tracking.current_position : null}
@@ -408,7 +460,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
           }}
           blocked={key=>outcomes.some(o=>o.entry_key===key&&o.part===1)}
           outcome={key=>existingOutcome(key,2)}
-          save={(key,second)=>savePhases(key,null,second)}/>}
+          save={(key,second)=>savePhases(key,null,second,-1,shownRoundRows.map(row=>row.key))}/>}
       </div>}
     </>}
     {error&&<p role="alert" className="text-red-700 text-sm">{error}</p>}{message&&<p role="status" className="text-green-700 text-sm">{message}</p>}

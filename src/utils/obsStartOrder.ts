@@ -42,3 +42,13 @@ export function obsStartCategoryShort(category:string):string {
  };
  return (compact[label]??label).toLocaleUpperCase('es-AR');
 }
+
+/** The art fits within a bounded box, in hundredths of the board width. */
+export function obsOrderLogoBox(ratio: number) {
+  const aspect = Number.isFinite(ratio) && ratio > 0 ? ratio : 1.25;
+  const artHeight = Math.min(14.2, 30 / aspect);
+  return {
+    width: artHeight * aspect + 2.2,
+    height: Math.max(10.6, artHeight + 2.2),
+  };
+}

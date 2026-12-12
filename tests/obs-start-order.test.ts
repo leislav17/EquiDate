@@ -35,3 +35,15 @@ test('start-order output is HD and displays the compact categories without trimm
   const club='Centro Ecuestre del Valle y Club Hípico de los Andes';
   assert.equal(obsStartRows([{position:1,rider:'Ejemplo',horse:'Ejemplo',category:'3MN',club}])[0].club,club);
 });
+
+test('OBS sponsor panel follows portrait and landscape aspect ratios within safe bounds', async () => {
+  const { obsOrderLogoBox } = await import('../src/utils/obsStartOrder.ts');
+  const portrait = obsOrderLogoBox(0.55);
+  const landscape = obsOrderLogoBox(2.5);
+  assert.ok(portrait.height > portrait.width);
+  assert.ok(landscape.width > landscape.height);
+  assert.ok(landscape.width > portrait.width);
+  assert.ok(obsOrderLogoBox(999).width <= 32.2);
+  assert.ok(obsOrderLogoBox(0.01).height <= 16.4);
+  assert.deepEqual(obsOrderLogoBox(NaN), obsOrderLogoBox(1.25));
+});

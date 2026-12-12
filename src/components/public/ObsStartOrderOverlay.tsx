@@ -1,8 +1,8 @@
 import { liveViewReader } from '../../lib/liveViewRevision';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { isObsEntryLogo, OBS_LOGO_BUCKET, obsUploadedLogoFilename, obsUploadedLogoName, obsUploadedLogoPath } from '../../utils/obsEntry';
-import { OBS_START_PAGE_MS, OBS_START_PAGE_SIZE, obsStartCategoryShort, obsStartPage, obsStartRows, type ObsStartRow } from '../../utils/obsStartOrder';
+import { OBS_START_PAGE_MS, OBS_START_PAGE_SIZE, obsOrderLogoBox, obsStartCategoryShort, obsStartPage, obsStartRows, type ObsStartRow } from '../../utils/obsStartOrder';
 import { useObsRotation } from './useObsRotation';
 import './obsStartOrder.css';
 
@@ -17,6 +17,7 @@ const demoEntries=obsStartRows(Array.from({length:12},(_,i)=>({
   category:i%2?'3MN':'3MY',
   club:i===2?'Centro Ecuestre del Valle y Club Hípico de los Andes':['CAE','CHA','CHAM'][i%3],
 })));
+const pageLayout = { '--obs-order-page-size': OBS_START_PAGE_SIZE } as CSSProperties;
 const TEST_PROJECT='https://slophgtrynlfesjonbzf.supabase.co';
 
 function OrderText({text,className=''}:{text:string;className?:string}) {
@@ -42,6 +43,13 @@ function OrderText({text,className=''}:{text:string;className?:string}) {
 
 function OrderHeading({eventName,title,logo,demo}:{eventName:string;title:string;logo:OrderLogo|null;demo:boolean}) {
   const heading=useRef<HTMLElement>(null);
+  const [logoSize,setLogoSize]=useState<{url:string;aspect:number}|null>(null);
+  const box=obsOrderLogoBox(logoSize && logoSize.url===logo?.url ? logoSize.aspect : 1.25);
+  const style={
+    '--obs-order-logo-width': `${box.width}cqw`,
+    '--obs-order-logo-height': `${box.height}cqw`,
+    '--obs-order-logo-column': logo||demo ? `${box.width+3}cqw` : '0px',
+  } as CSSProperties;
   useLayoutEffect(()=>{
     const node=heading.current;
     if(!node)return;
@@ -56,13 +64,15 @@ function OrderHeading({eventName,title,logo,demo}:{eventName:string;title:string
     fit();
     return ()=>observer.disconnect();
   },[eventName,title]);
-  return <header ref={heading} className="obs-order-heading">
+  return <header ref={heading} className="obs-order-heading" style={style}>
     <div className="obs-order-event">
       <div className="obs-order-heading-slot"><span className="obs-order-heading-copy">{eventName}</span></div>
       <div className="obs-order-heading-slot"><span className="obs-order-heading-copy">{title}</span></div>
     </div>
     {(logo||demo)&&<div className="obs-order-logo">
-      {logo?<img src={logo.url} referrerPolicy="no-referrer" alt={logo.name}/>:<span>LOGO</span>}
+      {logo?<img key={logo.url} src={logo.url} referrerPolicy="no-referrer" alt={logo.name} onLoad={({currentTarget})=>{
+        if(currentTarget.naturalHeight) setLogoSize({url:logo.url,aspect:currentTarget.naturalWidth/currentTarget.naturalHeight});
+      }}/>:<span>LOGO</span>}
     </div>}
     <h1 className="obs-order-heading-slot"><span className="obs-order-heading-copy">ORDEN DE INGRESO</span></h1>
   </header>;
@@ -129,7 +139,7 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
 
   return <div className={`obs-order-stage ${preview?'obs-order-preview':''}`}>
     {preview&&pageCount>1&&<button type="button" onClick={()=>setNextPage(page=>page+1)} className="obs-order-next">Siguientes {OBS_START_PAGE_SIZE}</button>}
-    <main aria-label="Orden de ingreso" className="obs-order-board">
+    <main aria-label="Orden de ingreso" className="obs-order-board" style={pageLayout}>
       <OrderHeading eventName={shown.eventName} title={shown.title} logo={shown.logo} demo={demo}/>
       <div className="obs-order-clip">
         <ol ref={list} className="obs-order-list">

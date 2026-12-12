@@ -179,15 +179,17 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
   },[classId,qualifiedSecond]);
 
   const snap=state.status==='live' ? state.snapshot : null;
-  const results=snap ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits) : null;
+  const results=snap ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits,{rankDoubleRound:true}) : null;
   const secondOutcomes = new Set(snap?.outcomes.filter(row => row.part === 2).map(row => row.entry_key));
-  const showSecond = !!results?.twoPhases && (!qualifiedSecond || !!snap?.entries.some(row =>
+  const doubleRound = qualifiedSecond && !jumpOff;
+  const showSecond = !!results?.twoPhases && (doubleRound ? results.secondRoundStarted : !qualifiedSecond || !!snap?.entries.some(row =>
     row.qualified && !row.absent && (row.mark?.phase2_faults != null || row.mark?.phase2_seconds != null || secondOutcomes.has(row.key))));
   const qualificationResults = results?.isTod && snap && Object.keys(snap.qualificationLimits).length
     ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits,{rankOptimal:true})
     : results;
-  const secondRoundKeys = new Set(results?.secondRoundOrder.map(row=>row.key));
-  const otherPending = results?.pending.filter(row=>!secondRoundKeys.has(row.key)) ?? [];
+  const waitingSecond = results?.secondRoundWaiting ?? [];
+  const waitingKeys = new Set(waitingSecond.map(row=>row.key));
+  const otherPending = [...waitingSecond, ...(results?.pending.filter(row=>!waitingKeys.has(row.key)) ?? [])];
   const qualifiedKeys = liveQualifiedKeys(qualificationResults?.groups ?? [], snap?.qualificationLimits ?? {});
   const card='rounded-xl border border-neutral-200 px-3 py-4 sm:px-5';
   const heading='font-display text-lg font-extrabold text-[#123E59]';
@@ -227,15 +229,15 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
                 ...group.waiting.map((row, i) => ({ ...row, awaitingSecondRound: true, section: i === 0 ? 'Pasan al desempate' : undefined })),
                 ...group.initial,
                 ...group.terminal,
-              ].filter(row=>!secondRoundKeys.has(row.key));
+              ];
               return rows.length ? <div className="mt-4" key={group.label}>
                 <h3 className="uppercase font-bold text-[#123E59]">{group.label}</h3>
                 {group.jumping && <p className="text-sm font-semibold text-[#A61E4D]">Desempate</p>}
-                <ResultsRows rows={rows} labels={results.labels} twoPhases={showSecond && (jumpOff || !qualifiedSecond)} qualifiedKeys={qualifiedKeys}/>
+                <ResultsRows rows={rows} labels={results.labels} twoPhases={showSecond} qualifiedKeys={qualifiedKeys}/>
               </div> : null;
             })}
           </section>
-          {results.secondRoundOrder.length > 0 && <section className={card}><h2 className={heading}>Pasan al segundo recorrido</h2>
+          {results.secondRoundOrder.length > 0 && !results.secondRoundStarted && <section className={card}><h2 className={heading}>Pasan al segundo recorrido</h2>
             <ResultsRows rows={results.secondRoundOrder.map(row=>({...row,awaitingSecondRound:true}))}
               labels={results.labels} twoPhases={showSecond} />
           </section>}

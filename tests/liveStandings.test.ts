@@ -203,3 +203,49 @@ test('DR second-round entry queue reverses first-round total faults and elapsed 
   assert.equal(view.secondRoundOrder[4].second.status,'retired');
   assert.equal(liveStandings({name:'1,20 m · 1D'},rows,[],{}).secondRoundOrder.length,0);
 });
+
+test('public DR ranks like TD up front and preserves the cutoff positions when round two starts', () => {
+  const rules = { name:'1,20 m · DR', liveFormat:'double_round' };
+  const options = {rankDoubleRound:true};
+  const qualified = {qualified:true};
+  const initial = [shot('best',0,53,qualified),shot('middle',0,56,qualified),shot('third',4,56,qualified),
+    shot('outside-first',4,63),shot('outside-tie',4,63),shot('outside-last',8,59)];
+  const before = liveStandings(rules, initial, [], {}, options);
+  assert.equal(before.secondRoundStarted,false);
+  assert.deepEqual(before.groups[0].ranked.map(row=>[row.key,row.rank]),[
+    ['best',1],['middle',2],['third',3],['outside-first',4],['outside-tie',4],['outside-last',6],
+  ]);
+  assert.deepEqual(before.secondRoundOrder.map(row=>row.key),['third','middle','best']);
+  const onlyPending = liveStandings(rules, initial,
+    [{ entry_key:'third',part:2,status:'pending',known_faults:null }],{},options);
+  assert.equal(onlyPending.secondRoundStarted,false);
+  assert.deepEqual(onlyPending.groups[0].ranked.map(r=>r.rank),[1,2,3,4,4,6]);
+
+  const during = liveStandings(rules, initial.map(row=>row.key==='third'?shot('third',4,56,qualified,[0,39]):row),[],{},options);
+  assert.equal(during.secondRoundStarted,true);
+  assert.deepEqual(during.groups[0].ranked.map(row=>[row.key,row.rank]),[['third',1]]);
+  assert.deepEqual(during.secondRoundWaiting.map(row=>[row.key,row.first.faults,row.first.seconds,row.rank]),[
+    ['middle',0,56,undefined],['best',0,53,undefined],
+  ]);
+  assert.deepEqual(during.groups[0].initial.map(row=>[row.key,row.rank]),[
+    ['outside-first',4],['outside-tie',4],['outside-last',6],
+  ]);
+
+  const after = liveStandings(rules, [
+    shot('best',0,53,qualified,[4,43]),shot('middle',0,56,qualified,[0,49]),shot('third',4,56,qualified,[0,39]),
+    ...initial.slice(3),
+  ],[],{},options);
+  assert.deepEqual(after.groups[0].ranked.map(row=>[row.key,row.rank]),[['middle',1],['third',2],['best',3]]);
+  assert.deepEqual(after.groups[0].initial.map(row=>[row.key,row.rank]),during.groups[0].initial.map(row=>[row.key,row.rank]));
+  assert.equal(after.secondRoundWaiting.length,0);
+  assert.equal(liveStandings(rules,initial,[],{}).groups[0].ranked[0].rank,undefined);
+});
+
+test('a recorded DR retirement opens round two without giving the retired binomio a place', () => {
+  const rows = [shot('retired',0,54,{qualified:true}),shot('waiting',0,55,{qualified:true}),shot('outside',8,60)];
+  const view=liveStandings({name:'DR'},rows,[{entry_key:'retired',part:2,status:'retired',known_faults:null}],{},{rankDoubleRound:true});
+  assert.equal(view.secondRoundStarted,true);
+  assert.deepEqual(view.secondRoundWaiting.map(row=>row.key),['waiting']);
+  assert.deepEqual(view.groups[0].initial.map(row=>row.rank),[3]);
+  assert.deepEqual(view.groups[0].terminal.map(row=>[row.key,row.rank]),[['retired',undefined]]);
+});

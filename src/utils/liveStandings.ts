@@ -35,10 +35,11 @@ const compareSpecialPhases = (a: Row, b: Row) =>
   (a.first.faults! + a.second.faults!) - (b.first.faults! + b.second.faults!) ||
   a.second.seconds! - b.second.seconds!;
 
-export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes: LiveOutcome[], limits: LiveTimeLimits, { rankOptimal = false }: { rankOptimal?: boolean } = {}) {
+export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes: LiveOutcome[], limits: LiveTimeLimits, { rankOptimal = false, rankDoubleRound = false }: { rankOptimal?: boolean; rankDoubleRound?: boolean } = {}) {
   const { jumpOff, qualifiedSecond, twoPhases, specialPhases: isSpecialPhases,
     regularPhases: isRegularPhases, firstTimeOptional } = liveParts(rules);
   const doubleRound = qualifiedSecond && !jumpOff;
+  const publicDoubleRound = doubleRound && rankDoubleRound;
   const behavior = rules.catalog?.definition.behavior;
   // Unknown first time is not a fabricated time or a time penalty.
   const firstComplete = (score: LiveScore) => complete(score) ||
@@ -131,7 +132,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
       continue;
     }
     const missingMark = first.status === 'pending' || (attempted(first) && !firstComplete(first)) ||
-      second.status === 'pending' || (attempted(second) && !complete(second)) ||
+      (!publicDoubleRound && (second.status === 'pending' || (attempted(second) && !complete(second)))) ||
       (isSpecialPhases && (!firstComplete(first) || !complete(second) || second.seconds! <= 0));
     if (!label || (missingMark && !(isTod && first.faults != null))) {
       row.reason = [!label ? 'Sin categoría' : '', missingMark ? 'Pendiente' : ''].filter(Boolean).join(' · ');
@@ -155,12 +156,27 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     if (!complete(first)) return [];
     return [{ ...entry, category: category(entry), first, second: score(entry, 2) }];
   }).sort((a, b) => b.first.faults! - a.first.faults! || b.first.seconds! - a.first.seconds!) : [];
-  return { labels, secondRoundOrder, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || isRegularPhases || jumpOff || againstClock, pending, groups: [...groups].map(([key, {label, rows}]) => {
+  const hasSecondResult = (row: Row) => complete(row.second) || row.second.status === 'retired' || row.second.status === 'eliminated';
+  const secondRoundStarted = publicDoubleRound && secondRoundOrder.some(hasSecondResult);
+  const secondRoundWaiting = secondRoundStarted ? secondRoundOrder.filter(row=>!hasSecondResult(row)) : [];
+  return { labels, secondRoundOrder, secondRoundStarted, secondRoundWaiting, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || isRegularPhases || jumpOff || againstClock || publicDoubleRound, pending, groups: [...groups].map(([key, {label, rows}]) => {
     const selected = entries.filter(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label));
     const jumping = jumpOff && selected.some(row => attempted(score(row, 2)));
     const eligible = rows.filter(row => isTod ? row.first.faults != null : firstComplete(row.first));
     const lastRows = (count: number) => (terminal.get(key)?.entries ?? []).sort((a,b) => a.order-b.order)
       .map(({row}, i) => label && (jumpOff || againstClock) ? { ...row, rank: count + i + 1 } : row);
+    if (publicDoubleRound) {
+      const terminalRows = lastRows(eligible.length).map(row=>({...row,rank:undefined}));
+      if (!secondRoundStarted) {
+        return { label: label || 'Sin categoría', jumping: false, ranked: sortAndRank(eligible, 'first'),
+          waiting: [], initial: [], terminal: terminalRows };
+      }
+      const finalists = secondRoundOrder.filter(row=>categoryKey(row.category ?? '')===key);
+      const ranked = label ? rankBy(finalists.filter(row=>complete(row.second)), compareSpecialPhases) : [];
+      // Reserve all qualifying places even before every finalist has a second result.
+      const initial = sortAndRank(eligible.filter(row=>!row.qualified), 'first', finalists.length);
+      return { label: label || 'Sin categoría', jumping: false, ranked, waiting: [], initial, terminal: terminalRows };
+    }
     if (jumpOff) {
       const clearCount = entries.filter(row => {
         if (row.absent || categoryKey(category(row)) !== categoryKey(label)) return false;

@@ -218,14 +218,18 @@ function ObsScoreboard({ view, classId, preview, nextTanda = 0 }: { view: View; 
   return categories.length ? <ObsTopThree categories={categories} /> : null;
 }
 
+function ObsResultsCta() {
+  return <aside data-obs-cta className={`${obsSurface} px-3 py-2 text-center text-[11px] leading-tight text-[#d6e3eb]`}>
+      Ingresá a <strong className="font-extrabold text-[#f9bad3]">www.equidate.com.ar</strong>
+      <br />para ver los resultados completos de la prueba.
+    </aside>;
+}
+
 function ObsTopThree({ categories }: { categories: ReturnType<typeof obsDisplay> }) {
   return <main aria-label="TOP 3 de EquiDate" className={obsFrame}>
     <ObsHeader title="TOP 3" />
     {categories.map(category => <ObsCategory key={category.label} {...category} />)}
-    <aside data-obs-cta className={`${obsSurface} px-3 py-2 text-center text-[11px] leading-tight text-[#d6e3eb]`}>
-      Ingresá a <strong className="font-extrabold text-[#f9bad3]">www.equidate.com.ar</strong>
-      <br />para ver los resultados completos de la prueba.
-    </aside>
+    <ObsResultsCta />
   </main>;
 }
 
@@ -317,6 +321,7 @@ function ObsJumpOffRoster({ participants, nextTanda, paused }: {
         </section>)}
       </div>
     </div>
+    <ObsResultsCta />
   </main>;
 }
 

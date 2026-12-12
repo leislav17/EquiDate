@@ -90,7 +90,7 @@ export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, cat
 
   return (
     <details className="mb-4 rounded-lg border border-neutral-200 p-3">
-      <summary className="cursor-pointer font-semibold text-[#123E59]">Tiempo acordado</summary>
+      <summary className="cursor-pointer font-bold text-[#123E59]">Tiempo acordado</summary>
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
       {error && <button type="button" className="mt-2 text-sm underline" onClick={() => setReload(value => value + 1)}>Volver a cargar tiempos</button>}
       {message && <p role="status" className="mt-2 text-sm">{message}</p>}

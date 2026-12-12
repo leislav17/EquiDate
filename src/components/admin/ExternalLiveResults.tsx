@@ -279,6 +279,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
       return false;
     } finally { setBusy(null); }
   };
+  const liveActionButton='inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#123E59] px-3 py-2 text-center text-sm font-bold text-white hover:bg-[#0d324a] disabled:opacity-50';
   const input='w-full h-10 px-2 border border-neutral-300 rounded-lg text-sm bg-white';
   const ordered=chosen ? combinedLiveKeys(orderLiveEntries(chosen.entries,chosen.tracking?.live_order).map(x=>x.position),(chosen.manual??[]).map(x=>x.id),previewOrder ?? chosen.combined?.entries) : [];
   const filtered=query.trim()!=='';
@@ -340,15 +341,20 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
       {!classes.length && <p className="text-sm text-neutral-600">No hay pruebas con orden de ingreso publicado.</p>}
       {chosen && !chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs"><button type="button" disabled={starting} onClick={()=>void startLive()} className="inline-flex items-center gap-2 bg-[#A61E4D] text-white px-4 min-h-11 rounded-lg font-bold disabled:opacity-50"><Play size={18}/>{starting?'Iniciando…':'Iniciar carga de resultados en vivo'}</button></div>}
       {chosen && chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs min-w-0">
-        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <button type="button" disabled={!currentTrackStatus || trackBusy} onClick={()=>void toggleTrackMaintenance()}
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#123E59] px-3 text-sm font-bold text-[#123E59] disabled:opacity-50">
-            {currentTrackStatus?.active ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
-            {currentTrackStatus?.active ? 'Reanudar prueba' : 'Acondicionamiento de pista'}
-          </button>
-          {currentTrackStatus?.active && <span className="text-sm font-semibold text-[#A61E4D]">Acondicionamiento activo</span>}
+        <div className="mb-4">
+          <div className="flex flex-wrap items-stretch gap-2" role="group" aria-label="Controles de la prueba">
+            <button type="button" disabled={visibilityBusy} onClick={()=>void toggleVisibility()} className={liveActionButton}>
+              {visibilityBusy?'Guardando…':chosen.publicVisible?'Dejar de compartir resultados en vivo':'Volver a compartir resultados en vivo'}
+            </button>
+            <button type="button" disabled={!currentTrackStatus || trackBusy} onClick={()=>void toggleTrackMaintenance()} className={liveActionButton}>
+              {currentTrackStatus?.active ? <Play size={16} className="shrink-0" aria-hidden="true" /> : <Pause size={16} className="shrink-0" aria-hidden="true" />}
+              {currentTrackStatus?.active ? 'Reanudar prueba' : 'Acondicionamiento de pista'}
+            </button>
+            <LiveFinishControl key={chosen.id} eventId={eventId} classId={chosen.id} toolbarButtonClass={liveActionButton}/>
+          </div>
+          <p className="mt-2 text-sm text-neutral-600">{chosen.publicVisible?'Los resultados en vivo son visibles en el sitio público.':'Los resultados en vivo no se comparten. Los datos siguen guardados.'}</p>
+          {currentTrackStatus?.active && <p role="status" className="text-sm font-semibold text-[#A61E4D]">Acondicionamiento activo</p>}
         </div>
-        <LiveFinishControl key={chosen.id} eventId={eventId} classId={chosen.id}/>
         <LiveTimeLimitsForm key={chosen.id} eventId={eventId} classId={chosen.id}
           height={chosen.catalog?.heightCm ?? liveClassHeight(chosen.name, chosen.description)}
           secondHeight={chosen.catalog?.secondHeightCm ?? undefined}
@@ -416,10 +422,6 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
               disabled={busy!==null || outcomeState?.classId!==classId}
               save={(status,faults)=>saveOutcome(row.key,2,status,faults)}/>}
           save={saveJumpOff}/>}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-neutral-600">{chosen.publicVisible?'Los resultados en vivo son visibles en el sitio público.':'Los resultados en vivo no se comparten. Los datos siguen guardados.'}</p>
-          <button type="button" disabled={visibilityBusy} onClick={()=>void toggleVisibility()} className="min-h-11 rounded-lg border border-[#A61E4D] px-4 py-2 text-sm font-bold text-[#A61E4D] hover:bg-rose-50 disabled:opacity-50">{visibilityBusy?'Guardando…':chosen.publicVisible?'Dejar de compartir resultados en vivo':'Volver a compartir resultados en vivo'}</button>
-        </div>
       </div>}
     </>}
     {error&&<p role="alert" className="text-red-700 text-sm">{error}</p>}{message&&<p role="status" className="text-green-700 text-sm">{message}</p>}

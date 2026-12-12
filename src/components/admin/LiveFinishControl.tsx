@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 
-export function LiveFinishControl({ eventId, classId }: { eventId: string; classId: string }) {
+export function LiveFinishControl({ eventId, classId, toolbarButtonClass }: { eventId: string; classId: string; toolbarButtonClass?: string }) {
   const [finishedAt, setFinishedAt] = useState<string | null | undefined>(undefined);
   const [started, setStarted] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -30,16 +30,19 @@ export function LiveFinishControl({ eventId, classId }: { eventId: string; class
     setBusy(false);
   };
 
-  if (!started) return <p className="text-sm text-neutral-600">La carga en vivo de esta prueba todavía no empezó.</p>;
+  if (!started) return <p className={toolbarButtonClass ? "order-last w-full text-sm text-neutral-600" : "text-sm text-neutral-600"}>La carga en vivo de esta prueba todavía no empezó.</p>;
 
+  const status = <p className={toolbarButtonClass ? "order-last w-full text-xs font-semibold text-[#123E59]" : "text-sm font-semibold text-[#123E59]"} role="status">{
+    finishedAt === undefined ? 'Estado de la prueba' : finishedAt ? 'Prueba terminada' : 'Prueba en curso'
+  }</p>;
+  const button = <button type="button" disabled={busy || finishedAt === undefined} onClick={() => void changeFinished()}
+    className={toolbarButtonClass ?? "min-h-11 rounded-lg border border-[#123E59] px-3 text-sm font-bold text-[#123E59] disabled:opacity-50"}>
+    {busy ? 'Guardando…' : finishedAt ? 'Reabrir prueba' : 'Marcar prueba terminada'}
+  </button>;
+  const alert = error && <p role="alert" className={toolbarButtonClass ? "order-last w-full text-sm text-red-700" : "w-full text-sm text-red-700"}>{error}</p>;
+
+  if (toolbarButtonClass) return <>{button}{status}{alert}</>;
   return <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 px-3 py-2">
-    <p className="text-sm font-semibold text-[#123E59]" role="status">{
-      finishedAt === undefined ? 'Estado de la prueba' : finishedAt ? 'Prueba terminada' : 'Prueba en curso'
-    }</p>
-    <button type="button" disabled={busy || finishedAt === undefined} onClick={() => void changeFinished()}
-      className="min-h-11 rounded-lg border border-[#123E59] px-3 text-sm font-bold text-[#123E59] disabled:opacity-50">
-      {busy ? 'Guardando…' : finishedAt ? 'Reabrir prueba' : 'Marcar prueba terminada'}
-    </button>
-    {error && <p role="alert" className="w-full text-sm text-red-700">{error}</p>}
+    {status}{button}{alert}
   </div>;
 }

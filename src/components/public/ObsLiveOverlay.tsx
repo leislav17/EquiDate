@@ -4,7 +4,7 @@ import type { LiveOutcome } from '../../utils/liveStandings';
 import { ObsHeader, ObsPairNames, obsCategoryColor, obsFrame, obsPill, obsRow, obsSurface } from './ObsPresentation';
 import { useObsRotation } from './useObsRotation';
 import { liveParts } from '../../utils/livePhases';
-import { OBS_JUMP_OFF_PAGE_MS, OBS_JUMP_OFF_PAGE_SIZE, OBS_REFRESH_MS, obsDisplay, obsJumpOffParticipants, type ObsData } from '../../utils/obsLive';
+import { OBS_JUMP_OFF_PAGE_MS, OBS_JUMP_OFF_PAGE_SIZE, OBS_REFRESH_MS, obsDisplay, obsSecondRoundParticipants, type ObsData } from '../../utils/obsLive';
 
 type View = { status: 'loading' | 'hidden' | 'error' } | { status: 'live'; data: ObsData };
 
@@ -20,8 +20,8 @@ async function readLive(classId: string, signal: AbortSignal): Promise<View> {
 
   const versionId = snapshot.data.version_id;
   const obsEntry = { ...entry.data, liveFormat: entry.data.live_format };
-  const jumpOff = liveParts(obsEntry).jumpOff;
-  const [marks, tracking, manual, manualTracking, qualifiers, limits, outcomes, order] = await Promise.all([
+  const { jumpOff, qualifiedSecond } = liveParts(obsEntry);
+  const [marks, tracking, manual, manualTracking, qualifiers, limits, outcomes, order, secondOrder] = await Promise.all([
     versionId ? supabase.from('provisional_live_results').select('position,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id', classId).eq('start_version_id', versionId).abortSignal(signal) : { data: [], error: null },
     versionId ? supabase.from('live_tracking').select('no_shows,live_order').eq('class_id', classId).eq('start_version_id', versionId).abortSignal(signal).maybeSingle() : { data: null, error: null },
     supabase.from('manual_live_entries').select('id,rider,horse,category,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id', classId).order('created_at').abortSignal(signal),
@@ -33,12 +33,15 @@ async function readLive(classId: string, signal: AbortSignal): Promise<View> {
       ? supabase.from('live_combined_order').select('entries').eq('class_id', classId).eq('start_version_id', versionId).abortSignal(signal).maybeSingle()
       : supabase.from('live_manual_only_order').select('entries').eq('class_id', classId).abortSignal(signal).maybeSingle()
       : { data: null, error: null },
+    qualifiedSecond && !jumpOff
+      ? supabase.from('live_double_round_order').select('entries').eq('class_id', classId).abortSignal(signal).maybeSingle()
+      : { data: null, error: null },
   ]);
   if ([marks, tracking, manual, manualTracking, qualifiers, limits, outcomes].some(row => row.error)) return { status: 'error' };
   return { status: 'live', data: {
     entry: obsEntry,
     entries: snapshot.data.entries, versionId, marks: marks.data ?? [], manual: manual.data ?? [],
-    liveOrder: tracking.data?.live_order, combinedOrder: order.data?.entries,
+    liveOrder: tracking.data?.live_order, combinedOrder: order.data?.entries, doubleRoundOrder: secondOrder.data?.entries,
     noShows: tracking.data?.no_shows ?? [], manualNoShows: manualTracking.data?.no_shows ?? [],
     qualifiers: (qualifiers.data ?? []).map(row => row.entry_key), limits: limits.data?.settings ?? {}, outcomes: (outcomes.data ?? []) as LiveOutcome[],
   } };
@@ -213,8 +216,10 @@ function ObsScoreboard({ view, classId, preview, nextTanda = 0 }: { view: View; 
   }
 
   const categories = obsDisplay(view.data);
-  if (liveParts(view.data.entry).jumpOff) return <ObsJumpOffScene key={classId} categories={categories}
-    participants={categories.length ? [] : obsJumpOffParticipants(view.data)} nextTanda={nextTanda} />;
+  const { jumpOff, qualifiedSecond } = liveParts(view.data.entry);
+  if (qualifiedSecond) return <ObsSecondRoundScene key={classId} categories={categories}
+    participants={categories.length ? [] : obsSecondRoundParticipants(view.data)} nextTanda={nextTanda}
+    title={jumpOff ? 'Participantes del desempate' : 'Participantes del segundo recorrido'} />;
   return categories.length ? <ObsTopThree categories={categories} /> : null;
 }
 
@@ -233,10 +238,11 @@ function ObsTopThree({ categories }: { categories: ReturnType<typeof obsDisplay>
   </main>;
 }
 
-function ObsJumpOffScene({ categories, participants, nextTanda }: {
+function ObsSecondRoundScene({ categories, participants, nextTanda, title }: {
   categories: ReturnType<typeof obsDisplay>;
-  participants: ReturnType<typeof obsJumpOffParticipants>;
+  participants: ReturnType<typeof obsSecondRoundParticipants>;
   nextTanda: number;
+  title: string;
 }) {
   const hasRankings = categories.length > 0;
   const [showRankings, setShowRankings] = useState(hasRankings);
@@ -288,30 +294,31 @@ function ObsJumpOffScene({ categories, participants, nextTanda }: {
 
   return <div className="overflow-hidden" ref={wrapper}>
     {hasRankings && showRankings ? <ObsTopThree categories={categories} />
-      : <ObsJumpOffRoster participants={hasRankings ? lastRoster.current : participants} nextTanda={nextTanda}
-          paused={hasRankings} />}
+      : <ObsSecondRoundRoster participants={hasRankings ? lastRoster.current : participants} nextTanda={nextTanda}
+          paused={hasRankings} title={title} />}
   </div>;
 }
 
-function ObsJumpOffRoster({ participants, nextTanda, paused }: {
-  participants: ReturnType<typeof obsJumpOffParticipants>; nextTanda: number; paused: boolean;
+function ObsSecondRoundRoster({ participants, nextTanda, paused, title }: {
+  participants: ReturnType<typeof obsSecondRoundParticipants>; nextTanda: number; paused: boolean; title: string;
 }) {
   const pageCount = Math.ceil(participants.length / OBS_JUMP_OFF_PAGE_SIZE);
   const { list, current } = useObsRotation<HTMLDivElement>(pageCount, nextTanda, paused, OBS_JUMP_OFF_PAGE_MS);
   if (!pageCount) return null;
   const start = current * OBS_JUMP_OFF_PAGE_SIZE;
-  const groups = new Map<string, typeof participants>();
+  // Contiguous sections retain the exact entry order even if categories alternate.
+  const groups: { category: string; rows: typeof participants }[] = [];
   for (const row of participants.slice(start, start + OBS_JUMP_OFF_PAGE_SIZE)) {
     const category = row.category ?? '';
-    const group = groups.get(category) ?? [];
-    group.push(row);
-    groups.set(category, group);
+    const last = groups.at(-1);
+    if (last?.category === category) last.rows.push(row);
+    else groups.push({ category, rows: [row] });
   }
-  return <main aria-label="Participantes del desempate" className={obsFrame}>
-    <ObsHeader title="Participantes del desempate" total={participants.length} dark />
+  return <main aria-label={title} className={obsFrame}>
+    <ObsHeader title={title} total={participants.length} dark />
     <div className="overflow-hidden rounded-lg">
       <div ref={list} className="space-y-1.5">
-        {[...groups].map(([category, rows]) => <section key={category} className={`overflow-hidden ${obsSurface}`}>
+        {groups.map(({ category, rows }) => <section key={rows[0].key} className={`overflow-hidden ${obsSurface}`}>
           {category && <h2 className={`${obsCategoryColor} px-2.5 py-1 break-words`}>{category}</h2>}
           <ul className="divide-y divide-white/15">
             {rows.map(row => <li key={row.key} className={obsRow}>

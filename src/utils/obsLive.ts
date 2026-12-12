@@ -34,6 +34,7 @@ export type ObsData = {
   qualifiers: string[];
   liveOrder?: number[] | null;
   combinedOrder?: string[] | null;
+  doubleRoundOrder?: string[] | null;
   outcomes: LiveOutcome[];
   limits: LiveTimeLimits;
 };
@@ -80,12 +81,26 @@ export function obsJumpOffParticipants(data: ObsData) {
   });
 }
 
+export function obsSecondRoundParticipants(data: ObsData) {
+  const { jumpOff, qualifiedSecond } = liveParts(data.entry);
+  if (jumpOff) return obsJumpOffParticipants(data);
+  if (!qualifiedSecond) return [];
+  const { secondRoundOrder } = liveStandings(data.entry, standingsEntriesForObs(data), data.outcomes, data.limits, {
+    doubleRoundOrder: data.doubleRoundOrder ?? undefined,
+  });
+  return secondRoundOrder.flatMap(({ key, rider, horse, category }) =>
+    category && categoryKey(category) ? [{ key, rider, horse, category }] : []);
+}
+
 export function obsDisplay(data: ObsData) {
   const { entry } = data;
-  const standings = liveStandings(entry, standingsEntriesForObs(data), data.outcomes, data.limits, { rankOptimal: true });
+  const { jumpOff: isJumpOff, qualifiedSecond, regularPhases, specialPhases } = liveParts(entry);
+  const doubleRound = qualifiedSecond && !isJumpOff;
+  const standings = liveStandings(entry, standingsEntriesForObs(data), data.outcomes, data.limits, {
+    rankOptimal: true, rankDoubleRound: doubleRound, doubleRoundOrder: data.doubleRoundOrder ?? undefined,
+  });
   const categories = new Map<string, { label: string; leaders: TopRow[] }>();
-  const isJumpOff = standings.labels.second === 'Desempate';
-  const { regularPhases, specialPhases } = liveParts(entry);
+  if (doubleRound && !standings.secondRoundStarted) return [];
   for (const { label, ranked, jumping } of standings.groups) {
     const key = categoryKey(label);
     if (!key || label === 'Sin categoría') continue;
@@ -94,8 +109,8 @@ export function obsDisplay(data: ObsData) {
     const rows = isJumpOff ? ranked.filter(row => row.qualified && row.first.faults === 0) : ranked;
     let jumpOffRank = 0;
     const leaders = rows.flatMap((row, index) => {
-      const score = isJumpOff || regularPhases || specialPhases ? row.second : row.first;
-      const faults = specialPhases && row.first.faults != null && score.faults != null
+      const score = qualifiedSecond || regularPhases || specialPhases ? row.second : row.first;
+      const faults = (specialPhases || doubleRound) && row.first.faults != null && score.faults != null
         ? row.first.faults + score.faults : score.faults;
       if (score.status || score.seconds == null || faults == null) return [];
       if (isJumpOff) {
@@ -104,7 +119,7 @@ export function obsDisplay(data: ObsData) {
       }
       const rank = isJumpOff ? jumpOffRank : row.rank;
       if (rank == null || rank > 3) return [];
-      const stage = isJumpOff ? 'Desempate' : specialPhases ? 'Total · Fase 2' : regularPhases ? 'Fase 2' : undefined;
+      const stage = isJumpOff ? 'Desempate' : doubleRound ? 'Total · Recorrido 2' : specialPhases ? 'Total · Fase 2' : regularPhases ? 'Fase 2' : undefined;
       return [{ key: row.key, rider: row.rider, horse: row.horse, rank, faults, seconds: score.seconds, stage, ...(standings.tableC ? { timeOnly: true } : {}) }];
     });
     if (leaders.length) categories.set(key, { label, leaders });

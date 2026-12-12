@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { obsClassId, obsDisplay, obsJumpOffParticipants, type ObsData } from '../src/utils/obsLive.ts';
+import { obsClassId, obsDisplay, obsJumpOffParticipants, obsSecondRoundParticipants, type ObsData } from '../src/utils/obsLive.ts';
 
 const row = (position: number, category = '3MY') => ({position, rider: 'Jinete ' + position, horse: 'Caballo ' + position, category});
 const mark = (position: number, time_seconds: number | null, obstacle_faults = 0, phase2_seconds: number | null = null, phase2_faults: number | null = null) =>
@@ -130,4 +130,32 @@ test('the OBS jump-off roster does not announce a sole clear round as a field', 
   const input: ObsData = {...data,entry:{name:'1,45 m · 1D'},entries:[row(1),row(2,'3MN')],
     marks:[mark(1,61),mark(2,59)],qualifiers:['p:version:1','p:version:2']};
   assert.deepEqual(obsJumpOffParticipants(input),[]);
+});
+
+test('DR OBS shows only qualified starters in the round-two order before a result, honoring manual order', () => {
+  const input: ObsData = {...data, entry:{name:'1,30 m · DR'},
+    entries:[row(1),row(2,'3MN'),row(3),row(4),row(5),row(6,'')],
+    marks:[mark(1,52,0),mark(2,60,4),mark(3,65,4),mark(4,42,0),mark(5,60,8),mark(6,62,4)],
+    qualifiers:[1,2,3,5,6].map(position=>'p:version:'+position),noShows:[5]};
+  assert.deepEqual(obsDisplay(input),[]);
+  assert.deepEqual(obsSecondRoundParticipants(input).map(r=>r.key),['p:3','p:2','p:1']);
+  assert.deepEqual(obsSecondRoundParticipants({...input,doubleRoundOrder:['p:1','p:2','p:3']}).map(r=>r.key),['p:1','p:2','p:3']);
+});
+
+test('DR OBS switches to per-category Top 3 of valid finalists by combined faults and the second clock', () => {
+  const input: ObsData = {...data, entry:{name:'1,30 m · DR'},
+    entries:[row(1),row(2),row(3),row(4),row(5),row(6,'3MN')],
+    qualifiers:[1,2,3,4,6].map(position=>'p:version:'+position),
+    marks:[mark(1,58,0,39,4),mark(2,59,4,38,0),mark(3,60,0,35,0),mark(4,60,0,31,0),mark(5,59,0,27,0),mark(6,61,0,36,0)],
+    outcomes:[{entry_key:'p:4',part:2,status:'eliminated',known_faults:null}]};
+  assert.deepEqual(obsDisplay(input).map(g=>g.leaders.map(r=>[r.rank,r.key,r.faults,r.seconds,r.stage])),
+    [[[1,'p:3',0,35,'Total · Recorrido 2'],[2,'p:2',4,38,'Total · Recorrido 2'],[3,'p:1',4,39,'Total · Recorrido 2']],
+     [[1,'p:6',0,36,'Total · Recorrido 2']]]);
+});
+
+test('Tabla C OBS orders by adjusted time, not by raw time or knockdowns alone', () => {
+  const input: ObsData = {...data, entry:{name:'1,25 m · Tabla C'}, limits:{1:{knockdownSeconds:3}},
+    entries:[row(1),row(2),row(3)], marks:[mark(1,52,2),mark(2,56,0),mark(3,53,1)]};
+  assert.deepEqual(obsDisplay(input).flatMap(g=>g.leaders.map(r=>[r.rank,r.key,r.seconds,r.timeOnly])),
+    [[1,'p:2',56,true],[1,'p:3',56,true],[3,'p:1',58,true]]);
 });

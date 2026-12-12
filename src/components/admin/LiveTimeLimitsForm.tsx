@@ -12,10 +12,11 @@ type Props = {
   categories: (string | undefined)[];
   firstLabel: string;
   secondLabel?: string;
+  tableC?: boolean;
   onLimitsChange?: (classId: string, limits: LiveTimeLimits) => void;
 };
 
-export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, categories, firstLabel, secondLabel, onLimitsChange }: Props) {
+export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, categories, firstLabel, secondLabel, tableC = false, onLimitsChange }: Props) {
   const [saved, setSaved] = useState<LiveTimeLimits | null>(null);
   const [draft, setDraft] = useState<LiveTimeLimits>({});
   const [error, setError] = useState('');
@@ -57,14 +58,14 @@ export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, cat
 
   const save = async () => {
     if (!saved || saving) return;
-    const isCorrection = parts.some(([part]) => {
+    const isCorrection = tableC ? saved[1]?.knockdownSeconds != null && saved[1]?.knockdownSeconds !== draft[1]?.knockdownSeconds : parts.some(([part]) => {
       const partHeight = part === '2' ? secondHeight ?? height : height;
       const before = resolvePartTimes(saved[part], partHeight);
       const after = resolvePartTimes(draft[part], partHeight);
       return (['sharedAllowed', 'schoolAllowed', 'thirdAllowed'] as const)
         .some(field => before[field] != null && before[field] !== after[field]);
     });
-    if (isCorrection && !window.confirm('El cambio recalculará las faltas por tiempo de los resultados ya cargados. ¿Guardar?')) return;
+    if (isCorrection && !window.confirm(tableC ? 'El cambio recalculará los tiempos de Tabla C ya cargados. ¿Guardar?' : 'El cambio recalculará las faltas por tiempo de los resultados ya cargados. ¿Guardar?')) return;
 
     setSaving(true);
     setError('');
@@ -83,7 +84,7 @@ export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, cat
       setSaved(data);
       setDraft(data);
       onLimitsChange?.(classId, data ?? {});
-      setMessage('Tiempos guardados. Se actualizaron las faltas por tiempo.');
+      setMessage(tableC ? 'Penalización guardada. Se actualizaron los tiempos de Tabla C.' : 'Tiempos guardados. Se actualizaron las faltas por tiempo.');
     } catch {
       setError('No se pudieron guardar los tiempos. Volvé a intentar.');
     } finally {
@@ -93,13 +94,18 @@ export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, cat
 
   return (
     <details className="mb-4 rounded-lg border border-neutral-200 p-3">
-      <summary className="cursor-pointer font-bold text-[#123E59]">Tiempo acordado</summary>
+      <summary className="cursor-pointer font-bold text-[#123E59]">{tableC ? 'Penalización por derribo' : 'Tiempo acordado'}</summary>
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
       {error && <button type="button" className="mt-2 text-sm underline" onClick={() => setReload(value => value + 1)}>Volver a cargar tiempos</button>}
       {message && <p role="status" className="mt-2 text-sm">{message}</p>}
       {saved && (
         <form className="mt-3 space-y-3" onSubmit={event => { event.preventDefault(); void save(); }}>
-          {parts.map(([part, label]) => {
+          {tableC ? <label className="block text-sm font-semibold">Segundos por derribo
+            <select aria-label="Segundos por derribo" className="mt-1 block min-h-10 rounded-lg border border-neutral-300 bg-white px-2"
+              disabled={saving} value={draft[1]?.knockdownSeconds ?? ''} onChange={event=>change('1','knockdownSeconds',event.target.value)}>
+              <option value="">Elegí 3 o 4 segundos</option><option value="3">3 s</option><option value="4">4 s</option>
+            </select>
+          </label> : parts.map(([part, label]) => {
             const inputs = draft[part] ?? {};
             const partHeight = part === '2' ? secondHeight ?? height : height;
             const groups = new Set(categories.map(category => timeGroup(category, partHeight)));
@@ -134,7 +140,7 @@ export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, cat
               </fieldset>
             );
           })}
-          <button type="submit" disabled={saving || JSON.stringify(saved) === JSON.stringify(draft)}
+          <button type="submit" disabled={saving || (tableC && ![3,4].includes(draft[1]?.knockdownSeconds ?? 0)) || JSON.stringify(saved) === JSON.stringify(draft)}
             className="rounded bg-[#A61E4D] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
             {saving ? 'Guardando…' : 'Guardar tiempos'}
           </button>

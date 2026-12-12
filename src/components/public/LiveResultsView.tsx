@@ -75,26 +75,31 @@ async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecon
 const emptyScore: LiveScore = { faults: null, seconds: null };
 const valueCell = 'px-0.5 py-5 border-b border-neutral-200 align-top text-center tabular-nums text-xs sm:text-sm break-words';
 
-function ScoreCells({ score }: { score: LiveScore }) {
+function ScoreCells({ score, timeOnly }: { score: LiveScore; timeOnly?: boolean }) {
   const status = score.status ? liveStatusLabels[score.status] : null;
+  if (timeOnly) return <td className={valueCell}>{score.seconds != null ? score.seconds.toFixed(2).replace('.', ',') : status ?? ''}</td>;
   return <>
     <td className={valueCell}>{score.faults ?? status ?? ''}</td>
     <td className={valueCell}>{score.seconds != null ? score.seconds.toFixed(2).replace('.', ',') : score.faults != null ? status : ''}</td>
   </>;
 }
 
-function ResultsRows({ rows, labels, twoPhases, current, qualifiedKeys }: {
+function ResultsRows({ rows, labels, twoPhases, current, qualifiedKeys, timeOnly }: {
   rows: (StandingsEntry & { first: LiveScore; second: LiveScore; rank?: number; reason?: string; section?: string; awaitingSecondRound?: boolean })[];
   labels: { first: string; second: string };
   twoPhases: boolean;
   current?: boolean;
+  timeOnly?: boolean;
   qualifiedKeys?: Set<string>;
 }) {
   return <div className="mt-2 w-full min-w-0 overflow-x-auto">
     <table className="w-full table-fixed border-separate border-spacing-0 text-left text-sm">
-      <colgroup><col className={twoPhases ? 'w-[42%]' : 'w-[56%]'}/><col/><col/>{twoPhases && <><col/><col/></>}</colgroup>
+      <colgroup><col className={timeOnly ? 'w-[68%]' : twoPhases ? 'w-[42%]' : 'w-[56%]'}/><col/>{!timeOnly && <col/>}{twoPhases && <><col/><col/></>}</colgroup>
       <thead className="bg-[#123E59] text-white text-[9px] sm:text-xs uppercase font-semibold">
-        <tr>
+        {timeOnly ? <tr>
+          <th scope="col" className="px-2 py-3 rounded-l-lg break-words">Jinete / Caballo / Categoría</th>
+          <th scope="col" className="px-2 py-3 text-center rounded-r-lg">Tiempo penalizado (s)</th>
+        </tr> : <><tr>
           <th rowSpan={2} scope="col" className="px-2 py-3 rounded-l-lg break-words">Jinete / Caballo / Categoría</th>
           <th colSpan={2} scope="colgroup" className={twoPhases ? 'px-0.5 pt-3 text-center' : 'px-0.5 pt-3 text-center rounded-tr-lg'}>{labels.first}</th>
           {twoPhases && <th colSpan={2} scope="colgroup" className="px-0.5 pt-3 text-center rounded-tr-lg">{labels.second}</th>}
@@ -103,10 +108,10 @@ function ResultsRows({ rows, labels, twoPhases, current, qualifiedKeys }: {
           <th scope="col" className="px-0.5 pb-3 text-center">Faltas</th>
           <th scope="col" className={twoPhases ? 'px-0.5 pb-3 text-center' : 'px-0.5 pb-3 text-center rounded-br-lg'}>Tiempo</th>
           {twoPhases && <><th scope="col" className="px-0.5 pb-3 text-center">Faltas</th><th scope="col" className="px-0.5 pb-3 text-center rounded-br-lg">Tiempo</th></>}
-        </tr>
+        </tr></>}
       </thead>
       <tbody>{rows.map(row => <React.Fragment key={row.key}>
-        {row.section && <tr><th colSpan={twoPhases ? 5 : 3} className="bg-neutral-100 px-2 py-2 text-xs text-[#123E59]">{row.section}</th></tr>}
+        {row.section && <tr><th colSpan={timeOnly ? 2 : twoPhases ? 5 : 3} className="bg-neutral-100 px-2 py-2 text-xs text-[#123E59]">{row.section}</th></tr>}
         <tr className={current ? 'bg-rose-200' : row.awaitingSecondRound ? 'bg-neutral-100' : ''}>
         <td className="px-2 py-5 border-b border-neutral-200 align-top text-sm sm:text-base leading-snug break-words [overflow-wrap:anywhere]">
           <span className="block uppercase font-bold text-[#123E59]">
@@ -123,7 +128,7 @@ function ResultsRows({ rows, labels, twoPhases, current, qualifiedKeys }: {
           {row.club?.trim() && <span className="uppercase block mt-1 text-xs sm:text-sm text-neutral-500">{row.club.trim()}</span>}
           {row.reason && row.reason !== row.category && row.reason !== 'Sin resultado' && <span className="block mt-1 text-xs font-semibold text-[#A61E4D]">{row.reason}</span>}
         </td>
-        <ScoreCells score={row.first}/>
+        <ScoreCells score={row.first} timeOnly={timeOnly}/>
         {twoPhases && <ScoreCells score={row.second}/>}
       </tr></React.Fragment>)}</tbody>
     </table>
@@ -215,12 +220,13 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
             ? <LiveTrackStatus maintenance={true} />
             : snap.current && <section className={card+' bg-rose-50'}>
                 <h2 className={heading}>En pista</h2>
-                <ResultsRows rows={[{...snap.current, first: emptyScore, second: emptyScore}]} labels={results.labels} twoPhases={showSecond} current/>
+                <ResultsRows rows={[{...snap.current, first: emptyScore, second: emptyScore}]} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC} current/>
               </section>)}
           <section className={card}><h2 className={heading}>Clasificación provisoria</h2>
             {results.isTod && <p className="text-sm text-neutral-600">{results.todUsesOptimal
               ? 'Orden provisorio por faltas y cercanía al tiempo óptimo cuando está disponible.'
               : 'Orden provisorio por faltas. La clasificación se podrá ver cuando se conozca el tiempo óptimo de la prueba al finalizar la misma.'}</p>}
+            {results.tableC && results.knockdownSeconds == null && <p className="text-sm text-neutral-600">La clasificación se verá cuando se configuren los segundos por derribo.</p>}
             {!results.configured && !results.isTod && <p className="text-sm text-neutral-600">Marcas sin puesto: la clasificación automática todavía no está definida para este formato.</p>}
             {!results.groups.length && <p className="text-sm text-neutral-600">Todavía no hay resultados para mostrar.</p>}
             {results.groups.map(group=>{
@@ -233,16 +239,17 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
               return rows.length ? <div className="mt-4" key={group.label}>
                 <h3 className="uppercase font-bold text-[#123E59]">{group.label}</h3>
                 {group.jumping && <p className="text-sm font-semibold text-[#A61E4D]">Desempate</p>}
-                <ResultsRows rows={rows} labels={results.labels} twoPhases={showSecond} qualifiedKeys={qualifiedKeys}/>
+                <ResultsRows rows={rows} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC} qualifiedKeys={qualifiedKeys}/>
               </div> : null;
             })}
           </section>
-          {results.secondRoundOrder.length > 0 && !results.secondRoundStarted && <section className={card}><h2 className={heading}>Pasan al segundo recorrido</h2>
-            <ResultsRows rows={results.secondRoundOrder.map(row=>({...row,awaitingSecondRound:true}))}
-              labels={results.labels} twoPhases={showSecond} />
+          {results.secondRoundOrder.length > 0 && !results.secondRoundStarted && <section className={card} aria-label="Pasan al segundo recorrido">
+            <ResultsRows rows={results.secondRoundOrder.map((row,i)=>({...row,awaitingSecondRound:true,
+              section:i===0 ? 'Pasan al segundo recorrido' : undefined}))}
+              labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC} />
           </section>}
           {otherPending.length > 0 && <section className={card}><h2 className={heading}>Resultados pendientes</h2>
-            <ResultsRows rows={otherPending} labels={results.labels} twoPhases={showSecond}/>
+            <ResultsRows rows={otherPending} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC}/>
           </section>}
         </div> : <p className="py-6 text-sm text-neutral-600" role={state.status==='error'?'alert':'status'}>{
           state.status==='loading'?'Consultando resultados…':state.status==='official'?'Los resultados oficiales ya están disponibles en el programa del concurso.':

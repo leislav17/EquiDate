@@ -249,3 +249,24 @@ test('a recorded DR retirement opens round two without giving the retired binomi
   assert.deepEqual(view.groups[0].initial.map(row=>row.rank),[3]);
   assert.deepEqual(view.groups[0].terminal.map(row=>[row.key,row.rank]),[['retired',undefined]]);
 });
+
+test('TC ranks only by adjusted time, with an explicit penalty of 3 or 4 seconds per knockdown', () => {
+  const rows=[shot('one',1,54.24),shot('zero',0,57.5),shot('two',2,52.0),shot('pending',1,null),
+    shot('retained-status',0,null),shot('tie',0,57.24)];
+  const outcomes:LiveOutcome[]=[{entry_key:'retained-status',part:1,status:'eliminated',known_faults:null}];
+  const three=liveStandings({name:'1,20 m · TC'},rows,outcomes,{'1':{knockdownSeconds:3,sharedAllowed:53}});
+  assert.equal(three.tableC,true);
+  assert.equal(three.twoPhases,false);
+  assert.deepEqual(three.groups[0].ranked.map(r=>[r.key,r.first.seconds,r.rank]),[
+    ['one',57.24,1],['tie',57.24,1],['zero',57.5,3],['two',58,4],
+  ]);
+  assert.deepEqual(three.groups[0].terminal.map(r=>[r.key,r.rank]),[['retained-status',undefined]]);
+  assert.equal(three.pending[0].key,'pending');
+  const four=liveStandings({description:'Tabla C'},rows,outcomes,{'1':{knockdownSeconds:4}});
+  assert.deepEqual(four.groups[0].ranked.map(r=>[r.key,r.first.seconds]),[
+    ['tie',57.24],['zero',57.5],['one',58.24],['two',60],
+  ]);
+  const unknown=liveStandings({name:'TC'},rows,outcomes,{});
+  assert.equal(unknown.knockdownSeconds,null);
+  assert.equal(unknown.groups[0].ranked.length,0);
+});

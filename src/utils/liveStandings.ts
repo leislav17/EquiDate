@@ -1,7 +1,7 @@
 import { competitionCategoryLabel } from "./competitionCategories.ts";
 import { categoryKey, liveCategoryName, liveTimingCategory, type ClassCatalog } from './competitionCatalog.ts';
 import { liveParts } from './livePhases.ts';
-import { liveClassHeight, resolvePartTimes, timeGroup, totalLiveFaults, type LiveTimeLimits } from './liveTimeLimits.ts';
+import { liveClassHeight, resolvePartTimes, timeGroup, totalLiveFaults, tableCAdjustedTime, tableCKnockdownSeconds, type LiveTimeLimits } from './liveTimeLimits.ts';
 
 export const liveStatusLabels = { pending: 'Pendiente', retired: 'RET', eliminated: 'ELIM' } as const;
 export type LiveStatus = keyof typeof liveStatusLabels;
@@ -37,10 +37,11 @@ const compareSpecialPhases = (a: Row, b: Row) =>
 
 export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes: LiveOutcome[], limits: LiveTimeLimits, { rankOptimal = false, rankDoubleRound = false }: { rankOptimal?: boolean; rankDoubleRound?: boolean } = {}) {
   const { jumpOff, qualifiedSecond, twoPhases, specialPhases: isSpecialPhases,
-    regularPhases: isRegularPhases, firstTimeOptional } = liveParts(rules);
+    regularPhases: isRegularPhases, tableC, firstTimeOptional } = liveParts(rules);
   const doubleRound = qualifiedSecond && !jumpOff;
   const publicDoubleRound = doubleRound && rankDoubleRound;
   const behavior = rules.catalog?.definition.behavior;
+  const knockdownSeconds = tableC ? tableCKnockdownSeconds(limits) : null;
   // Unknown first time is not a fabricated time or a time penalty.
   const firstComplete = (score: LiveScore) => complete(score) ||
     (firstTimeOptional && !score.status && score.faults != null && score.seconds == null);
@@ -107,6 +108,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     if (exception) return { faults: exception.known_faults, seconds: null, status: exception.status };
     const faults = part === 1 ? row.mark?.obstacle_faults : row.mark?.phase2_faults;
     const seconds = part === 1 ? row.mark?.time_seconds : row.mark?.phase2_seconds;
+    if (tableC) return { faults: faults ?? null, seconds: tableCAdjustedTime(seconds, faults, knockdownSeconds) };
     const { times, partHeight } = partTimes[part - 1];
     const total = totalLiveFaults(faults, seconds, times[`${timeGroup(timingCategory(row), partHeight)}Allowed`]);
     return { faults: total === '' ? null : total, seconds: seconds == null ? null : Number(seconds) };
@@ -159,7 +161,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   const hasSecondResult = (row: Row) => complete(row.second) || row.second.status === 'retired' || row.second.status === 'eliminated';
   const secondRoundStarted = publicDoubleRound && secondRoundOrder.some(hasSecondResult);
   const secondRoundWaiting = secondRoundStarted ? secondRoundOrder.filter(row=>!hasSecondResult(row)) : [];
-  return { labels, secondRoundOrder, secondRoundStarted, secondRoundWaiting, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || isRegularPhases || jumpOff || againstClock || publicDoubleRound, pending, groups: [...groups].map(([key, {label, rows}]) => {
+  return { labels, tableC, knockdownSeconds, secondRoundOrder, secondRoundStarted, secondRoundWaiting, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || isRegularPhases || jumpOff || againstClock || publicDoubleRound || tableC, pending, groups: [...groups].map(([key, {label, rows}]) => {
     const selected = entries.filter(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label));
     const jumping = jumpOff && selected.some(row => attempted(score(row, 2)));
     const eligible = rows.filter(row => isTod ? row.first.faults != null : firstComplete(row.first));
@@ -206,6 +208,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
         waiting: [], initial: [], terminal: lastRows(eligible.length) };
     }
     return { label: label || 'Sin categoría', jumping, ranked: isTod ? rankOptimal ? rankBy(eligible.filter(row => complete(row.first) && hasOptimal(row)), compareTod) : [...eligible].sort(eligible.every(hasOptimal) ? compareTod : compareTodProvisional)
+      : tableC ? rankBy(eligible, (a,b)=>a.first.seconds!-b.first.seconds!)
       : isSpecialPhases ? rankBy(eligible, compareSpecialPhases)
       : againstClock ? sortAndRank(eligible, 'first') : eligible,
       waiting: [], initial: [], terminal: lastRows(eligible.length) };

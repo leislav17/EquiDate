@@ -408,7 +408,7 @@ function ObsCategory({ label, leaders }: ReturnType<typeof obsDisplay>[number]) 
           <span className={obsPill}>{row.rank}º</span>
           <ObsPairNames rider={row.rider} horse={row.horse} />
           <div className="text-right leading-tight tabular-nums">
-            <p className="whitespace-nowrap text-[11px] font-bold">{row.faults} F · {row.seconds.toFixed(2).replace('.', ',')} s</p>
+            <p className="whitespace-nowrap text-[11px] font-bold">{!row.timeOnly && <>{row.faults} F · </>}{row.seconds.toFixed(2).replace('.', ',')} s</p>
             {row.stage && <p className="text-[9px] text-[#d6e3eb]">{row.stage}</p>}
           </div>
         </li>)}

@@ -1,6 +1,7 @@
 import { competitionCategoryLabel } from './competitionCategories.ts';
 export const behaviors = {
   TD: 'Tiempo directo',
+  TC: 'Tabla C',
   '2F': 'Doble faz común',
   '2FE': 'Doble faz especial',
   '1D': 'Un desempate',
@@ -36,7 +37,7 @@ export type ClassCatalog = CatalogSelection & {
 };
 
 export function hasSecondPart(behavior: Behavior | null | undefined): boolean {
-  return !!behavior && behavior !== 'TD' && behavior !== 'TOD';
+  return !!behavior && behavior !== 'TD' && behavior !== 'TOD' && behavior !== 'TC';
 }
 
 export function classTitle(selection: CatalogSelection, code: string): string {

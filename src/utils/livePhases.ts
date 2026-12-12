@@ -11,7 +11,9 @@ export function liveParts(entry: {
   const specialPhases = behavior === '2FE' || (!behavior && !qualifiedSecond &&
     /\b(?:2\s*fe|(?:doble|dos|2)\s+(?:fase|fases|faz|fazes)\s+especial(?:es)?)\b/i.test(title));
   const regularPhases = behavior === '2F' || (!behavior && !qualifiedSecond && !specialPhases && hasTwoPhases(title));
-  return { jumpOff, qualifiedSecond, specialPhases, regularPhases, firstTimeOptional: regularPhases || specialPhases,
+  const tableC = behavior === 'TC' || (!behavior && !qualifiedSecond && !specialPhases && !regularPhases &&
+    /(?:^|[^a-z])(?:TC|Tabla\s+C)(?:$|[^a-z])/i.test(title));
+  return { jumpOff, qualifiedSecond, specialPhases, regularPhases, tableC, firstTimeOptional: regularPhases || specialPhases,
     twoPhases: behavior ? hasSecondPart(behavior) : qualifiedSecond || regularPhases || specialPhases };
 }
 

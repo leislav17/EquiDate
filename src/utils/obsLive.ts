@@ -38,7 +38,7 @@ export type ObsData = {
   limits: LiveTimeLimits;
 };
 
-type TopRow = Pair & { key: string; rank: number; faults: number; seconds: number; stage?: string };
+type TopRow = Pair & { key: string; rank: number; faults: number; seconds: number; stage?: string; timeOnly?: boolean };
 
 function standingsEntriesForObs(data: ObsData): StandingsEntry[] {
   const { versionId, entries, marks, manual } = data;
@@ -105,7 +105,7 @@ export function obsDisplay(data: ObsData) {
       const rank = isJumpOff ? jumpOffRank : row.rank;
       if (rank == null || rank > 3) return [];
       const stage = isJumpOff ? 'Desempate' : specialPhases ? 'Total · Fase 2' : regularPhases ? 'Fase 2' : undefined;
-      return [{ key: row.key, rider: row.rider, horse: row.horse, rank, faults, seconds: score.seconds, stage }];
+      return [{ key: row.key, rider: row.rider, horse: row.horse, rank, faults, seconds: score.seconds, stage, ...(standings.tableC ? { timeOnly: true } : {}) }];
     });
     if (leaders.length) categories.set(key, { label, leaders });
   }

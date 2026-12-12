@@ -51,7 +51,7 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
     {preview && pageCount > 1 && <button type="button" onClick={() => setNextPage(page => page + 1)}
       className="mx-2 mt-2 rounded-md bg-[#123e59] px-3 py-2 text-xs font-bold text-white">Siguientes {OBS_START_PAGE_SIZE}</button>}
     <main aria-label="Orden de ingreso" className={obsFrame}>
-      {state.status === 'ready' && state.title && <ObsHeader title={state.title} dark />}
+      <ObsHeader title="Orden de ingreso" detail={state.status === 'ready' ? state.title : undefined} dark />
       <div className="overflow-hidden rounded-lg">
         <ol ref={list} className={`divide-y divide-white/15 ${obsSurface}`}>
           {obsStartPage(entries, current).map(row => <li key={row.position} className="grid min-h-[3.25rem] grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-1.5 px-2 py-1">

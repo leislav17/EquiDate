@@ -1,29 +1,34 @@
-import { useEffect,useState } from 'react';
-import { liveStatusLabels,type LiveOutcome,type LiveStatus } from '../../utils/liveStandings';
+import type { LiveStatus } from '../../utils/liveStandings';
 
-export function LiveOutcomeControl({ label, value, disabled, save }: {
-  label:string; value?:LiveOutcome; disabled:boolean;
-  save:(status:LiveStatus|null,faults:number|null)=>Promise<boolean>;
+export type OutcomeChoice = LiveStatus | '';
+export type PhaseWrite = { faults: number; seconds: number | null } | { status: LiveStatus | null; faults?: number | null };
+export type MarkDraft = { faults: string; seconds: string; secondFaults: string; secondSeconds: string };
+
+export function phaseWrite(choice: OutcomeChoice, faults: string, seconds: string, options: {
+  optionalTime?: boolean; optionalPhase?: boolean; hasStoredStatus?: boolean;
+} = {}): PhaseWrite | null {
+  const f = faults.trim(), t = seconds.trim().replace(',', '.');
+  const validFaults = /^\d{1,3}$/.test(f);
+  if (choice) {
+    if (choice === 'pending' && f && !validFaults) throw Error('Ingresá faltas enteras entre 0 y 999 o dejalas vacías.');
+    return { status: choice, faults: choice === 'pending' && f ? Number(f) : null };
+  }
+  if (options.optionalPhase && !f && !t) return options.hasStoredStatus ? { status: null } : null;
+  if (!validFaults || (!(options.optionalTime && !t) && (!/^\d+(?:\.\d{1,2})?$/.test(t) || Number(t) > 9999999))) {
+    throw Error('Ingresá faltas enteras y un tiempo válido con hasta dos decimales.');
+  }
+  return { faults: Number(f), seconds: t ? Number(t) : null };
+}
+
+export function LiveOutcomeControl({ label, value, disabled, onChange }: {
+  label: string; value: OutcomeChoice; disabled: boolean; onChange: (value: OutcomeChoice) => void;
 }) {
-  const [status,setStatus]=useState<LiveStatus|''>(value?.status ?? '');
-  const [faults,setFaults]=useState(value?.known_faults?.toString() ?? '');
-  const [invalid,setInvalid]=useState(false);
-  useEffect(()=>{setStatus(value?.status ?? '');setFaults(value?.known_faults?.toString() ?? '');setInvalid(false);},[value?.status,value?.known_faults]);
-  const typeId = value ? ` · ${liveStatusLabels[value.status]}` : '';
-  return <details className="mt-1 text-xs">
-    <summary className="cursor-pointer font-bold text-[#123E59]">{label}{typeId}</summary>
-    <div className="mt-1 flex flex-wrap items-center gap-2">
-      <select aria-label={label} disabled={disabled} value={status} onChange={e=>{setStatus(e.target.value as LiveStatus|'');setInvalid(false);}} className="min-h-9 rounded border border-neutral-300 bg-white px-1">
-        <option value="">Sin estado especial</option>
-        <option value="pending">Pendiente</option><option value="retired">RET · Retirado</option><option value="eliminated">ELIM · Eliminado</option>
-      </select>
-      {status==='pending' && <input aria-label={`Faltas de obstáculos conocidas: ${label}`} placeholder="Faltas (opcional)" inputMode="numeric" disabled={disabled} value={faults} onChange={e=>{setFaults(e.target.value);setInvalid(false);}} className="min-h-9 w-32 rounded border border-neutral-300 bg-white px-2"/>}
-      <button type="button" disabled={disabled||(!status&&!value)} className="min-h-9 font-bold text-[#123E59] underline disabled:opacity-50" onClick={()=>{
-        const n=faults.trim();
-        if(status==='pending' && n && (!/^\d{1,3}$/.test(n) || Number(n)>999)){setInvalid(true);return;}
-        void save(status||null,status==='pending'&&n?Number(n):null);
-      }}>Guardar estado</button>
-    </div>
-    {invalid && <p role="alert" className="text-red-700">Ingresá faltas enteras entre 0 y 999, o dejalo vacío.</p>}
-  </details>;
+  return <select aria-label={label} disabled={disabled} value={value}
+    onChange={event => onChange(event.target.value as OutcomeChoice)}
+    className="mt-2 block min-h-9 w-full rounded-lg border border-neutral-300 bg-white px-1 text-xs disabled:opacity-60">
+    <option value="">Sin estado especial</option>
+    <option value="pending">Pendiente</option>
+    <option value="retired">RET · Retirado</option>
+    <option value="eliminated">ELIM · Eliminado</option>
+  </select>;
 }

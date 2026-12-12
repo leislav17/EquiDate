@@ -1,16 +1,18 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { parseJumpOffMark, type JumpOffEntry } from '../../utils/liveJumpOffEntry';
+import { LiveOutcomeControl, phaseWrite, type PhaseWrite, type OutcomeChoice } from './LiveOutcomeControl';
+import type { LiveOutcome } from '../../utils/liveStandings';
+import { type JumpOffEntry } from '../../utils/liveJumpOffEntry';
 
 type PanelProps = {
   rows: JumpOffEntry[];
   busy: boolean;
   blocked: (key: string) => boolean;
-  status: (row: JumpOffEntry) => ReactNode;
-  save: (key: string, faults: number, seconds: number) => Promise<boolean>;
+  outcome: (key: string) => LiveOutcome | undefined;
+  save: (key: string, phase: PhaseWrite) => Promise<boolean>;
 };
 
-export function LiveJumpOffPanel({ rows, busy, blocked, status, save }: PanelProps) {
+export function LiveJumpOffPanel({ rows, busy, blocked, outcome, save }: PanelProps) {
   return <details className="group mt-4 rounded-xl border border-neutral-200 bg-white">
     <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3 font-bold text-[#123E59] focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
       <ChevronDown aria-hidden="true" size={18} className="shrink-0 transition-transform group-open:rotate-180" />
@@ -23,37 +25,38 @@ export function LiveJumpOffPanel({ rows, busy, blocked, status, save }: PanelPro
             <th scope="col" className="p-3">Tiempo (seg.)</th><th scope="col" className="p-3">Acción</th></tr>
         </thead>
         <tbody className="block divide-y divide-neutral-200 md:table-row-group">
-          {rows.map(row => <JumpOffRow key={row.key} row={row} busy={busy} blocked={blocked(row.key)} status={status(row)} save={save} />)}
+          {rows.map(row => <JumpOffRow key={row.key} row={row} busy={busy} blocked={blocked(row.key)} outcome={outcome(row.key)} save={save} />)}
         </tbody>
       </table>
     </div> : <p className="border-t border-neutral-200 px-4 py-3 text-sm text-neutral-600">Marcá «Pasa al desempate» en el orden de ingreso para agregar un binomio.</p>}
   </details>;
 }
 
-function JumpOffRow({ row, busy, blocked, status, save }: {
-  row: JumpOffEntry; busy: boolean; blocked: boolean; status: ReactNode; save: PanelProps['save'];
+function JumpOffRow({ row, busy, blocked, outcome, save }: {
+  row: JumpOffEntry; busy: boolean; blocked: boolean; outcome?: LiveOutcome; save: PanelProps['save'];
 }) {
   const [draft, setDraft] = useState<{ faults: string; seconds: string } | null>(null);
-  const [invalid, setInvalid] = useState(false);
+  const [invalid, setInvalid] = useState('');
+  const [choiceDraft, setChoice] = useState<OutcomeChoice | null>(null);
+  const choice = choiceDraft ?? outcome?.status ?? '';
   const [saving, setSaving] = useState(false);
-  const values = draft ?? { faults: row.mark?.phase2_faults?.toString() ?? '0', seconds: row.mark?.phase2_seconds?.toString() ?? '' };
+  const values = draft ?? { faults: outcome ? outcome.known_faults?.toString() ?? '' : row.mark?.phase2_faults?.toString() ?? '0', seconds: outcome ? '' : row.mark?.phase2_seconds?.toString() ?? '' };
   const disabled = busy || saving || !row.completedFirst || row.absent || blocked;
   const input = 'w-full h-10 px-2 border border-neutral-300 rounded-lg text-sm bg-white disabled:bg-neutral-100';
   const update = (field: 'faults' | 'seconds', value: string) => {
     setDraft({ ...values, [field]: value });
-    setInvalid(false);
+    setInvalid('');
   };
   const submit = async () => {
     if (disabled) return;
-    const result = parseJumpOffMark(values.faults, values.seconds);
-    if (!result) { setInvalid(true); return; }
-    setInvalid(false);
+    setInvalid('');
     setSaving(true);
     try {
-      if (await save(row.key, result.faults, result.seconds)) setDraft(null);
-    } finally {
-      setSaving(false);
-    }
+      const phase = phaseWrite(choice,values.faults,values.seconds,{optionalPhase:!!outcome,hasStoredStatus:!!outcome});
+      if (phase && await save(row.key,phase)) {setDraft(null);setChoice(null);}
+    } catch(error) {
+      setInvalid(error instanceof Error ? error.message : 'Revisá las faltas y el tiempo.');
+    } finally {setSaving(false);}
   };
   return <tr data-jump-off-key={row.key} className="grid grid-cols-2 gap-2 p-3 md:table-row md:p-0">
     <td className="col-span-2 min-w-0 md:p-3">
@@ -62,23 +65,24 @@ function JumpOffRow({ row, busy, blocked, status, save }: {
       {!row.completedFirst && <span className="block text-xs text-neutral-600">Guardá primero el recorrido inicial.</span>}
       {row.absent && <span className="block text-xs text-neutral-600">No se presentó.</span>}
       {blocked && <span className="block text-xs text-neutral-600">El recorrido inicial tiene un estado especial.</span>}
-      {status}
     </td>
-    <td className="min-w-0 md:w-28 md:p-3">
+    <td className="min-w-0 md:w-28 md:align-top md:p-3">
       <label className="block"><span className="block font-bold md:sr-only">Faltas</span>
-        <input aria-label={`Faltas del desempate de ${row.rider}`} className={input} disabled={disabled} inputMode="numeric" value={values.faults} onChange={e=>update('faults',e.target.value)} />
+        <input aria-label={`Faltas del desempate de ${row.rider}`} className={input} disabled={disabled||choice==='retired'||choice==='eliminated'} inputMode="numeric" value={values.faults} onChange={e=>update('faults',e.target.value)} />
       </label>
     </td>
-    <td className="min-w-0 md:w-36 md:p-3">
+    <td className="min-w-0 md:w-36 md:align-top md:p-3">
       <label className="block"><span className="block font-bold md:sr-only">Tiempo (seg.)</span>
-        <input aria-label={`Tiempo del desempate de ${row.rider}`} className={input} disabled={disabled} inputMode="decimal" value={values.seconds} onChange={e=>update('seconds',e.target.value)} />
+        <input aria-label={`Tiempo del desempate de ${row.rider}`} className={input} disabled={disabled||!!choice} inputMode="decimal" value={values.seconds} onChange={e=>update('seconds',e.target.value)} />
       </label>
+      <LiveOutcomeControl label={`Estado del desempate: ${row.rider}`} value={choice} disabled={disabled}
+        onChange={value=>{setChoice(value);setInvalid('');if(value==='pending'&&!draft&&!outcome&&row.mark?.phase2_faults==null)update('faults','');}}/>
     </td>
     <td className="col-span-2 md:p-3">
       <button type="button" disabled={disabled} onClick={()=>void submit()} className="min-h-10 w-full whitespace-nowrap rounded-lg bg-[#123E59] px-3 text-sm font-bold text-white disabled:opacity-50 md:w-auto">
         {saving ? 'Guardando…' : row.mark?.phase2_seconds != null ? 'Corregir desempate' : 'Guardar desempate'}
       </button>
-      {invalid && <p role="alert" className="mt-1 text-xs text-red-700">Ingresá faltas enteras y un tiempo válido con hasta dos decimales.</p>}
+      {invalid && <p role="alert" className="mt-1 text-xs text-red-700">{invalid}</p>}
     </td>
   </tr>;
 }

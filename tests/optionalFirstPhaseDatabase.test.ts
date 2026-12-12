@@ -15,7 +15,7 @@ test('2F and 2FE can save unknown initial timing without weakening access or sta
       create table start_list_versions(id uuid primary key,class_id uuid,entries jsonb,unique(class_id,id));
       create table start_lists(class_id uuid primary key,version_id uuid);
       grant select on events,competition_classes,start_lists,start_list_versions to anon,authenticated;`);
-    for(const name of ['20261118151405_provisional_live_results.sql','20261119104700_live_results_two_phases.sql','20261119105343_live_tracking.sql','20261119230837_live_reorder.sql','20261120010000_manual_live_entries.sql','20261120020000_live_manual_order.sql','20261120130308_combined_live_tracking_order.sql','20261120163022_manual_live_tracking.sql','20261120124332_live_result_starts.sql','20261120170632_live_results_visibility.sql','20261120214451_double_round_qualification.sql','20261121072240_recognize_single_jump_off.sql','20261122130000_live_start_snapshot.sql','20261205003846_live_result_outcomes.sql','20261122140000_edit_live_entry.sql','20261209124956_edit_live_entry_club.sql','20261209132419_live_class_finished.sql','20261204233813_manual_live_mark_timestamp.sql','20261211225000_optional_first_phase_live_time.sql'])
+    for(const name of ['20261118151405_provisional_live_results.sql','20261119104700_live_results_two_phases.sql','20261119105343_live_tracking.sql','20261119230837_live_reorder.sql','20261120010000_manual_live_entries.sql','20261120020000_live_manual_order.sql','20261120130308_combined_live_tracking_order.sql','20261120163022_manual_live_tracking.sql','20261120124332_live_result_starts.sql','20261120170632_live_results_visibility.sql','20261120214451_double_round_qualification.sql','20261121072240_recognize_single_jump_off.sql','20261122130000_live_start_snapshot.sql','20261205003846_live_result_outcomes.sql','20261122140000_edit_live_entry.sql','20261209124956_edit_live_entry_club.sql','20261209132419_live_class_finished.sql','20261204233813_manual_live_mark_timestamp.sql','20261211225000_optional_first_phase_live_time.sql','20261212002400_combined_live_row_save.sql'])
       await db.exec(readFileSync('supabase/migrations/'+name,'utf8'));
 
     const u='00000000-0000-0000-0000-000000000001',e='00000000-0000-0000-0000-000000000002',c='00000000-0000-0000-0000-000000000003',v='00000000-0000-0000-0000-000000000004',m='00000000-0000-0000-0000-000000000005';
@@ -86,5 +86,30 @@ test('2F and 2FE can save unknown initial timing without weakening access or sta
     await db.query("update competition_classes set name='2FE', catalog='{\"definition\":{\"behavior\":\"TD\"}}' where id=$1",[c]);
     await assert.rejects(published(null),/tiempo es obligatorio/);
     await assert.rejects(manual(null),/tiempo es obligatorio/);
+    // The unified action saves marks and statuses as a single transaction.
+    const combined = (key:string, first:object|null, second:object|null, version:string=v) => db.query(
+      'select equidate_save_live_row($1,$2,$3,$4,$5)', [c,version,key,first,second]);
+    await db.query("update competition_classes set name='Doble Faz Especial',catalog='{\"definition\":{\"behavior\":\"2FE\"}}' where id=$1",[c]);
+    await db.exec('set role anon');
+    await assert.rejects(combined('p:1',{status:'pending'},null),/permission denied/);
+    await db.exec('reset role;set role authenticated');
+    await db.query("select set_config('request.jwt.claim.sub','',false)");
+    await assert.rejects(combined('p:1',{status:'pending'},null),/no autorizado/);
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[u]);
+    await assert.rejects(combined('p:1',{status:'pending'},null,c),/Listado cambiado/);
+    await combined('p:1',{faults:4,seconds:null},{status:'pending',faults:8});
+    await combined('p:2',{status:'eliminated'},null);
+    await combined(`m:${m}`,{status:'retired'},null);
+    await assert.rejects(combined('p:1',{faults:12,seconds:56},{status:'xxx'}),/Datos inválidos/);
+    await db.exec('reset role');
+    assert.deepEqual((await db.query('select obstacle_faults,time_seconds from provisional_live_results where position=1')).rows,
+      [{obstacle_faults:4,time_seconds:null}]);
+    assert.deepEqual((await db.query("select status,known_faults from live_result_outcomes where entry_key='p:1' and part=2")).rows,
+      [{status:'pending',known_faults:8}]);
+    await db.exec('set role authenticated');
+    await combined('p:1',null,{faults:0,seconds:32});
+    await db.exec('reset role');
+    assert.equal((await db.query<{phase2_seconds:string}>('select phase2_seconds from provisional_live_results where position=1')).rows[0].phase2_seconds,'32.00');
+    assert.equal((await db.query<{n:number}>("select count(*)::int n from live_result_outcomes where entry_key='p:1'")).rows[0].n,0);
   } finally { await db.close(); }
 });

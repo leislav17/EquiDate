@@ -84,7 +84,7 @@ function ScoreCells({ score }: { score: LiveScore }) {
 }
 
 function ResultsRows({ rows, labels, twoPhases, current, qualifiedKeys }: {
-  rows: (StandingsEntry & { first: LiveScore; second: LiveScore; rank?: number; reason?: string; section?: string })[];
+  rows: (StandingsEntry & { first: LiveScore; second: LiveScore; rank?: number; reason?: string; section?: string; awaitingJumpOff?: boolean })[];
   labels: { first: string; second: string };
   twoPhases: boolean;
   current?: boolean;
@@ -107,7 +107,7 @@ function ResultsRows({ rows, labels, twoPhases, current, qualifiedKeys }: {
       </thead>
       <tbody>{rows.map(row => <React.Fragment key={row.key}>
         {row.section && <tr><th colSpan={twoPhases ? 5 : 3} className="bg-neutral-100 px-2 py-2 text-xs text-[#123E59]">{row.section}</th></tr>}
-        <tr className={current ? 'bg-rose-200' : ''}>
+        <tr className={current ? 'bg-rose-200' : row.awaitingJumpOff ? 'bg-neutral-100' : ''}>
         <td className="px-2 py-5 border-b border-neutral-200 align-top text-sm sm:text-base leading-snug break-words [overflow-wrap:anywhere]">
           <span className="block font-bold text-[#123E59]">
             {(qualifiedKeys?.has(row.key) || row.rank != null) && <span className="mr-1 inline-flex items-center gap-1 align-middle text-[#A61E4D]">
@@ -133,7 +133,7 @@ function ResultsRows({ rows, labels, twoPhases, current, qualifiedKeys }: {
 export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?:()=>void}> = ({classId,embedded=false,onBack}) => {
   const {classes,events,setSelectedEventId}=useEquestrian();
   const entry=classes.find(c=>c.id===classId);
-  const jumpOff = liveParts(entry ?? {}).jumpOff;
+  const { jumpOff, qualifiedSecond } = liveParts(entry ?? {});
   const [state,setState] = useState<State>({status:'loading'});
   const [copiedClass, setCopiedClass] = useState<string | null>(null);
   const shareLiveLink = async () => {
@@ -180,6 +180,9 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
 
   const snap=state.status==='live' ? state.snapshot : null;
   const results=snap ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits) : null;
+  const secondOutcomes = new Set(snap?.outcomes.filter(row => row.part === 2).map(row => row.entry_key));
+  const showSecond = !!results?.twoPhases && (!qualifiedSecond || !!snap?.entries.some(row =>
+    row.qualified && !row.absent && (row.mark?.phase2_faults != null || row.mark?.phase2_seconds != null || secondOutcomes.has(row.key))));
   const qualificationResults = results?.isTod && snap && Object.keys(snap.qualificationLimits).length
     ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits,{rankOptimal:true})
     : results;
@@ -208,7 +211,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
             ? <LiveTrackStatus maintenance={true} />
             : snap.current && <section className={card+' bg-rose-50'}>
                 <h2 className={heading}>En pista</h2>
-                <ResultsRows rows={[{...snap.current, first: emptyScore, second: emptyScore}]} labels={results.labels} twoPhases={results.twoPhases} current/>
+                <ResultsRows rows={[{...snap.current, first: emptyScore, second: emptyScore}]} labels={results.labels} twoPhases={showSecond} current/>
               </section>)}
           <section className={card}><h2 className={heading}>Clasificación provisoria</h2>
             {results.isTod && <p className="text-sm text-neutral-600">{results.todUsesOptimal
@@ -221,14 +224,14 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
               {group.jumping && <p className="text-sm font-semibold text-[#A61E4D]">Desempate</p>}
               <ResultsRows rows={[
                 ...group.ranked,
-                ...group.waiting.map((row, i) => i === 0 ? { ...row, section: 'Por correr el desempate' } : row),
-                ...group.initial.map((row, i) => i === 0 ? { ...row, section: 'Resto del recorrido inicial' } : row),
+                ...group.waiting.map((row, i) => ({ ...row, awaitingJumpOff: true, section: i === 0 ? 'Pasan al desempate' : undefined })),
+                ...group.initial,
                 ...group.terminal,
-              ]} labels={results.labels} twoPhases={results.twoPhases} qualifiedKeys={qualifiedKeys}/>
+              ]} labels={results.labels} twoPhases={showSecond} qualifiedKeys={qualifiedKeys}/>
             </div>)}
           </section>
           {results.pending.length > 0 && <section className={card}><h2 className={heading}>Resultados pendientes</h2>
-            <ResultsRows rows={results.pending} labels={results.labels} twoPhases={results.twoPhases}/>
+            <ResultsRows rows={results.pending} labels={results.labels} twoPhases={showSecond}/>
           </section>}
         </div> : <p className="py-6 text-sm text-neutral-600" role={state.status==='error'?'alert':'status'}>{
           state.status==='loading'?'Consultando resultados…':state.status==='official'?'Los resultados oficiales ya están disponibles en el programa del concurso.':

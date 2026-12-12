@@ -308,7 +308,7 @@ function ObsJumpOffRoster({ participants, nextTanda, paused }: {
     groups.set(category, group);
   }
   return <main aria-label="Participantes del desempate" className={obsFrame}>
-    <ObsHeader title="Participantes del desempate" total={participants.length} />
+    <ObsHeader title="Participantes del desempate" total={participants.length} dark />
     <div className="overflow-hidden rounded-lg">
       <div ref={list} className="space-y-1.5">
         {[...groups].map(([category, rows]) => <section key={category} className={`overflow-hidden ${obsSurface}`}>

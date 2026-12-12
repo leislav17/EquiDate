@@ -3,8 +3,8 @@ import { Pencil } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import type { ManualEntry } from '../../utils/liveMatches';
 
-export function ManualLiveRow({ row, eventId, classId, versionId, twoPhases, firstTimeOptional, doubleRound, jumpOff, secondEnabled, qualifierControl, onSaved, onEdit, removeControl, dragHandle, dragging, statusControl, hasOutcome, current, absent, disabled, onTracking }: {
-  row: ManualEntry; eventId: string; classId: string; versionId:string; twoPhases: boolean; firstTimeOptional: boolean; doubleRound:boolean; jumpOff:boolean; secondEnabled:boolean; qualifierControl:React.ReactNode; onSaved: () => void; onEdit: () => void; removeControl: React.ReactNode; dragHandle: React.ReactNode; dragging:boolean; statusControl:React.ReactNode; hasOutcome:boolean; current:boolean; absent:boolean; disabled:boolean; onTracking:(action:'current'|'absent'|'restore'|'clear')=>void;
+export function ManualLiveRow({ row, eventId, classId, versionId, twoPhases, firstTimeOptional, doubleRound, jumpOff, secondEnabled, qualifierControl, onSaved, onEdit, editor, removeControl, dragHandle, dragging, statusControl, hasOutcome, current, absent, disabled, onTracking }: {
+  row: ManualEntry; eventId: string; classId: string; versionId:string; twoPhases: boolean; firstTimeOptional: boolean; doubleRound:boolean; jumpOff:boolean; secondEnabled:boolean; qualifierControl:React.ReactNode; onSaved: () => void; onEdit: () => void; editor?: React.ReactNode; removeControl: React.ReactNode; dragHandle: React.ReactNode; dragging:boolean; statusControl:React.ReactNode; hasOutcome:boolean; current:boolean; absent:boolean; disabled:boolean; onTracking:(action:'current'|'absent'|'restore'|'clear')=>void;
 }) {
   const [faults, setFaults] = useState(row.obstacle_faults?.toString() ?? '0');
   const [seconds, setSeconds] = useState(row.time_seconds?.toString() ?? '');
@@ -37,6 +37,7 @@ export function ManualLiveRow({ row, eventId, classId, versionId, twoPhases, fir
       <div className="flex items-start gap-1">{dragHandle}{removeControl}<div className="min-w-0 flex-1"><span className="font-bold text-[#123E59] break-words">{row.entry_label ? `(${row.entry_label}) ` : row.position != null ? `(${row.position}) ` : ''}{row.rider}</span><button type="button" disabled={disabled} onClick={onEdit} aria-label={`Editar binomio de ${row.rider}`} title="Editar binomio" className="ml-2 p-2 text-[#123E59] disabled:opacity-50"><Pencil size={17}/></button>
       <span className="block text-neutral-600 break-words">{row.horse} · {row.category || 'Sin categoría'}</span>
       {row.club?.trim() && <span className="block text-xs text-neutral-600 break-words">{row.club.trim()}</span>}
+      {editor}
       <span className="block mt-1 text-xs font-bold text-[#A61E4D]">{current?'En pista':absent?'No se presentó':row.obstacle_faults == null ? (hasOutcome?'Estado guardado':'Sin resultado') : 'Resultado cargado'}</span>
       <div className="flex flex-wrap gap-3 mt-1"><button type="button" disabled={disabled||absent} aria-pressed={current} onClick={()=>onTracking(current?'clear':'current')} className="text-xs font-bold text-[#123E59] underline disabled:opacity-50 min-h-9">{current?'Desmarcar en pista':'Marcar en pista'}</button>{row.obstacle_faults==null&&!hasOutcome&&<button type="button" disabled={disabled} onClick={()=>onTracking(absent?'restore':'absent')} className="text-xs font-bold text-[#123E59] underline disabled:opacity-50 min-h-9">{absent?'Volver a pendiente':'No se presentó'}</button>}</div>{qualifierControl}{statusControl}</div></div>
     </td>

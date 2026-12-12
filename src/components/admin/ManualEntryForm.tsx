@@ -5,11 +5,12 @@ import { parseLiveEntryLabel } from '../../utils/liveEntryPosition';
 export type LiveEntryEdit = { rider: string; horse: string; category?: string; club?: string | null } &
   ({ id: string } | { position: number });
 
-export function ManualEntryForm({ eventId, classId, versionId, row, done, cancel }: {
+export function ManualEntryForm({ eventId, classId, versionId, row, inline = false, done, cancel }: {
   eventId: string;
   classId: string;
   versionId: string;
   row?: LiveEntryEdit;
+  inline?: boolean;
   done: () => void;
   cancel: () => void;
 }) {
@@ -17,7 +18,10 @@ export function ManualEntryForm({ eventId, classId, versionId, row, done, cancel
   const [busy, setBusy] = useState(false);
   const submitLock = useRef(false);
 
-  return <form className="my-4 flex flex-wrap items-end gap-3" onSubmit={async event => {
+  return <form aria-label={inline ? "Editar datos del binomio" : undefined}
+    className={inline
+      ? "my-2 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2 rounded-lg border border-neutral-200 bg-white p-2"
+      : "my-4 flex flex-wrap items-end gap-3"} onSubmit={async event => {
     event.preventDefault();
     if (submitLock.current) return;
 
@@ -81,16 +85,18 @@ export function ManualEntryForm({ eventId, classId, versionId, row, done, cancel
       { name: 'category', label: 'Categoría', value: row?.category, required: true },
       ...(row ? [{ name: 'club', label: 'Club (opcional)', value: row.club, required: false }] : []),
       ...(!row ? [{ name: 'entryLabel', label: 'Orden de ingreso (opcional)', value: '', required: false }] : []),
-    ].map(field => <label key={field.name} className="text-sm w-full sm:w-auto">{field.label}
+    ].map(field => <label key={field.name} className={inline ? "min-w-0 text-xs font-semibold text-[#123E59]" : "text-sm w-full sm:w-auto"}>{field.label}
       <input name={field.name} defaultValue={field.value ?? ''} required={field.required} maxLength={field.name === 'club' ? 300 : 160}
-        disabled={busy} className="block border rounded p-2 w-full sm:w-40 mt-1" />
+        disabled={busy} className={inline ? "mt-1 block w-full min-w-0 rounded-lg border border-neutral-300 bg-white px-2 py-2 text-sm font-normal" : "block border rounded p-2 w-full sm:w-40 mt-1"} />
     </label>)}
+    <div className={inline ? "col-span-full flex flex-wrap gap-2" : "contents"}>
     <button type="submit" disabled={busy} className="rounded bg-[#123E59] text-white px-4 py-2 min-h-10 font-bold">
       {busy ? 'Guardando…' : 'Guardar binomio'}
     </button>
     <button type="button" disabled={busy} onClick={cancel} className="rounded px-4 py-2 min-h-10 font-bold text-[#123E59]">
       Cancelar
     </button>
-    {error && <p role="alert" className="text-red-700">{error}</p>}
+    </div>
+    {error && <p role="alert" className="col-span-full text-red-700">{error}</p>}
   </form>;
 }

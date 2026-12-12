@@ -23,6 +23,11 @@ async function safeLogoPng(file:File) {
   return blob;
 }
 type LogoSlot='broadcaster'|'club';
+// Map independent order settings to the shared form's three input slots.
+function readStartOrderOptions(data:unknown): ObsEntryOptions {
+  const settings=data as {logo?:unknown;classTitle?:unknown;eventTitle?:unknown}|null;
+  return normalizeObsEntryOptions({club:settings?.logo,title:settings?.classTitle,categories:settings?.eventTitle});
+}
 export function ObsEntryControls({classId,className,eventId,startOrder=false}: {classId:string; className:string;eventId:string;startOrder?:boolean}) {
   const storageKey='equidate:obs-entry:'+classId;
   const [draft,setDraft]=useState<ObsEntryOptions>(()=>{
@@ -45,13 +50,13 @@ export function ObsEntryControls({classId,className,eventId,startOrder=false}: {
 
   useEffect(()=>{
     const controller=new AbortController();
-    const request=startOrder?supabase.rpc('equidate_obs_start_order_logo',{target_class:classId})
+    const request=startOrder?supabase.rpc('equidate_obs_start_order_header',{target_class:classId})
       :supabase.rpc('equidate_obs_entry_settings',{target_class:classId});
     void request
       .abortSignal(controller.signal).then(({data,error})=>{
         if(controller.signal.aborted)return;
         if(error){setSettingsStatus('error');return;}
-        const current=normalizeObsEntryOptions(startOrder?{club:data}:data);
+        const current=startOrder?readStartOrderOptions(data):normalizeObsEntryOptions(data);
         setSaved(current);
         if(data!=null)setDraft(current); // keep a previous local draft only until the first server save
         setSettingsStatus('ready');
@@ -94,10 +99,10 @@ export function ObsEntryControls({classId,className,eventId,startOrder=false}: {
     if(!canEdit||!dirty||uploading)return;
     setSaving(true);setSaveFeedback(null);
     try{
-      const {data,error}=await (startOrder?supabase.rpc('equidate_obs_start_order_logo',{target_class:classId,replacement:normalized.club})
+      const {data,error}=await (startOrder?supabase.rpc('equidate_obs_start_order_header',{target_class:classId,replacement:{logo:normalized.club,classTitle:normalized.title,eventTitle:normalized.categories}})
         :supabase.rpc('equidate_obs_entry_settings',{target_class:classId,replacement:normalized}));
       if(error||data==null)throw new Error('No se pudieron guardar los cambios. OBS sigue mostrando la versión anterior.');
-      const current=normalizeObsEntryOptions(startOrder?{club:data}:data);
+      const current=startOrder?readStartOrderOptions(data):normalizeObsEntryOptions(data);
       setSaved(current);setDraft(current);
       if(!startOrder)try {localStorage.removeItem(storageKey);}catch{/* legacy local draft is optional */}
       setSaveFeedback({error:false,text:startOrder?'Guardado. El orden de ingreso se actualiza con el mismo enlace.':'Guardado. El zócalo se actualiza con el mismo enlace.'});
@@ -148,7 +153,16 @@ export function ObsEntryControls({classId,className,eventId,startOrder=false}: {
     <h2 className="text-sm font-bold text-[#123E59]">{heading}</h2>
     <p className="mt-1 text-xs text-neutral-600">Estos ajustes solo cambian lo que se muestra en OBS.</p>
     <div className="mt-3 grid gap-3 sm:grid-cols-2">
-      {startOrder?logoSelect('club','Logo del orden de ingreso (opcional)'):<>
+      {startOrder?<>
+      <label className="block min-w-0 space-y-1 text-xs font-bold text-[#123E59]"><span>Nombre del concurso en OBS (opcional)</span>
+        <input disabled={!canEdit} value={draft.categories} placeholder="Nombre original del concurso" maxLength={OBS_ENTRY_TEXT_MAX} onChange={e=>update('categories',e.target.value)} className={field}/>
+      </label>
+      <label className="block min-w-0 space-y-1 text-xs font-bold text-[#123E59]"><span>Datos de la prueba en OBS (opcional)</span>
+        <input disabled={!canEdit} value={draft.title} placeholder={className} maxLength={OBS_ENTRY_TEXT_MAX} onChange={e=>update('title',e.target.value)} className={field}/>
+      </label>
+      {logoSelect('club','Logo del orden de ingreso (opcional)')}
+      <p className="self-start text-xs text-neutral-600">Si dejás un texto vacío, se muestra el original.</p>
+      </>:<>
       <label className="block min-w-0 space-y-1 text-xs font-bold text-[#123E59]"><span>Nombre de la prueba (opcional)</span>
         <input disabled={!canEdit} value={draft.title} placeholder={className} maxLength={OBS_ENTRY_TEXT_MAX} onChange={e=>update('title',e.target.value)} className={field}/>
       </label>

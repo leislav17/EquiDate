@@ -2,13 +2,14 @@
 .obs-order-preview{background:#263d4b;}
 .obs-order-board{width:min(72vw,135vh,1450px);container-type:inline-size;}
 @media(max-width:760px){.obs-order-board{width:min(calc(100vw - 12px),135vh);}}
-.obs-order-heading{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 16% minmax(0,1fr);align-items:center;height:8.8cqw;margin-top:4.6cqw;margin-bottom:1.15cqw;padding-inline:3cqw;background:#0c2334;}
-.obs-order-event{grid-column:1;min-width:0;display:grid;line-height:1.12;font-weight:800;}
-.obs-order-event-name{font-size:3.45cqw;}
-.obs-order-class-name{font-size:2.6cqw;}
-.obs-order-logo{position:absolute;z-index:1;bottom:0;left:50%;transform:translateX(-50%);width:13.3cqw;height:13.3cqw;background:#0c2334;border:1px solid #d6e3eb;display:grid;place-items:center;padding:0.9cqw;font-size:2cqw;font-weight:700;}
+.obs-order-heading{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 20% minmax(0,1fr);align-items:center;height:8.8cqw;margin-top:4.6cqw;margin-bottom:1.15cqw;padding-inline:3cqw;background:#0c2334;}
+.obs-order-event{grid-column:1;min-width:0;display:grid;gap:0.3cqw;font-weight:800;}
+.obs-order-heading-slot{min-width:0;overflow:hidden;font-size:2.25cqw;line-height:1.15;text-transform:uppercase;}
+.obs-order-heading-copy{display:inline-block;width:max-content;white-space:nowrap;transform:scale(var(--obs-header-scale,1));transform-origin:left center;}
+.obs-order-logo{position:absolute;z-index:1;bottom:0;left:50%;transform:translateX(-50%);width:13.3cqw;height:13.3cqw;background:#0c2334;display:grid;place-items:center;padding:0.9cqw;font-size:2cqw;font-weight:700;}
 .obs-order-logo img{width:100%;height:100%;object-fit:contain;}
-.obs-order-heading h1{grid-column:3;justify-self:end;text-align:right;white-space:nowrap;font-size:3.1cqw;line-height:1.15;font-weight:900;}
+.obs-order-heading h1{grid-column:3;display:flex;flex-direction:column;align-items:flex-end;font-weight:900;}
+.obs-order-heading h1 .obs-order-heading-copy{transform-origin:right center;}
 .obs-order-heading h1::after{content:"";display:block;height:0.6cqw;margin-top:0.6cqw;margin-left:auto;width:69%;background:#a61e4d;}
 .obs-order-clip{overflow:hidden;}
 .obs-order-list{display:grid;gap:0.64cqw;}

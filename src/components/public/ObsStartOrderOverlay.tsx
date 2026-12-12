@@ -39,6 +39,34 @@ function OrderText({text,className=''}:{text:string;className?:string}) {
   </span>;
 }
 
+function OrderHeading({eventName,title,logo,demo}:{eventName:string;title:string;logo:OrderLogo|null;demo:boolean}) {
+  const heading=useRef<HTMLElement>(null);
+  useLayoutEffect(()=>{
+    const node=heading.current;
+    if(!node)return;
+    const lines=Array.from(node.querySelectorAll<HTMLElement>('.obs-order-heading-copy'));
+    const fit=()=>{
+      const scale=Math.min(1,...lines.map(line=>
+        Math.max(0,(line.parentElement!.clientWidth-2)/Math.max(1,line.offsetWidth))));
+      node.style.setProperty('--obs-header-scale',String(scale));
+    };
+    const observer=new ResizeObserver(fit);
+    for(const line of lines){observer.observe(line);observer.observe(line.parentElement!);}
+    fit();
+    return ()=>observer.disconnect();
+  },[eventName,title]);
+  return <header ref={heading} className="obs-order-heading">
+    <div className="obs-order-event">
+      <div className="obs-order-heading-slot"><span className="obs-order-heading-copy">{eventName}</span></div>
+      <div className="obs-order-heading-slot"><span className="obs-order-heading-copy">{title}</span></div>
+    </div>
+    {(logo||demo)&&<div className="obs-order-logo">
+      {logo?<img src={logo.url} referrerPolicy="no-referrer" alt={logo.name}/>:<span>LOGO</span>}
+    </div>}
+    <h1 className="obs-order-heading-slot"><span className="obs-order-heading-copy">ORDEN DE INGRESO</span></h1>
+  </header>;
+}
+
 async function resolveLogo(eventId:string,choice:string,signal:AbortSignal):Promise<OrderLogo|null> {
   const path=obsUploadedLogoPath(eventId,choice);
   if(path)return {url:supabase.storage.from(OBS_LOGO_BUCKET).getPublicUrl(path).data.publicUrl,
@@ -65,7 +93,7 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
         const [result,cls,settings]=await Promise.all([
           supabase.from('start_lists').select('version:start_list_versions!start_lists_class_id_version_id_fkey(entries)').eq('class_id',classId).abortSignal(signal).maybeSingle(),
           supabase.from('competition_classes').select('name,event_id').eq('id',classId).abortSignal(signal).maybeSingle(),
-          supabase.from('obs_start_order_settings').select('logo').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+          supabase.from('obs_start_order_settings').select('logo,class_title,event_title').eq('class_id',classId).abortSignal(signal).maybeSingle(),
         ]);
         if(!active)return;
         if(result.error||cls.error){setState({status:'error'});return;}
@@ -77,7 +105,7 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
           supabase.from('events').select('name').eq('id',eventId).eq('status','published').abortSignal(signal).maybeSingle(),
           settings.data?.logo?resolveLogo(eventId,settings.data.logo,signal):null,
         ]);
-        if(active)setState(event.data?{status:'ready',entries,title:cls.data.name?.trim()??'',eventName:event.data.name,logo}
+        if(active)setState(event.data?{status:'ready',entries,title:settings.data?.class_title || cls.data.name?.trim() || '',eventName:settings.data?.event_title || event.data.name,logo}
           :{status:event.error?'error':'hidden'});
       }catch{if(active)setState({status:'error'});}
       finally{clearTimeout(timeout);if(active)timer=setTimeout(refresh,4000);}
@@ -98,16 +126,7 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
   return <div className={`obs-order-stage ${preview?'obs-order-preview':''}`}>
     {preview&&pageCount>1&&<button type="button" onClick={()=>setNextPage(page=>page+1)} className="obs-order-next">Siguientes {OBS_START_PAGE_SIZE}</button>}
     <main aria-label="Orden de ingreso" className="obs-order-board">
-      <header className="obs-order-heading">
-        <div className="obs-order-event">
-          <OrderText text={shown.eventName} className="obs-order-event-name"/>
-          <OrderText text={shown.title} className="obs-order-class-name"/>
-        </div>
-        {(shown.logo||demo)&&<div className="obs-order-logo">
-          {shown.logo?<img src={shown.logo.url} referrerPolicy="no-referrer" alt={shown.logo.name}/>:<span>LOGO</span>}
-        </div>}
-        <h1>ORDEN DE INGRESO</h1>
-      </header>
+      <OrderHeading eventName={shown.eventName} title={shown.title} logo={shown.logo} demo={demo}/>
       <div className="obs-order-clip">
         <ol ref={list} className="obs-order-list">
           {obsStartPage(entries,current).map(row=><li key={row.position} className="obs-order-row">

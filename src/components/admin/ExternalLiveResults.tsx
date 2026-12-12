@@ -1,3 +1,4 @@
+import { ObsEntryControls } from './ObsEntryControls';
 import { LiveJumpOffPanel } from './LiveJumpOffPanel';
 import { liveJumpOffEntries } from '../../utils/liveJumpOffEntry';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
@@ -368,6 +369,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
               <p className="mt-2 text-xs text-neutral-600">Fuente de navegador: {size.width} × {size.height} px. {hint}</p>
             </section>;
           })}
+          <ObsEntryControls key={chosen.id} classId={chosen.id} className={chosen.name} />
         </div>
       </details>}
       {!classes.length && <p className="text-sm text-neutral-600">No hay pruebas con orden de ingreso publicado.</p>}

@@ -3,6 +3,8 @@ import App from './App.tsx';
 import './index.css';
 import { ObsLiveOverlay } from './components/public/ObsLiveOverlay';
 import { ObsStartOrderOverlay } from './components/public/ObsStartOrderOverlay';
+import { ObsEntryOverlay } from './components/public/ObsEntryOverlay';
+import { OBS_ENTRY_PATH } from './utils/obsEntry';
 import { OBS_START_PATH } from './utils/obsStartOrder';
 import { OBS_PATH, obsClassId } from './utils/obsLive';
 import { installHashNavigation } from './utils/navigation';
@@ -10,13 +12,14 @@ import { installHashNavigation } from './utils/navigation';
 const root = createRoot(document.getElementById('root')!);
 const path = window.location.pathname;
 const startOrder = path.startsWith(OBS_START_PATH);
-if (startOrder || path.startsWith(OBS_PATH)) {
+const entryOverlay = path.startsWith(OBS_ENTRY_PATH);
+if (entryOverlay || startOrder || path.startsWith(OBS_PATH)) {
   document.title = 'EquiDate | Marcador para OBS';
   document.body.style.overflow = 'hidden';
   document.body.style.backgroundColor = 'transparent';
   const preview = new URLSearchParams(window.location.search).has('vista');
-  const classId = obsClassId(path, startOrder ? OBS_START_PATH : OBS_PATH);
-  root.render(startOrder
+  const classId = obsClassId(path, entryOverlay ? OBS_ENTRY_PATH : startOrder ? OBS_START_PATH : OBS_PATH);
+  root.render(entryOverlay ? <ObsEntryOverlay key={classId} classId={classId} preview={preview} /> : startOrder
     ? <ObsStartOrderOverlay key={classId} classId={classId} preview={preview} />
     : <ObsLiveOverlay key={classId} classId={classId} preview={preview} />);
 } else {

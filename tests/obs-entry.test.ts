@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { isObsEntryLogo, normalizeObsEntryOptions, obsEntryActivePair, obsEntryLabels, obsEntryUrl, readObsEntryOptions } from '../src/utils/obsEntry.ts';
+
+const classId='de96a7ca-0f26-4648-a4c5-81732f13b6ca';
+const logo='abca7bdc-0f26-4648-a4c5-81732f13b6ca';
+test('OBS entry overrides travel with a copied URL without requiring the operator session',()=>{
+  const opts={title:'  Final 1,00 m & Copa ',categories:'Tercera Mayor / Menor',broadcaster:logo,club:''};
+  const url=obsEntryUrl('https://test.example',classId,opts);
+  assert.equal(url.pathname,'/obs/zocalo/'+classId);
+  assert.equal(url.searchParams.has('vista'),false);
+  assert.deepEqual(readObsEntryOptions(url.searchParams),{...opts,title:'Final 1,00 m & Copa'});
+  assert.ok(obsEntryUrl('https://test.example',classId,opts,true).searchParams.has('vista'));
+});
+test('blank fields use the trial title and the current pair category',()=>{
+  const opts=normalizeObsEntryOptions({title:'  ',categories:'  '});
+  assert.deepEqual(obsEntryLabels(opts,'1,00 m · Final','Tercera Menor'),{title:'1,00 m · Final',categories:'TERCERA MENOR'});
+  assert.equal(obsEntryUrl('https://test.example',classId,opts).search,'');
+});
+test('manual override text is bounded and logo params are IDs, not URLs',()=>{
+  const opts=readObsEntryOptions(new URLSearchParams({prueba:'ñ'.repeat(90),transmision:'https://example.test/a.png'}));
+  assert.equal(opts.title.length,80);
+  assert.equal(opts.broadcaster,'');
+  assert.equal(isObsEntryLogo({id:logo,name:'a',image_url:'https://example.test/a.png'}),true);
+  assert.equal(isObsEntryLogo({id:logo,name:'a',image_url:'javascript:alert(1)'}),false);
+  assert.equal(isObsEntryLogo({id:logo,name:'a',image_url:'https://user@example.test/a.png'}),false);
+});
+test('numbered and manual pairs advance, unmark, and ignore absences',()=>{
+  const p={position:1,rider:'Uno',horse:'A'}, q={position:2,rider:'Dos',horse:'B'}, m={id:logo,rider:'Manual',horse:'C'};
+  assert.equal(obsEntryActivePair([p,q],[m],{current_position:1},null),p);
+  assert.equal(obsEntryActivePair([p,q],[m],{current_position:2},null),q);
+  assert.equal(obsEntryActivePair([p,q],[m],{current_position:1},{current_manual_id:logo}),m);
+  assert.equal(obsEntryActivePair([p,q],[m],{current_position:1,no_shows:[1]},null),null);
+  assert.equal(obsEntryActivePair([p,q],[m],{current_position:null},null),null);
+  assert.equal(obsEntryActivePair([p,q],[],{current_position:2},{current_manual_id:logo}),null);
+});

@@ -109,7 +109,7 @@ function ResultsRows({ rows, labels, twoPhases, current, qualifiedKeys }: {
         {row.section && <tr><th colSpan={twoPhases ? 5 : 3} className="bg-neutral-100 px-2 py-2 text-xs text-[#123E59]">{row.section}</th></tr>}
         <tr className={current ? 'bg-rose-200' : row.awaitingJumpOff ? 'bg-neutral-100' : ''}>
         <td className="px-2 py-5 border-b border-neutral-200 align-top text-sm sm:text-base leading-snug break-words [overflow-wrap:anywhere]">
-          <span className="block font-bold text-[#123E59]">
+          <span className="block uppercase font-bold text-[#123E59]">
             {(qualifiedKeys?.has(row.key) || row.rank != null) && <span className="mr-1 inline-flex items-center gap-1 align-middle text-[#A61E4D]">
               {qualifiedKeys?.has(row.key) && <span role="img" aria-label="Clasificado" title="Clasificado" className="inline-flex">
                 <Award size={15} aria-hidden="true" />
@@ -118,9 +118,9 @@ function ResultsRows({ rows, labels, twoPhases, current, qualifiedKeys }: {
             </span>}
             {row.rider}
           </span>
-          <span className="block mt-1 font-bold italic text-neutral-600">{row.horse}</span>
-          {row.category && <span className="block mt-1 text-xs sm:text-sm text-neutral-500">{competitionCategoryLabel(row.category)}</span>}
-          {row.club?.trim() && <span className="block mt-1 text-xs sm:text-sm text-neutral-500">{row.club.trim()}</span>}
+          <span className="uppercase block mt-1 font-bold italic text-neutral-600">{row.horse}</span>
+          {row.category && <span className="uppercase block mt-1 text-xs sm:text-sm text-neutral-500">{competitionCategoryLabel(row.category)}</span>}
+          {row.club?.trim() && <span className="uppercase block mt-1 text-xs sm:text-sm text-neutral-500">{row.club.trim()}</span>}
           {row.reason && row.reason !== row.category && row.reason !== 'Sin resultado' && <span className="block mt-1 text-xs font-semibold text-[#A61E4D]">{row.reason}</span>}
         </td>
         <ScoreCells score={row.first}/>
@@ -220,7 +220,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
             {!results.configured && !results.isTod && <p className="text-sm text-neutral-600">Marcas sin puesto: la clasificación automática todavía no está definida para este formato.</p>}
             {!results.groups.length && <p className="text-sm text-neutral-600">Todavía no hay resultados para mostrar.</p>}
             {results.groups.map(group=><div className="mt-4" key={group.label}>
-              <h3 className="font-bold text-[#123E59]">{group.label}</h3>
+              <h3 className="uppercase font-bold text-[#123E59]">{group.label}</h3>
               {group.jumping && <p className="text-sm font-semibold text-[#A61E4D]">Desempate</p>}
               <ResultsRows rows={[
                 ...group.ranked,

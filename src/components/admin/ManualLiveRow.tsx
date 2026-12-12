@@ -34,9 +34,9 @@ export function ManualLiveRow({ row, twoPhases, firstTimeOptional, doubleRound, 
           <Pencil size={17}/>
         </button>
         <div className="min-w-0 flex-1">
-          <span className="font-bold text-[#123E59] break-words">{row.entry_label ? `(${row.entry_label}) ` : row.position != null ? `(${row.position}) ` : ''}{row.rider}</span>
-          <span className="block text-neutral-600 break-words">{row.horse}{row.category ? ' · ' + competitionCategoryLabel(row.category) : ' · Sin categoría'}</span>
-      {row.club?.trim() && <span className="block text-xs text-neutral-600 break-words">{row.club.trim()}</span>}
+          <span className="uppercase font-bold text-[#123E59] break-words">{row.entry_label ? `(${row.entry_label}) ` : row.position != null ? `(${row.position}) ` : ''}{row.rider}</span>
+          <span className="uppercase block text-neutral-600 break-words">{row.horse}{row.category ? ' · ' + competitionCategoryLabel(row.category) : ' · Sin categoría'}</span>
+      {row.club?.trim() && <span className="uppercase block text-xs text-neutral-600 break-words">{row.club.trim()}</span>}
       {editor}
       <span className="block mt-1 text-xs font-bold text-[#A61E4D]">{absent?'No se presentó':row.obstacle_faults == null ? (hasOutcome?'Estado guardado':'Sin resultado') : 'Resultado cargado'}</span>
       <div className="flex flex-wrap gap-3 mt-1"><label className="inline-flex min-h-9 items-center gap-2 text-xs font-bold text-[#123E59] has-[:disabled]:opacity-50"><input type="checkbox" checked={current} disabled={disabled||busy||absent} onChange={e=>onTracking(e.target.checked?'current':'clear')} aria-label={`En pista: ${row.rider}`} className="size-4 accent-[#A61E4D]"/>En pista</label>{row.obstacle_faults==null&&!hasOutcome&&<button type="button" disabled={disabled} onClick={()=>onTracking(absent?'restore':'absent')} className="text-xs font-bold text-[#123E59] underline disabled:opacity-50 min-h-9">{absent?'Volver a pendiente':'No se presentó'}</button>}</div>{qualifierControl}</div></div>

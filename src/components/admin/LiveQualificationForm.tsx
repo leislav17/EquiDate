@@ -60,7 +60,7 @@ export function LiveQualificationForm({ eventId, classId, categories }: {
       <p className="text-xs text-neutral-600">Dejá el campo vacío para no marcar clasificados. Si hay un empate en el último puesto, todos los empatados llevan cucarda.</p>
       {!categories.length && <p className="text-sm text-neutral-600">Todavía no hay categorías en el orden de ingreso.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
-        {categories.map(({ key, label }) => <label key={key} className="text-sm font-semibold text-[#123E59]">{label}
+        {categories.map(({ key, label }) => <label key={key} className="text-sm font-semibold text-[#123E59]"><span className="uppercase">{label}</span>
           <input type="text" inputMode="numeric" aria-label={`Cantidad de clasificados · ${label}`}
             className="mt-1 block h-10 w-full rounded-lg border border-neutral-300 px-2 text-sm font-normal"
             placeholder="Sin cupo" value={draft[key] ?? ''} disabled={!saved || saving} onChange={e => change(key,e.target.value)} />

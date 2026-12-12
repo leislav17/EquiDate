@@ -150,13 +150,13 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
               <div className="flex min-w-0 items-start gap-3">
                 <span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 font-semibold tabular-nums text-[#123E59]">#{entry.position}</span>
                 <div className="min-w-0 flex-1 break-words">
-                  <p className="font-bold text-[#123E59]">{entry.rider}</p>
-                  {entry.horse&&<p>{entry.horse}</p>}
+                  <p className="uppercase font-bold text-[#123E59]">{entry.rider}</p>
+                  {entry.horse&&<p className="uppercase">{entry.horse}</p>}
                 </div>
               </div>
               {(entry.category||entry.club||entry.scheduledTime)&&<dl className="mt-3 grid grid-cols-1 gap-2 text-sm min-[420px]:grid-cols-2">
-                {entry.category&&<div className="min-w-0 break-words"><dt className="text-xs font-medium text-neutral-600">Categoría</dt><dd>{competitionCategoryLabel(entry.category)}</dd></div>}
-                {entry.club&&<div className="min-w-0 break-words"><dt className="text-xs font-medium text-neutral-600">Club</dt><dd>{entry.club}</dd></div>}
+                {entry.category&&<div className="min-w-0 break-words"><dt className="text-xs font-medium text-neutral-600">Categoría</dt><dd className="uppercase">{competitionCategoryLabel(entry.category)}</dd></div>}
+                {entry.club&&<div className="min-w-0 break-words"><dt className="text-xs font-medium text-neutral-600">Club</dt><dd className="uppercase">{entry.club}</dd></div>}
                 {entry.scheduledTime&&<div><dt className="text-xs font-medium text-neutral-600">Horario</dt><dd>{entry.scheduledTime}</dd></div>}
               </dl>}
               <div className="mt-3 grid gap-2 border-t border-neutral-100 pt-3">{rosterActions(entry,head.revision)}{editButton(entry,head.revision,true)}</div>
@@ -169,8 +169,8 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
               </tr></thead>
               <tbody className="divide-y divide-neutral-200">{list.entries.map(entry => <tr key={entry.position}>
                 <td className="px-3 py-2 tabular-nums">{entry.position}</td>
-                <td className="px-3 py-2"><span className="block font-semibold text-[#123E59]">{entry.rider}</span>{entry.horse}</td>
-                <td className="px-3 py-2">{competitionCategoryLabel(entry.category)}</td><td className="px-3 py-2">{entry.club}</td>
+                <td className="uppercase px-3 py-2"><span className="block font-semibold text-[#123E59]">{entry.rider}</span>{entry.horse}</td>
+                <td className="uppercase px-3 py-2">{competitionCategoryLabel(entry.category)}</td><td className="uppercase px-3 py-2">{entry.club}</td>
                 <td className="min-w-44 px-3 py-2"><div className="flex flex-wrap gap-1">{rosterActions(entry,head.revision)}</div></td>
                 <td className="px-3 py-2">{editButton(entry,head.revision)}</td>
               </tr>)}</tbody>

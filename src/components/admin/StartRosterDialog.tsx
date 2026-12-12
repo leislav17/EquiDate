@@ -43,13 +43,13 @@ export function StartRosterDialog({entry,kind,records,linked,busy,error,close,sa
    save(draft,{kind,profile:selected});
  }
  return <RosterDialog title={`Padrón · ${kind==='rider'?'Jinete':'Caballo'} · Orden ${entry.position}`} close={close} busy={busy}>
-  <p className="mb-4 break-words">En el orden: <strong>{original.name||'No informado'}</strong></p>
+  <p className="mb-4 break-words">En el orden: <strong className="uppercase">{original.name||'No informado'}</strong></p>
    <label className="block text-sm font-semibold">Buscar ficha por nombre o número<input className={rosterInput} value={query} disabled={busy} onChange={e=>setQuery(e.target.value)}/></label>
-   <div className="mt-2 grid max-h-44 gap-2 overflow-auto sm:grid-cols-2">{suggestions.map(r=><button type="button" className={(selected?.number===r.number?rosterPrimary:rosterButton)+' !justify-start break-words text-left'} key={r.number} aria-pressed={selected?.number===r.number} disabled={busy} onClick={()=>choose(r)}><span className="min-w-0">{profileLabel(r)}{r.club?' · '+r.club:''}</span></button>)}</div>
+   <div className="mt-2 grid max-h-44 gap-2 overflow-auto sm:grid-cols-2">{suggestions.map(r=><button type="button" className={(selected?.number===r.number?rosterPrimary:rosterButton)+' !justify-start break-words text-left'} key={r.number} aria-pressed={selected?.number===r.number} disabled={busy} onClick={()=>choose(r)}><span className="uppercase min-w-0">{profileLabel(r)}{r.club?' · '+r.club:''}</span></button>)}</div>
    {!suggestions.length&&<p className="mt-2 text-sm">No encontré una ficha para vincular. Probá con otro nombre o número. Las altas manuales se hacen desde el Padrón.</p>}
    {selected&&<section className="mt-4 space-y-3 rounded-xl border border-neutral-200 bg-slate-50 p-3">
-    <h3 className="break-words font-bold text-[#123E59]">{profileLabel(selected)}</h3>
-    <dl className="grid gap-2 text-sm sm:grid-cols-3" aria-label="Datos de la ficha del padrón">{available.map(k=><div key={k} className="min-w-0 break-words"><dt className="font-medium text-neutral-600">{labels[k]}</dt><dd>{(k==='category'?competitionCategoryLabel(selected[k]):selected[k])||'Sin dato'}</dd></div>)}</dl>
+    <h3 className="uppercase break-words font-bold text-[#123E59]">{profileLabel(selected)}</h3>
+    <dl className="grid gap-2 text-sm sm:grid-cols-3" aria-label="Datos de la ficha del padrón">{available.map(k=><div key={k} className="min-w-0 break-words"><dt className="font-medium text-neutral-600">{labels[k]}</dt><dd className="uppercase">{(k==='category'?competitionCategoryLabel(selected[k]):selected[k])||'Sin dato'}</dd></div>)}</dl>
     {!differences.length?<p className="text-sm">Los datos coinciden. Podés vincular la ficha sin cambiar nada.</p>:<>
      <p className="text-sm">{mode==='link'?'Hay datos distintos. Podés vincular sin cambiarlos o elegir qué dato copiar.':mode==='use'?'Confirmá los campos del padrón que van a reemplazar los datos de esta prueba.':'Confirmá los campos del orden de ingreso que van a reemplazar los datos de la ficha del padrón. No cambia la referencia FEA.'}</p>
      <div className="grid gap-2 sm:grid-cols-2">
@@ -58,7 +58,7 @@ export function StartRosterDialog({entry,kind,records,linked,busy,error,close,sa
      </div>
      <ul className="grid gap-2">{differences.map(k=><li key={k} className="rounded-lg border border-neutral-200 bg-white p-3">
       <div className="mb-2 font-semibold">{labels[k]}</div>
-      <dl className="grid min-w-0 grid-cols-2 gap-3 text-sm"><div className="min-w-0 break-words"><dt className="font-medium text-neutral-600">En la prueba</dt><dd>{(k==='category'?competitionCategoryLabel(original[k]):original[k])||'Sin dato'}</dd></div><div className="min-w-0 break-words"><dt className="font-medium text-neutral-600">En el padrón</dt><dd>{(k==='category'?competitionCategoryLabel(selected[k]):selected[k])||'Sin dato'}</dd></div></dl>
+      <dl className="grid min-w-0 grid-cols-2 gap-3 text-sm"><div className="min-w-0 break-words"><dt className="font-medium text-neutral-600">En la prueba</dt><dd className="uppercase">{(k==='category'?competitionCategoryLabel(original[k]):original[k])||'Sin dato'}</dd></div><div className="min-w-0 break-words"><dt className="font-medium text-neutral-600">En el padrón</dt><dd className="uppercase">{(k==='category'?competitionCategoryLabel(selected[k]):selected[k])||'Sin dato'}</dd></div></dl>
       {mode!=='link'&&(copyable.includes(k)?<label className="mt-2 flex min-h-11 items-center gap-2 border-t border-neutral-100"><input type="checkbox" disabled={busy} checked={fields.includes(k)} onChange={e=>setFields(e.target.checked?[...fields,k]:fields.filter(x=>x!==k))}/>Copiar {labels[k].toLowerCase()}</label>:<p className="mt-2 text-xs text-neutral-600">No hay un dato de origen para copiar. Se conserva {to?.[k]? 'el valor que ya está cargado':'el campo vacío'}.</p>)}
      </li>)}</ul>
     </>}

@@ -6,9 +6,9 @@ const summaryGrid = 'grid grid-cols-[2.25rem_minmax(0,1fr)_4.75rem_1rem] items-s
 
 function Binomial({ row }: { row: ResultEntry }) {
   return <span className="min-w-0 [overflow-wrap:anywhere]">
-    <span className="block font-bold text-[#123E59]">{row.rider}</span>
-    <span className="block text-neutral-700">{row.horse}</span>
-    {(row.club || row.category) && <span className="mt-0.5 block text-xs text-neutral-500">
+    <span className="uppercase block font-bold text-[#123E59]">{row.rider}</span>
+    <span className="uppercase block text-neutral-700">{row.horse}</span>
+    {(row.club || row.category) && <span className="uppercase mt-0.5 block text-xs text-neutral-500">
       {[row.club, competitionCategoryLabel(row.category)].filter(Boolean).join(' · ')}
     </span>}
   </span>;

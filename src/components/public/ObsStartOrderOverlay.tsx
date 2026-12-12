@@ -59,7 +59,7 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
             <ObsPairNames rider={row.rider} horse={row.horse} roomy />
             {(row.category || row.club) && <div className="max-w-24 min-w-0 text-right leading-tight">
               {row.category && <span className={`${obsCategoryColor} block truncate rounded px-1.5 py-0.5`} title={row.category}>{row.category}</span>}
-              {row.club && <p className="truncate text-[11px] text-[#d6e3eb]" title={row.club}>{row.club}</p>}
+              {row.club && <p className="uppercase truncate text-[11px] text-[#d6e3eb]" title={row.club}>{row.club}</p>}
             </div>}
           </li>)}
         </ol>

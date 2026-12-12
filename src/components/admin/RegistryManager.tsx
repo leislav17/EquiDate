@@ -127,7 +127,7 @@ export function RegistryManager(){
     <div className="overflow-auto rounded-xl border border-neutral-200 bg-white">
      <table className="w-full text-left text-sm">
       <thead className="bg-[#123E59] text-white"><tr><th scope="col" className="px-3 py-2">Club</th><th scope="col" className="px-3 py-2">Sigla</th></tr></thead>
-      <tbody className="divide-y divide-neutral-200">{shownClubs.map(c=><tr key={c.name}><td className="px-3 py-2 font-semibold">{c.name}</td><td className="px-3 py-2">{c.abbreviation??<span className="text-neutral-500">Sin confirmar</span>}</td></tr>)}</tbody>
+      <tbody className="divide-y divide-neutral-200">{shownClubs.map(c=><tr key={c.name}><td className="uppercase px-3 py-2 font-semibold">{c.name}</td><td className="px-3 py-2">{c.abbreviation??<span className="text-neutral-500">Sin confirmar</span>}</td></tr>)}</tbody>
      </table>
      {!shownClubs.length&&<p className="p-3 text-sm text-neutral-600">No encontré clubes con esa búsqueda.</p>}
     </div>
@@ -157,7 +157,7 @@ export function RegistryManager(){
      <th className="px-3 py-2" scope="col">Editar</th>
     </tr></thead>
     <tbody className="divide-y divide-neutral-200">{filtered.slice(pageIndex*PAGE,(pageIndex+1)*PAGE).map(({record:r,club,clubAbbreviation,category,origin})=><tr key={r.number}>
-     <td className="px-3 py-2">#{r.number}</td><td className="px-3 py-2 font-semibold">{r.name}</td><td className="px-3 py-2">{clubAbbreviation?<><span className="hidden sm:inline">{club}</span><span className="sm:hidden" title={club}><span aria-hidden="true">{clubAbbreviation}</span><span className="sr-only">{club}</span></span></>:club}{!r.club&&horseFacts.get(r.source_key)?.club&&<small className="block text-neutral-500">Del binomio</small>}</td><td className="px-3 py-2">{category}{!r.category&&horseFacts.get(r.source_key)?.category&&<small className="block text-neutral-500">Del binomio</small>}</td>
+     <td className="px-3 py-2">#{r.number}</td><td className="uppercase px-3 py-2 font-semibold">{r.name}</td><td className="px-3 py-2">{clubAbbreviation?<><span className="uppercase hidden sm:inline">{club}</span><span className="sm:hidden" title={club}><span aria-hidden="true"><span className="uppercase">{clubAbbreviation}</span></span><span className="uppercase sr-only">{club}</span></span></>:<span className="uppercase">{club}</span>}{!r.club&&horseFacts.get(r.source_key)?.club&&<small className="block text-neutral-500">Del binomio</small>}</td><td className="px-3 py-2"><span className="uppercase">{category}</span>{!r.category&&horseFacts.get(r.source_key)?.category&&<small className="block text-neutral-500">Del binomio</small>}</td>
      <td className="px-3 py-2">{origin}</td>
      <td className="px-3 py-2">{feaRoots.has(r.number)&&<span role="img" aria-label="Referencia FEA"><Check size={16}/></span>}</td>
      <td className="px-3 py-2"><button type="button" className={rosterButton} aria-label={'Editar '+r.name} onClick={()=>open(r)}><Pencil size={16}/></button></td>
@@ -170,7 +170,7 @@ export function RegistryManager(){
      </form>
      {current&&<div className="mt-5 space-y-3 border-t pt-4"><h3 className="font-bold text-[#123E59]">Posibles duplicados</h3>
       {matches.length===0&&<p className="text-sm">No hay coincidencias sugeridas.</p>}
-      {matches.map(({profile:r,score})=><div key={r.number} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"><div><strong>{profileLabel(r)}</strong><p className="text-sm">{[r.club,r.category].filter(Boolean).join(' · ')}</p><p className="text-xs text-neutral-600">{score===3?'Mismo nombre':score===2?'Mismo nombre en otro orden':'Nombre parecido'}</p></div>
+      {matches.map(({profile:r,score})=><div key={r.number} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"><div><strong className="uppercase">{profileLabel(r)}</strong><p className="uppercase text-sm">{[r.club,r.category].filter(Boolean).join(' · ')}</p><p className="text-xs text-neutral-600">{score===3?'Mismo nombre':score===2?'Mismo nombre en otro orden':'Nombre parecido'}</p></div>
        <div className="flex flex-wrap gap-2"><button className={rosterButton} disabled={busy} onClick={()=>{setTarget(r);setKeepOther(false);setCopyFields([]);}}><Check size={16}/> Revisar unión</button><button className={rosterButton} disabled={busy} onClick={()=>void decide(current,r,'reject')}><X size={16}/> No es el mismo</button></div></div>)}
       <label className="block">Vincular por número<input className={rosterInput} inputMode="numeric" value={number} onChange={e=>setNumber(e.target.value)}/></label>
       <button className={rosterButton} disabled={busy||!manual||manual.kind!==kind||manual.number===current.number} onClick={()=>{if(manual){setTarget(manual);setKeepOther(false);setCopyFields([]);}}}>Ver ficha {manual&&manual.kind===kind&&manual.number!==current.number?profileLabel(manual):''}</button>

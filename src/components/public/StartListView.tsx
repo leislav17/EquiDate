@@ -17,11 +17,11 @@ export function StartListRows({ entries, showTime = entries.some(row => row.sche
         {row.position}.
         {showTime && row.scheduledTime && <time dateTime={row.scheduledTime} className="block text-sm font-semibold text-[#123E59]">{row.scheduledTime}</time>}
       </span>
-      <span className="col-start-2 row-start-1 font-bold text-[#123E59] break-words [overflow-wrap:anywhere]">{row.rider}</span>
-      <span className="col-start-2 row-start-2 @min-[36rem]:col-start-3 @min-[36rem]:row-start-1 font-bold italic text-neutral-600 break-words [overflow-wrap:anywhere]">{row.horse}</span>
-      {(row.category || row.club) && <span className="col-start-2 row-start-3 @min-[36rem]:hidden text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{[competitionCategoryLabel(row.category), row.club].filter(Boolean).join(' · ')}</span>}
-      <span className="hidden @min-[36rem]:block col-start-4 row-start-1 text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{competitionCategoryLabel(row.category)}</span>
-      <span className="hidden @min-[36rem]:block col-start-5 row-start-1 text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{row.club}</span>
+      <span className="uppercase col-start-2 row-start-1 font-bold text-[#123E59] break-words [overflow-wrap:anywhere]">{row.rider}</span>
+      <span className="uppercase col-start-2 row-start-2 @min-[36rem]:col-start-3 @min-[36rem]:row-start-1 font-bold italic text-neutral-600 break-words [overflow-wrap:anywhere]">{row.horse}</span>
+      {(row.category || row.club) && <span className="uppercase col-start-2 row-start-3 @min-[36rem]:hidden text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{[competitionCategoryLabel(row.category), row.club].filter(Boolean).join(' · ')}</span>}
+      <span className="uppercase hidden @min-[36rem]:block col-start-4 row-start-1 text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{competitionCategoryLabel(row.category)}</span>
+      <span className="uppercase hidden @min-[36rem]:block col-start-5 row-start-1 text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{row.club}</span>
     </li>)}
   </ol>;
 }

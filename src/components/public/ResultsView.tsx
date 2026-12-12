@@ -70,7 +70,7 @@ function JumpingResultRows({ entries, columns: sourceColumns }: { entries: Resul
         </tr>{grouped && <tr>{groups.filter(g => g.label).flatMap(g => g.columns).map(col => header(col))}</tr>}</thead>
         <tbody>{entries.map((row, index) => <tr key={row.position} className={`group ${index > 0 && competitionCategoryLabel(row.category).toLocaleLowerCase() !== competitionCategoryLabel(entries[index - 1].category).toLocaleLowerCase() ? 'result-category-start' : ''}`}>
           <td className={`result-place result-frozen-cell tabular-nums ${row.qualified === true ? 'text-[#A61E4D] font-bold' : 'text-neutral-500'}`} aria-label={row.qualified === true ? `Puesto ${row.rank || ''}, clasificado` : undefined}>{row.rank || ''}</td>
-          <td className="result-person result-frozen-cell"><div className="grid gap-y-0.5"><p className="font-bold text-[#123E59] [overflow-wrap:anywhere]">{row.rider}</p><p className="text-neutral-700 [overflow-wrap:anywhere]">{row.horse}</p>{(row.club || row.category) && <p className="mt-0.5 text-[10px] sm:text-[11px] text-neutral-500 [overflow-wrap:anywhere]">{row.club}{row.club && row.category ? ' · ' : ''}{competitionCategoryLabel(row.category)}</p>}</div></td>
+          <td className="result-person result-frozen-cell"><div className="grid gap-y-0.5"><p className="uppercase font-bold text-[#123E59] [overflow-wrap:anywhere]">{row.rider}</p><p className="uppercase text-neutral-700 [overflow-wrap:anywhere]">{row.horse}</p>{(row.club || row.category) && <p className="uppercase mt-0.5 text-[10px] sm:text-[11px] text-neutral-500 [overflow-wrap:anywhere]">{row.club}{row.club && row.category ? ' · ' : ''}{competitionCategoryLabel(row.category)}</p>}</div></td>
           {columns.map(col => <td key={col.key} className="result-metric-cell tabular-nums" title={col.label}>{value(row, col.key)}</td>)}
         </tr>)}</tbody>
       </table>
@@ -82,7 +82,7 @@ function JumpingResultRows({ entries, columns: sourceColumns }: { entries: Resul
       <ul className="mt-2 grid gap-2 text-sm">
         {awards.map(({ row, award }) => <li key={row.position} className="grid gap-x-4 [overflow-wrap:anywhere] sm:grid-cols-[minmax(0,12rem)_1fr]">
           <strong className="font-semibold text-[#123E59]">{award}</strong>
-          <span className="text-neutral-700">{row.rider}{row.horse && ` · ${row.horse}`}</span>
+          <span className="uppercase text-neutral-700">{row.rider}{row.horse && ` · ${row.horse}`}</span>
         </li>)}
       </ul>
     </div>}

@@ -9,6 +9,6 @@ No se modifica el orden original, no se publican resultados oficiales desde acá
 
 ### Zócalo de ingreso
 
-En **Resultados en vivo → Transmisión para OBS → Zócalo de ingreso**, copiá el enlace a una fuente de navegador de **1920 × 1080**. La fuente es transparente y muestra al binomio que figura en pista; queda vacía sin binomio, en acondicionamiento, cuando se deja de compartir el vivo o al terminar la prueba. No mueve el cursor ni modifica resultados.
+En **Resultados en vivo → Transmisión para OBS → Zócalo de ingreso**, copiá el enlace a una fuente de navegador de **1920 × 1080**. La fuente es transparente y muestra al binomio que figura en pista; sin binomio o durante el acondicionamiento queda solo la ficha de la prueba. Ambas bandas se ocultan cuando se deja de compartir el vivo o al terminar la prueba. La banda azul sale hacia la izquierda antes de que entre el siguiente binomio. No mueve el cursor ni modifica resultados.
 
 Si dejás los campos vacíos, se usan el nombre de la prueba y la categoría del binomio. Los campos manuales y los dos logos opcionales (transmisión a la izquierda, club a la derecha) se incorporan al enlace que copiás. Cambiar estas opciones requiere volver a copiar el enlace; cambiar el binomio no. Los logos se eligen entre los disponibles en el catálogo de Sponsors administrado en EquiDate. **Ver zócalo** abre la vista previa; en TEST tiene controles de simulación.

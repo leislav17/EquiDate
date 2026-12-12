@@ -2,7 +2,7 @@ type Pair = { rider: string; horse: string };
 type SavedMark = { obstacle_faults: number | null; time_seconds: number | null; phase2_faults: number | null; phase2_seconds: number | null };
 type JumpOffClass = {
   versionId: string;
-  entries: (Pair & { position: number })[];
+  entries: (Pair & { position: number; entry_label?: string | null })[];
   marks: (SavedMark & { position: number })[];
   manual?: (Pair & SavedMark & { id: string; position: number | null; entry_label?: string | null })[];
   roundQualifiers: string[];
@@ -34,7 +34,7 @@ export function liveJumpOffEntries(source: JumpOffClass, order: string[]): JumpO
     if (row && qualified.has(`p:${source.versionId}:${row.position}`)) {
       const mark = marks.get(row.position) ?? null;
       return [{
-        key, label: String(row.position), rider: row.rider, horse: row.horse, mark,
+        key, label: row.entry_label ?? String(row.position), rider: row.rider, horse: row.horse, mark,
         completedFirst: mark?.time_seconds != null && mark?.obstacle_faults != null,
         absent: source.tracking?.no_shows.includes(row.position) ?? false,
       }];

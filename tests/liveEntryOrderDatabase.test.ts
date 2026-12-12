@@ -15,7 +15,7 @@ test('manual entry labels order live advance; clearing a current rider never adv
       create table start_list_versions(id uuid primary key,class_id uuid,entries jsonb,unique(class_id,id));
       create table start_lists(class_id uuid primary key,version_id uuid);
       grant select on events,competition_classes,start_lists,start_list_versions to anon,authenticated;`);
-    for(const name of ['20261118151405_provisional_live_results.sql','20261119104700_live_results_two_phases.sql','20261119105343_live_tracking.sql','20261119230837_live_reorder.sql','20261120010000_manual_live_entries.sql','20261120020000_live_manual_order.sql','20261120130308_combined_live_tracking_order.sql','20261120163022_manual_live_tracking.sql','20261120124332_live_result_starts.sql','20261120170632_live_results_visibility.sql','20261120214451_double_round_qualification.sql','20261121072240_recognize_single_jump_off.sql','20261122130000_live_start_snapshot.sql','20261205003846_live_result_outcomes.sql','20261122140000_edit_live_entry.sql','20261209124956_edit_live_entry_club.sql','20261209132419_live_class_finished.sql','20261211224100_live_entry_search_order_current.sql'])
+    for(const name of ['20261118151405_provisional_live_results.sql','20261119104700_live_results_two_phases.sql','20261119105343_live_tracking.sql','20261119230837_live_reorder.sql','20261120010000_manual_live_entries.sql','20261120020000_live_manual_order.sql','20261120130308_combined_live_tracking_order.sql','20261120163022_manual_live_tracking.sql','20261120124332_live_result_starts.sql','20261120170632_live_results_visibility.sql','20261120214451_double_round_qualification.sql','20261121072240_recognize_single_jump_off.sql','20261122130000_live_start_snapshot.sql','20261205003846_live_result_outcomes.sql','20261122140000_edit_live_entry.sql','20261209124956_edit_live_entry_club.sql','20261209132419_live_class_finished.sql','20261211224100_live_entry_search_order_current.sql','20261212005700_edit_live_entry_order.sql'])
       await db.exec(readFileSync('supabase/migrations/'+name,'utf8'));
     const u='00000000-0000-0000-0000-000000000001',e='00000000-0000-0000-0000-000000000002',c='00000000-0000-0000-0000-000000000003',v='00000000-0000-0000-0000-000000000004',m='00000000-0000-0000-0000-000000000005';
     await db.query("insert into auth.users values($1,'{\"equidate_external\":true}',null)",[u]);
@@ -70,5 +70,33 @@ test('manual entry labels order live advance; clearing a current rider never adv
     await db.exec('reset role');
     const manualOrder=await db.query<{entries:string[]}>('select entries from live_manual_only_order where class_id=$1',[manualClass]);
     assert.deepEqual(manualOrder.rows[0].entries,[`m:${manualOne}`,`m:${manualBis}`,`m:${manualTwo}`]);
+    const edit=(position:number|null, manualId:string|null, label:string, classId=c, version:string|null=v)=>
+      db.query("select equidate_edit_live_entry_with_order($1,$2,$3,$4,$5,'Inés','Tordillo','Segunda','Club nuevo',$6)",[e,classId,version,position,manualId,label]);
+    await db.query("select equidate_save_published_combined($1,$2,$3,$4,1,4,55.28,null,null)",[u,e,c,v]);
+    await db.exec('set role anon');
+    await assert.rejects(edit(1,null,'3'),/permission denied/);
+    await db.exec('reset role; set role authenticated');
+    await db.query("select set_config('request.jwt.claim.sub','',false)");
+    await assert.rejects(edit(1,null,'3'),/no autorizad[oa]/);
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[u]);
+    await assert.rejects(edit(1,null,'2'),/ocupado/);
+    await edit(1,null,'3');
+    const relocatedBis=(await add('3 BIS')).rows[0].id;
+    await edit(null,manualTwo,'A',manualClass,null);
+    await assert.rejects(edit(null,manualTwo,'1',manualClass,null),/ocupado/);
+    await db.exec('reset role');
+    const renamed=await db.query<{entries:string[]}>('select entries from live_combined_order where class_id=$1',[c]);
+    assert.deepEqual(renamed.rows[0].entries,[`m:${letterA}`,`m:${letterB}`,`m:${bis}`,`m:${anotherBis}`,'p:2','p:1',`m:${relocatedBis}`,`m:${m}`]);
+    const snapshot=await db.query<{entries:any[]}>('select entries from live_start_snapshots where class_id=$1',[c]);
+    assert.equal(snapshot.rows[0].entries[0].entry_label,'3');
+    assert.equal(snapshot.rows[0].entries[0].club,'Club nuevo');
+    assert.equal(snapshot.rows[0].entries[0].position,1);
+    const marks=await db.query('select position,obstacle_faults,time_seconds from provisional_live_results where class_id=$1',[c]);
+    assert.deepEqual(marks.rows,[{position:1,obstacle_faults:4,time_seconds:'55.28'}]);
+    const start=await db.query<{entries:any[]}>('select entries from start_list_versions where id=$1',[v]);
+    assert.equal(start.rows[0].entries[0].entry_label,undefined);
+    assert.equal(start.rows[0].entries[0].position,1);
+    const manualRelabeled=await db.query<{entries:string[]}>('select entries from live_manual_only_order where class_id=$1',[manualClass]);
+    assert.deepEqual(manualRelabeled.rows[0].entries,[`m:${manualTwo}`,`m:${manualOne}`,`m:${manualBis}`]);
   } finally { await db.close(); }
 });

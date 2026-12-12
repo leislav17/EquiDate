@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { obsClassId, obsDisplay, obsJumpOffParticipants, obsSecondRoundParticipants, type ObsData } from '../src/utils/obsLive.ts';
+import { obsClassId, obsClassificationPages, obsDisplay, obsJumpOffParticipants, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../src/utils/obsLive.ts';
 
 const row = (position: number, category = '3MY') => ({position, rider: 'Jinete ' + position, horse: 'Caballo ' + position, category});
 const mark = (position: number, time_seconds: number | null, obstacle_faults = 0, phase2_seconds: number | null = null, phase2_faults: number | null = null) =>
@@ -158,4 +158,36 @@ test('Tabla C OBS orders by adjusted time, not by raw time or knockdowns alone',
     entries:[row(1),row(2),row(3)], marks:[mark(1,52,2),mark(2,56,0),mark(3,53,1)]};
   assert.deepEqual(obsDisplay(input).flatMap(g=>g.leaders.map(r=>[r.rank,r.key,r.seconds,r.timeOnly])),
     [[1,'p:2',56,true],[1,'p:3',56,true],[3,'p:1',58,true]]);
+});
+
+test('OBS switches to awards only for a completed test with a positive category allowance', () => {
+  const qualificationLimits = {terceramayor: 2};
+  assert.equal(obsShowsClassification({...data, qualificationLimits}), false);
+  assert.equal(obsShowsClassification({...data, finishedAt: 'done'}), false);
+  assert.equal(obsShowsClassification({...data, finishedAt: 'done', qualificationLimits: {terceramayor: 0}}), false);
+  assert.equal(obsShowsClassification({...data, finishedAt: 'done', qualificationLimits}), true);
+});
+
+test('OBS paginates awards in sets of five per category preserving actual tied places and category cuts', () => {
+  const entries = Array.from({length: 11}, (_,i) => row(i+1, i<8?'3MY':'3MN'));
+  const pages = obsClassificationPages({...data, entries, marks: [51,52,53,54,55,56,56,58,59,60,61].map((seconds,i)=>mark(i+1,seconds)),
+    finishedAt: 'done', qualificationLimits: {terceramayor:6, terceramenor:2}});
+  assert.deepEqual(pages.map(p => [p.label, p.leaders.map(r => r.rank)]), [
+    ['Tercera Mayor',[1,2,3,4,5]], ['Tercera Mayor',[6,6]], ['Tercera Menor',[1,2]],
+  ]);
+});
+
+test('finished jump-off OBS can award a round-one placing and never includes retired, eliminated or pending', () => {
+  const pages = obsClassificationPages({...data, entry:{name:'1,30 m · 1D'}, finishedAt:'done',
+    qualificationLimits:{terceramayor:6}, entries:[1,2,3,4,5,6].map(p=>row(p)),
+    qualifiers:['p:version:1','p:version:2'], marks:[mark(1,65,0,35,0),mark(2,60,0,37,4),mark(3,60,4),mark(4,62),mark(5,60,4)],
+    outcomes:[{entry_key:'p:4',part:1,status:'eliminated',known_faults:null},{entry_key:'p:5',part:1,status:'retired',known_faults:null}]});
+  assert.deepEqual(pages[0].leaders.map(r=>[r.key,r.rank,r.seconds]), [['p:1',1,35],['p:2',2,37],['p:3',3,60]]);
+});
+
+test('finished TOD awards require the optimal time before displaying ranks', () => {
+  const input = {...data, entry:{name:'0,90 m · TOD'}, finishedAt:'done', entries:[row(1),row(2)],
+    qualificationLimits:{terceramayor:1}, marks:[mark(1,48),mark(2,59)]};
+  assert.deepEqual(obsClassificationPages(input), []);
+  assert.deepEqual(obsClassificationPages({...input,limits:{1:{sharedOptimal:60}}})[0].leaders.map(r=>r.key),['p:2']);
 });

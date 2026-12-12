@@ -3,15 +3,16 @@ import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import type { LiveOutcome } from '../../utils/liveStandings';
 import { ObsHeader, ObsPairNames, obsCategoryColor, obsFrame, obsPill, obsRow, obsSurface } from './ObsPresentation';
 import { useObsRotation } from './useObsRotation';
+import { readQualificationLimits } from '../../utils/liveQualificationLimits';
 import { liveParts } from '../../utils/livePhases';
-import { OBS_JUMP_OFF_PAGE_MS, OBS_JUMP_OFF_PAGE_SIZE, OBS_REFRESH_MS, obsDisplay, obsSecondRoundParticipants, type ObsData } from '../../utils/obsLive';
+import { OBS_JUMP_OFF_PAGE_MS, OBS_JUMP_OFF_PAGE_SIZE, OBS_REFRESH_MS, obsClassificationPages, obsDisplay, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../../utils/obsLive';
 
 type View = { status: 'loading' | 'hidden' | 'error' } | { status: 'live'; data: ObsData };
 
 async function readLive(classId: string, signal: AbortSignal): Promise<View> {
   const [entry, snapshot, official, officialPdf] = await Promise.all([
     supabase.from('competition_classes').select('name,description,catalog,live_format').eq('id', classId).abortSignal(signal).maybeSingle(),
-    supabase.from('live_start_snapshots').select('version_id,entries').eq('class_id', classId).abortSignal(signal).maybeSingle(),
+    supabase.from('live_start_snapshots').select('version_id,entries,finished_at').eq('class_id', classId).abortSignal(signal).maybeSingle(),
     supabase.from('result_lists').select('version_id').eq('class_id', classId).abortSignal(signal).maybeSingle(),
     supabase.from('documents').select('id').eq('class_id', classId).eq('type', 'RESULT').limit(1).abortSignal(signal),
   ]);
@@ -21,7 +22,7 @@ async function readLive(classId: string, signal: AbortSignal): Promise<View> {
   const versionId = snapshot.data.version_id;
   const obsEntry = { ...entry.data, liveFormat: entry.data.live_format };
   const { jumpOff, qualifiedSecond } = liveParts(obsEntry);
-  const [marks, tracking, manual, manualTracking, qualifiers, limits, outcomes, order, secondOrder] = await Promise.all([
+  const [marks, tracking, manual, manualTracking, qualifiers, limits, outcomes, order, secondOrder, qualificationLimits] = await Promise.all([
     versionId ? supabase.from('provisional_live_results').select('position,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id', classId).eq('start_version_id', versionId).abortSignal(signal) : { data: [], error: null },
     versionId ? supabase.from('live_tracking').select('no_shows,live_order').eq('class_id', classId).eq('start_version_id', versionId).abortSignal(signal).maybeSingle() : { data: null, error: null },
     supabase.from('manual_live_entries').select('id,rider,horse,category,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id', classId).order('created_at').abortSignal(signal),
@@ -36,11 +37,15 @@ async function readLive(classId: string, signal: AbortSignal): Promise<View> {
     qualifiedSecond && !jumpOff
       ? supabase.from('live_double_round_order').select('entries').eq('class_id', classId).abortSignal(signal).maybeSingle()
       : { data: null, error: null },
+    snapshot.data.finished_at
+      ? supabase.from('live_qualification_limits').select('limits').eq('class_id', classId).abortSignal(signal).maybeSingle()
+      : { data: null, error: null },
   ]);
-  if ([marks, tracking, manual, manualTracking, qualifiers, limits, outcomes].some(row => row.error)) return { status: 'error' };
+  if ([marks, tracking, manual, manualTracking, qualifiers, limits, outcomes, qualificationLimits].some(row => row.error)) return { status: 'error' };
   return { status: 'live', data: {
     entry: obsEntry,
-    entries: snapshot.data.entries, versionId, marks: marks.data ?? [], manual: manual.data ?? [],
+    entries: snapshot.data.entries, finishedAt: snapshot.data.finished_at,
+    qualificationLimits: readQualificationLimits(qualificationLimits.data?.limits), versionId, marks: marks.data ?? [], manual: manual.data ?? [],
     liveOrder: tracking.data?.live_order, combinedOrder: order.data?.entries, doubleRoundOrder: secondOrder.data?.entries,
     noShows: tracking.data?.no_shows ?? [], manualNoShows: manualTracking.data?.no_shows ?? [],
     qualifiers: (qualifiers.data ?? []).map(row => row.entry_key), limits: limits.data?.settings ?? {}, outcomes: (outcomes.data ?? []) as LiveOutcome[],
@@ -49,7 +54,7 @@ async function readLive(classId: string, signal: AbortSignal): Promise<View> {
 
 const testOrigin = 'https://slophgtrynlfesjonbzf.supabase.co';
 type DemoPlace = 0 | 1 | 2 | 3;
-type DemoMode = 'changes' | 'build' | 'jump';
+type DemoMode = 'changes' | 'build' | 'jump' | 'final';
 const nextDemoPlace = [1, 2, 3, 3] as const;
 const demoSteps = ['1.er', '2.º', '3.er'] as const;
 const demoTimes = [65, 54, 58, 61] as const;
@@ -103,6 +108,21 @@ function jumpOffDemoData(tandas: number, finished: boolean): ObsData {
   };
 }
 
+function classificationDemoData(finished: boolean): ObsData {
+  const demo = demoData(0);
+  const entries = Array.from({length: 11}, (_, i) => ({
+    position: i + 1, rider: `Jinete Demo ${i + 1}`, horse: `Caballo Demo ${i + 1}`, category: i < 8 ? '3MY' : '3MN',
+  }));
+  return {...demo, entries,
+    marks: entries.map(({position}) => ({
+      position, obstacle_faults: 0, time_seconds: position === 7 ? 56 : 50 + position,
+      phase2_faults: null, phase2_seconds: null,
+    })),
+    finishedAt: finished ? '2026-01-01T00:00:00Z' : null,
+    qualificationLimits: {terceramayor: 6, terceramenor: 2},
+  };
+}
+
 const card = 'rounded-xl bg-[#0c2334]/95 p-3.5 shadow-sm';
 export function ObsLiveOverlay({ classId, preview = false }: { classId: string | null; preview?: boolean }) {
   const canSimulate = preview && !!classId && import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, '') === testOrigin;
@@ -111,8 +131,9 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
   );
   const [demoMode, setDemoMode] = useState<DemoMode>(() => {
     const mode = new URLSearchParams(window.location.search).get('simular');
-    return mode === 'desempate' ? 'jump' : mode === 'progresivo' ? 'build' : 'changes';
+    return mode === 'desempate' ? 'jump' : mode === 'progresivo' ? 'build' : mode === 'clasificacion' ? 'final' : 'changes';
   });
+  const [demoFinalFinished, setDemoFinalFinished] = useState(false);
   const [demoJumpFinished, setDemoJumpFinished] = useState(false);
   const [nextTanda, setNextTanda] = useState(0);
   const [demoReset, setDemoReset] = useState(0);
@@ -120,6 +141,7 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
     setDemoMode(mode);
     setDemoPlace(0);
     setDemoJumpFinished(false);
+    setDemoFinalFinished(false);
     setNextTanda(0);
     setDemoReset(value => value + 1);
   };
@@ -150,7 +172,8 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
 
   const view: View = canSimulate && demoPlace !== null
     ? { status: 'live', data: demoMode === 'jump' ? jumpOffDemoData(demoPlace + 1, demoJumpFinished)
-      : demoMode === 'build' ? progressiveDemoData(demoPlace) : demoData(demoPlace) }
+      : demoMode === 'build' ? progressiveDemoData(demoPlace)
+      : demoMode === 'final' ? classificationDemoData(demoFinalFinished) : demoData(demoPlace) }
     : liveView;
   if (!canSimulate) return <ObsScoreboard view={view} classId={classId} preview={preview} />;
 
@@ -161,6 +184,7 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
           <button type="button" className={button} onClick={() => startDemo('changes')}>Simular cambio de TOP 3</button>
           <button type="button" className={button} onClick={() => startDemo('build')}>Completar el TOP 3</button>
           <button type="button" className={button} onClick={() => startDemo('jump')}>Simular desempate</button>
+          <button type="button" className={button} onClick={() => startDemo('final')}>Simular clasificación</button>
         </div> : <>
           <p className="text-xs font-bold text-[#f9bad3]">Modo simulación · Resultados ficticios</p>
           {demoMode === 'jump' ? <>
@@ -184,6 +208,12 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
                 onClick={() => setDemoPlace(nextDemoPlace[demoPlace])}>Agregar {demoSteps[demoPlace]} resultado</button>}
               <button type="button" className={button} onClick={() => setDemoPlace(0)}>Reiniciar</button>
             </div>
+          </> : demoMode === 'final' ? <>
+            <p className="text-xs" role="status">{demoFinalFinished ? 'Prueba terminada · Clasificación' : 'Prueba en curso · TOP 3'}</p>
+            <button type="button" className={button} onClick={() => setDemoFinalFinished(value => !value)}>
+              {demoFinalFinished ? 'Volver al TOP 3' : 'Simular prueba terminada'}
+            </button>
+            {demoFinalFinished && <button type="button" className={button} onClick={() => setNextTanda(value => value + 1)}>Siguiente tanda</button>}
           </> : <>
             <p className="text-xs">Elegí en qué puesto entra Vera Demo.</p>
             <div className="flex flex-wrap gap-1">
@@ -193,7 +223,7 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
             </div>
           </>}
           <div className="flex flex-wrap gap-1">
-            {demoMode !== 'jump' && <button type="button" className={button} onClick={() => startDemo(demoMode === 'build' ? 'changes' : 'build')}>
+            {demoMode !== 'jump' && demoMode !== 'final' && <button type="button" className={button} onClick={() => startDemo(demoMode === 'build' ? 'changes' : 'build')}>
               {demoMode === 'build' ? 'Simular cambio de TOP 3' : 'Completar el TOP 3'}
             </button>}
             <button type="button" className={button} onClick={() => setDemoPlace(null)}>Volver al vivo</button>
@@ -215,6 +245,12 @@ function ObsScoreboard({ view, classId, preview, nextTanda = 0 }: { view: View; 
     </p> : null;
   }
 
+  if (obsShowsClassification(view.data)) {
+    const pages = obsClassificationPages(view.data);
+    return pages.length ? <ObsClassification key={classId} pages={pages} nextTanda={nextTanda} /> : preview
+      ? <p role="status" className={`m-2 max-w-[320px] text-sm text-white ${card}`}>Todavía no hay puestos premiados para mostrar.</p>
+      : null;
+  }
   const categories = obsDisplay(view.data);
   const { jumpOff, qualifiedSecond } = liveParts(view.data.entry);
   if (qualifiedSecond) return <ObsSecondRoundScene key={classId} categories={categories}
@@ -234,6 +270,18 @@ function ObsTopThree({ categories }: { categories: ReturnType<typeof obsDisplay>
   return <main aria-label="TOP 3 de EquiDate" className={obsFrame}>
     <ObsHeader title="TOP 3" />
     {categories.map(category => <ObsCategory key={category.label} {...category} />)}
+    <ObsResultsCta />
+  </main>;
+}
+
+function ObsClassification({ pages, nextTanda }: { pages: ReturnType<typeof obsClassificationPages>; nextTanda: number }) {
+  const { list, current } = useObsRotation<HTMLDivElement>(pages.length, nextTanda, false, OBS_JUMP_OFF_PAGE_MS);
+  const page = pages[current];
+  return <main aria-label="Clasificación de EquiDate" className={obsFrame}>
+    <ObsHeader title="Clasificación" />
+    <div className="overflow-hidden" ref={list}>
+      <ObsCategory key={current + ':' + page.label} {...page} />
+    </div>
     <ObsResultsCta />
   </main>;
 }

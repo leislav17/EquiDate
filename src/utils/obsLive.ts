@@ -4,6 +4,7 @@ import { combinedLiveKeys, orderLiveEntries } from './liveOrder.ts';
 import { publicLiveRiderName } from './publicLiveNames.ts';
 import { liveParts } from './livePhases.ts';
 import { liveStandings, type LiveOutcome, type StandingsEntry } from './liveStandings.ts';
+import { liveQualifiedKeys, type QualificationLimits } from './liveQualificationLimits.ts';
 import type { LiveTimeLimits } from './liveTimeLimits.ts';
 
 export const OBS_PATH = '/obs/prueba/';
@@ -37,6 +38,8 @@ export type ObsData = {
   doubleRoundOrder?: string[] | null;
   outcomes: LiveOutcome[];
   limits: LiveTimeLimits;
+  finishedAt?: string | null;
+  qualificationLimits?: QualificationLimits;
 };
 
 type TopRow = Pair & { key: string; rank: number; faults: number; seconds: number; stage?: string; timeOnly?: boolean };
@@ -125,4 +128,40 @@ export function obsDisplay(data: ObsData) {
     if (leaders.length) categories.set(key, { label, leaders });
   }
   return [...categories.values()].sort((a, b) => a.label.localeCompare(b.label, 'es-AR', { numeric: true }));
+}
+
+export const OBS_CLASSIFICATION_PAGE_SIZE = 5;
+
+export function obsShowsClassification(data: ObsData) {
+  return !!data.finishedAt && Object.values(data.qualificationLimits ?? {}).some(count => count > 0);
+}
+
+export function obsClassificationPages(data: ObsData): {label: string; leaders: TopRow[]}[] {
+  if (!obsShowsClassification(data)) return [];
+  const { jumpOff, qualifiedSecond, regularPhases, specialPhases } = liveParts(data.entry);
+  const doubleRound = qualifiedSecond && !jumpOff;
+  const standings = liveStandings(data.entry, standingsEntriesForObs(data), data.outcomes, data.limits, {
+    rankOptimal: true, rankDoubleRound: doubleRound, doubleRoundOrder: data.doubleRoundOrder ?? undefined,
+  });
+  const qualified = liveQualifiedKeys(standings.groups, data.qualificationLimits ?? {});
+  return [...standings.groups].sort((a, b) => a.label.localeCompare(b.label, 'es-AR', { numeric: true })).flatMap(group => {
+    const rows = [...group.ranked.map(row => ({row, initial: false})), ...group.initial.map(row => ({row, initial: true}))];
+    const leaders = rows.flatMap(({row, initial}): TopRow[] => {
+      if (!qualified.has(row.key) || row.rank == null) return [];
+      const second = !initial && (regularPhases || specialPhases ||
+        (jumpOff && group.jumping) || (doubleRound && standings.secondRoundStarted));
+      const score = second ? row.second : row.first;
+      if (score.status || score.faults == null || score.seconds == null) return [];
+      const total = second && (specialPhases || doubleRound);
+      const faults = total ? (row.first.faults ?? 0) + score.faults : score.faults;
+      const stage = second
+        ? jumpOff ? 'Desempate' : doubleRound ? 'Total · Recorrido 2' : specialPhases ? 'Total · Fase 2' : 'Fase 2'
+        : qualifiedSecond ? 'Recorrido inicial' : undefined;
+      return [{key: row.key, rider: row.rider, horse: row.horse, rank: row.rank, faults, seconds: score.seconds, stage,
+        ...(standings.tableC ? {timeOnly: true} : {})}];
+    }).sort((a,b) => a.rank-b.rank);
+    return Array.from({length: Math.ceil(leaders.length / OBS_CLASSIFICATION_PAGE_SIZE)}, (_, page) => ({
+      label: group.label, leaders: leaders.slice(page * OBS_CLASSIFICATION_PAGE_SIZE, (page + 1) * OBS_CLASSIFICATION_PAGE_SIZE),
+    }));
+  });
 }

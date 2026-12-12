@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 
+export const obsWideFrame = 'mx-auto w-full max-w-[480px] space-y-1.5 px-2 py-2 text-white';
 export const obsFrame = 'mx-auto w-full max-w-[320px] space-y-1.5 px-2 py-2 text-white';
 export const obsSurface = 'rounded-lg bg-[#0c2334]/95';
 export const obsRow = 'grid min-h-11 items-center gap-1.5 px-2 py-1.5';

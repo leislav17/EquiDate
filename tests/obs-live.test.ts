@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { obsClassId, obsClassificationPages, obsDisplay, obsJumpOffParticipants, obsSecondRoundPages, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../src/utils/obsLive.ts';
+import { OBS_SIZE, OBS_JUMP_OFF_SIZE, obsClassId, obsClassificationPages, obsDisplay, obsJumpOffParticipants, obsSecondRoundPages, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../src/utils/obsLive.ts';
 
 const row = (position: number, category = '3MY') => ({position, rider: 'Jinete ' + position, horse: 'Caballo ' + position, category});
 const mark = (position: number, time_seconds: number | null, obstacle_faults = 0, phase2_seconds: number | null = null, phase2_faults: number | null = null) =>
@@ -192,11 +192,12 @@ test('finished TOD awards require the optimal time before displaying ranks', () 
   assert.deepEqual(obsClassificationPages({...input,limits:{1:{sharedOptimal:60}}})[0].leaders.map(r=>r.key),['p:2']);
 });
 
-test('jump-off OBS rotates in groups of ten including short last groups; double round stays unchanged', () => {
-  const ids=Array.from({length:21},(_,i)=>i+1);
-  assert.deepEqual(obsSecondRoundPages(ids,true),[ids.slice(0,10),ids.slice(10,20),[21]]);
-  assert.deepEqual(obsSecondRoundPages(ids.slice(0,11),true),[ids.slice(0,10),[11]]);
-  assert.deepEqual(obsSecondRoundPages(ids.slice(0,10),true),[ids.slice(0,10)]);
+test('jump-off OBS rotates in groups of fifteen including short last groups; double round stays unchanged', () => {
+  const ids=Array.from({length:31},(_,i)=>i+1);
+  assert.deepEqual(obsSecondRoundPages(ids,true),[ids.slice(0,15),ids.slice(15,30),[31]]);
+  assert.deepEqual(obsSecondRoundPages(ids.slice(0,16),true),[ids.slice(0,15),[16]]);
+  assert.deepEqual(obsSecondRoundPages(ids.slice(0,15),true),[ids.slice(0,15)]);
   assert.deepEqual(obsSecondRoundPages([],true),[]);
   assert.deepEqual(obsSecondRoundPages(ids.slice(0,6),false),[ids.slice(0,5),[6]]);
+  assert.equal(OBS_JUMP_OFF_SIZE.width,OBS_SIZE.width);
 });

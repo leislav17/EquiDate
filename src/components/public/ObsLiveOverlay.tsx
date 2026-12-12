@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import type { LiveOutcome } from '../../utils/liveStandings';
-import { ObsHeader, ObsInlinePairNames, ObsPairNames, obsCategoryColor, obsFrame, obsPill, obsRow, obsSurface } from './ObsPresentation';
+import { ObsHeader, ObsInlinePairNames, ObsPairNames, obsCategoryColor, obsFrame, obsWideFrame, obsPill, obsRow, obsSurface } from './ObsPresentation';
 import { useObsRotation } from './useObsRotation';
 import { readQualificationLimits } from '../../utils/liveQualificationLimits';
 import { liveParts } from '../../utils/livePhases';
@@ -181,7 +181,7 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
   if (!canSimulate) return <ObsScoreboard view={view} classId={classId} preview={preview} />;
 
   const button = 'rounded-md bg-[#123e59] px-2.5 py-1.5 text-xs font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f9bad3]';
-  return <div className={`mx-auto max-h-dvh overflow-y-auto ${demoMode==='jump'?'max-w-[480px]':'max-w-[320px]'}`}>
+  return <div className={`mx-auto max-h-dvh overflow-y-auto ${demoMode==='final'?'max-w-[320px]':'max-w-[480px]'}`}>
     <aside aria-label="Simulador de puestos" className={`mx-2 mt-2 space-y-2 text-white ${card}`}>
       {demoPlace === null ? <div className="flex flex-wrap gap-1">
           <button type="button" className={button} onClick={() => startDemo('changes')}>Simular cambio de TOP 3</button>
@@ -270,7 +270,7 @@ function ObsResultsCta() {
 }
 
 function ObsTopThree({ categories }: { categories: ReturnType<typeof obsDisplay> }) {
-  return <main aria-label="TOP 3 de EquiDate" className={obsFrame}>
+  return <main aria-label="TOP 3 de EquiDate" className={obsWideFrame}>
     <ObsHeader title="TOP 3" />
     {categories.map(category => <ObsCategory key={category.label} {...category} />)}
     <ObsResultsCta />
@@ -366,7 +366,7 @@ function ObsSecondRoundRoster({ participants, nextTanda, paused, title, jumpOff 
     if (last?.category === category) last.rows.push(row);
     else groups.push({ category, rows: [row] });
   }
-  return <main aria-label={title} className={jumpOff?'mx-auto w-full max-w-[480px] space-y-1.5 px-2 py-2 text-white':obsFrame}>
+  return <main aria-label={title} className={jumpOff?obsWideFrame:obsFrame}>
     <ObsHeader title={title} total={participants.length} dark />
     <div className="overflow-hidden rounded-lg">
       <div ref={list} className="space-y-1.5">

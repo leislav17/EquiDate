@@ -8,10 +8,10 @@ import { liveQualifiedKeys, type QualificationLimits } from './liveQualification
 import type { LiveTimeLimits } from './liveTimeLimits.ts';
 
 export const OBS_PATH = '/obs/prueba/';
-export const OBS_SIZE = { width: 320, height: 460 };
+export const OBS_SIZE = { width: 480, height: 460 };
 export const OBS_REFRESH_MS = 5000;
-export const OBS_JUMP_OFF_SIZE = { width: 480, height: 520 };
-export const OBS_JUMP_OFF_PAGE_SIZE = 10;
+export const OBS_JUMP_OFF_SIZE = { width: OBS_SIZE.width, height: 560 };
+export const OBS_JUMP_OFF_PAGE_SIZE = 15;
 export const OBS_DOUBLE_ROUND_PAGE_SIZE = 5;
 export function obsSecondRoundPages<T>(rows: readonly T[], jumpOff: boolean): T[][] {
   const size=jumpOff?OBS_JUMP_OFF_PAGE_SIZE:OBS_DOUBLE_ROUND_PAGE_SIZE;

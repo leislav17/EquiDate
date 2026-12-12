@@ -279,7 +279,8 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
       return false;
     } finally { setBusy(null); }
   };
-  const liveActionButton='inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#123E59] px-3 py-2 text-center text-sm font-bold text-white hover:bg-[#0d324a] disabled:opacity-50';
+  const liveActionButton='inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-center text-sm font-bold text-white disabled:opacity-50';
+  const liveBlueButton=liveActionButton+' bg-[#123E59] hover:bg-[#0d324a]';
   const input='w-full h-10 px-2 border border-neutral-300 rounded-lg text-sm bg-white';
   const ordered=chosen ? combinedLiveKeys(orderLiveEntries(chosen.entries,chosen.tracking?.live_order).map(x=>x.position),(chosen.manual??[]).map(x=>x.id),previewOrder ?? chosen.combined?.entries) : [];
   const filtered=query.trim()!=='';
@@ -343,14 +344,14 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
       {chosen && chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs min-w-0">
         <div className="mb-4">
           <div className="flex flex-wrap items-stretch gap-2" role="group" aria-label="Controles de la prueba">
-            <button type="button" disabled={visibilityBusy} onClick={()=>void toggleVisibility()} className={liveActionButton}>
+            <button type="button" disabled={visibilityBusy} onClick={()=>void toggleVisibility()} className={chosen.publicVisible ? liveActionButton+' bg-[#A61E4D] hover:bg-[#85163c]' : liveBlueButton}>
               {visibilityBusy?'Guardando…':chosen.publicVisible?'Dejar de compartir resultados en vivo':'Volver a compartir resultados en vivo'}
             </button>
-            <button type="button" disabled={!currentTrackStatus || trackBusy} onClick={()=>void toggleTrackMaintenance()} className={liveActionButton}>
+            <button type="button" disabled={!currentTrackStatus || trackBusy} onClick={()=>void toggleTrackMaintenance()} className={liveBlueButton}>
               {currentTrackStatus?.active ? <Play size={16} className="shrink-0" aria-hidden="true" /> : <Pause size={16} className="shrink-0" aria-hidden="true" />}
               {currentTrackStatus?.active ? 'Reanudar prueba' : 'Acondicionamiento de pista'}
             </button>
-            <LiveFinishControl key={chosen.id} eventId={eventId} classId={chosen.id} toolbarButtonClass={liveActionButton}/>
+            <LiveFinishControl key={chosen.id} eventId={eventId} classId={chosen.id} toolbarButtonClass={liveBlueButton}/>
           </div>
           <p className="mt-2 text-sm text-neutral-600">{chosen.publicVisible?'Los resultados en vivo son visibles en el sitio público.':'Los resultados en vivo no se comparten. Los datos siguen guardados.'}</p>
           {currentTrackStatus?.active && <p role="status" className="text-sm font-semibold text-[#A61E4D]">Acondicionamiento activo</p>}

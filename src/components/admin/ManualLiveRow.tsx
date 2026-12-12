@@ -35,7 +35,7 @@ export function ManualLiveRow({ row, twoPhases, firstTimeOptional, doubleRound, 
         </button>
         <div className="min-w-0 flex-1">
           <span className="uppercase font-bold text-[#123E59] break-words">{row.entry_label ? `(${row.entry_label}) ` : row.position != null ? `(${row.position}) ` : ''}{row.rider}</span>
-          <span className="uppercase block text-neutral-600 break-words">{row.horse}{row.category ? ' · ' + competitionCategoryLabel(row.category) : ' · Sin categoría'}</span>
+          <span className="uppercase block text-neutral-600 break-words"><span className="font-bold italic">{row.horse}</span>{row.category ? ' · ' + competitionCategoryLabel(row.category) : ' · Sin categoría'}</span>
       {row.club?.trim() && <span className="uppercase block text-xs text-neutral-600 break-words">{row.club.trim()}</span>}
       {editor}
       <span className="block mt-1 text-xs font-bold text-[#A61E4D]">{absent?'No se presentó':row.obstacle_faults == null ? (hasOutcome?'Estado guardado':'Sin resultado') : 'Resultado cargado'}</span>

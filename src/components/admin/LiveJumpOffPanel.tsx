@@ -61,7 +61,7 @@ function JumpOffRow({ row, busy, blocked, outcome, save }: {
   return <tr data-jump-off-key={row.key} className="grid grid-cols-2 gap-2 p-3 md:table-row md:p-0">
     <td className="col-span-2 min-w-0 md:p-3">
       <span className="uppercase block font-bold break-words text-[#123E59]">{row.label ? `(${row.label}) ` : ''}{row.rider}</span>
-      <span className="uppercase block break-words text-neutral-600">{row.horse}</span>
+      <span className="uppercase block break-words font-bold italic text-neutral-600">{row.horse}</span>
       {!row.completedFirst && <span className="block text-xs text-neutral-600">Guardá primero el recorrido inicial.</span>}
       {row.absent && <span className="block text-xs text-neutral-600">No se presentó.</span>}
       {blocked && <span className="block text-xs text-neutral-600">El recorrido inicial tiene un estado especial.</span>}

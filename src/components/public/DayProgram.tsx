@@ -132,7 +132,7 @@ export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStar
               <a href={`#live-results/${entry.id}`} onClick={e => {
                 if (onOpenLiveResults && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpenLiveResults(entry.id); }
               }} aria-label={liveStatus === 'finished' ? liveLabel : 'Resultados en vivo'}
-                className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold ${liveStatus === 'finished' ? 'border border-neutral-200 bg-white text-[#123E59] hover:bg-neutral-100' : 'bg-[#A61E4D] text-white hover:bg-[#85163c]'}`}>
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold bg-[#A61E4D] text-white hover:bg-[#85163c]">
                 <Award aria-hidden="true" className="size-5 shrink-0" />{liveLabel}
               </a>
             )}

@@ -516,11 +516,11 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
             })}</tbody>
           </table>
         </div>
-        {roundStandings && <DoubleRoundCut key={chosen.id} rows={roundStandings.doubleRoundCandidates} savedCount={confirmedKeys.size}
+        {roundStandings && <DoubleRoundCut key={chosen.id + ':double-round-cut'} rows={roundStandings.doubleRoundCandidates} savedCount={confirmedKeys.size}
           locked={roundStandings.secondRoundStarted || outcomes.some(o=>o.part===2)}
           pendingCount={roundStandings.pending.filter(row=>row.first.faults==null || row.first.seconds==null).length}
           busy={busy!==null || !savedRoundOrder || outcomeState?.classId!==classId || orderTimeLimits?.classId!==classId} onConfirm={confirmRoundCut}/>}
-        {isDouble && <LiveJumpOffPanel key={chosen.id} rows={shownRoundRows} doubleRound={!jumpOff}
+        {isDouble && <LiveJumpOffPanel key={chosen.id + ':second-round-results'} rows={shownRoundRows} doubleRound={!jumpOff}
           onReorder={!jumpOff && savedRoundOrder ? saveRoundOrder : undefined}
           busy={busy!==null || outcomeState?.classId!==classId}
           currentKey={chosen.manualTracking?.current_manual_id ? 'm:'+chosen.manualTracking.current_manual_id

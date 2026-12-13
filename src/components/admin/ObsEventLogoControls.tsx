@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Image as ImageIcon, Plus, Save, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { obsUploadImageTypes, uploadObsEventLogo } from '../../lib/obsLogoUpload';
-import { OBS_LOGO_BUCKET, obsUploadedLogoChoice, obsUploadedLogoName, obsUploadedLogoPath, isObsEntryLogo } from '../../utils/obsEntry';
+import { OBS_LOGO_BUCKET, obsUploadedLogoChoice, obsUploadedLogoName, obsUploadedLogoPath } from '../../utils/obsEntry';
 import { OBS_EVENT_LOGO_FIELDS, normalizeObsEventLogos } from '../../utils/obsEventLogos';
 
 const slots = [['start_order', 'Orden de ingreso'], ['lower_left', 'Zócalo izquierdo'], ['lower_right', 'Zócalo derecho']] as const;
@@ -62,17 +62,16 @@ export function ObsEventLogoControls({ eventId }: { eventId: string }) {
     void Promise.all([
       supabase.from('obs_event_logo_defaults').select(OBS_EVENT_LOGO_FIELDS).eq('event_id', eventId).abortSignal(controller.signal).maybeSingle(),
       loadUploads(eventId, controller.signal),
-      supabase.from('sponsors').select('id,name,image_url').eq('active', true).order('name').abortSignal(controller.signal),
-    ]).then(([defaults, uploads, sponsors]) => {
+    ]).then(([defaults, uploads]) => {
       if (controller.signal.aborted) return;
       if (defaults.error) {
         setFeedback({ error: true, retry: true, text: 'No se pudo consultar la configuración del concurso.' });
         return;
       }
       setSaved(normalizeObsEventLogos(defaults.data));
-      setCatalog([...uploads.choices, ...(sponsors.data ?? []).filter(isObsEntryLogo)]);
+      setCatalog(uploads.choices);
       setLoaded(true);
-      if (uploads.error || sponsors.error) setFeedback({ error: true, retry: true, text: 'No se pudo cargar parte de la galería.' });
+      if (uploads.error) setFeedback({ error: true, retry: true, text: 'No se pudo cargar parte de la galería.' });
     }).catch(() => {
       if (!controller.signal.aborted) setFeedback({ error: true, retry: true, text: 'No se pudieron cargar los logos del concurso.' });
     });
@@ -87,7 +86,7 @@ export function ObsEventLogoControls({ eventId }: { eventId: string }) {
   const available = new Set(gallery.map(logo => logo.id));
   for (const [slot] of slots) {
     const id = saved[slot];
-    if (id && !available.has(id)) {
+    if (id && obsUploadedLogoPath(eventId, id) && !available.has(id)) {
       gallery.push({ id, name: 'Logo guardado' });
       available.add(id);
     }
@@ -141,7 +140,7 @@ export function ObsEventLogoControls({ eventId }: { eventId: string }) {
 
   const busy = uploading || saving;
   return <div className="space-y-4 rounded-xl border border-neutral-200 bg-white p-4 sm:p-5">
-    <p className="text-sm text-neutral-600">Tocá un logo para elegir dónde aparece. Los logos que elijas acá se usan en todas las pruebas de este concurso.</p>
+    <p className="text-sm text-neutral-600">Subí los logos de este concurso y elegí dónde aparece cada uno. La selección se aplica a todas sus pruebas.</p>
     <input type="file" hidden accept={obsUploadImageTypes.join(',')} ref={fileInput} onChange={e => {
       const file = e.currentTarget.files?.[0];
       e.currentTarget.value = '';

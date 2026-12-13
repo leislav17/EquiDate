@@ -78,7 +78,23 @@ async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecon
     qualificationLimits: readQualificationLimits(qualificationLimits.data?.limits) } };
 }
 
-const emptyScore: LiveScore = { faults: null, seconds: null };
+function CurrentPairCard({ pair }: { pair: StandingsEntry }) {
+  const category = competitionCategoryLabel(pair.category);
+  const club = pair.club?.trim();
+  return <section aria-label="En pista" className="min-w-0 rounded-xl border border-[#ead5dc] border-l-4 border-l-[#A61E4D] bg-[#fcf3f5] px-4 py-4 shadow-[0_7px_18px_rgba(19,47,64,0.19)] [overflow-wrap:anywhere] sm:px-5">
+    <div aria-live="polite" aria-atomic="true">
+      <h2 className="inline-flex items-center gap-2 rounded-full bg-[#f2dce4] px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-[#8d1941]">
+        <span className="size-2 shrink-0 rounded-full bg-[#A61E4D]" aria-hidden="true" />En pista
+      </h2>
+      <p className="mt-2.5 text-base leading-tight font-extrabold uppercase text-[#123E59] sm:text-lg">{pair.rider}</p>
+      <p className="mt-1 text-sm leading-snug font-bold uppercase italic text-neutral-600 sm:text-base">{pair.horse}</p>
+      {(category || club) && <p className="mt-1.5 text-xs leading-snug uppercase tracking-wide text-neutral-600 sm:text-sm">
+        {category}{category && club && ' · '}{club}
+      </p>}
+    </div>
+  </section>;
+}
+
 const valueCell = 'px-0.5 py-5 border-b border-neutral-200 align-top text-center tabular-nums text-xs sm:text-sm break-words';
 
 function ScoreCells({ score, timeOnly }: { score: LiveScore; timeOnly?: boolean }) {
@@ -90,11 +106,10 @@ function ScoreCells({ score, timeOnly }: { score: LiveScore; timeOnly?: boolean 
   </>;
 }
 
-function ResultsRows({ rows, labels, twoPhases, current, qualifiedKeys, timeOnly }: {
+function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly }: {
   rows: (StandingsEntry & { first: LiveScore; second: LiveScore; rank?: number; reason?: string; section?: string; awaitingSecondRound?: boolean })[];
   labels: { first: string; second: string };
   twoPhases: boolean;
-  current?: boolean;
   timeOnly?: boolean;
   qualifiedKeys?: Set<string>;
 }) {
@@ -118,7 +133,7 @@ function ResultsRows({ rows, labels, twoPhases, current, qualifiedKeys, timeOnly
       </thead>
       <tbody>{rows.map(row => <React.Fragment key={row.key}>
         {row.section && <tr><th colSpan={timeOnly ? 2 : twoPhases ? 5 : 3} className="bg-neutral-100 px-2 py-2 text-xs text-[#123E59]">{row.section}</th></tr>}
-        <tr className={current ? 'bg-rose-200' : row.awaitingSecondRound ? 'bg-neutral-100' : ''}>
+        <tr className={row.awaitingSecondRound ? 'bg-neutral-100' : ''}>
         <td className="px-2 py-5 border-b border-neutral-200 align-top text-sm sm:text-base leading-snug break-words [overflow-wrap:anywhere]">
           <span className="block uppercase font-bold text-[#123E59]">
             {(qualifiedKeys?.has(row.key) || row.rank != null) && <span className="mr-1 inline-flex items-center gap-1 align-middle text-[#A61E4D]">
@@ -266,10 +281,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
           <span className="ml-2 text-sm text-neutral-700" role="status">{copiedClass === classId ? 'Enlace copiado' : ''}</span>
           {!snap.finishedAt && (snap.maintenance
             ? <LiveTrackStatus maintenance={true} stopped={snap.stopped} />
-            : snap.current && <section className={card+' bg-rose-50'}>
-                <h2 className={heading}>En pista</h2>
-                <ResultsRows rows={[{...snap.current, first: emptyScore, second: emptyScore}]} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC} current/>
-              </section>)}
+            : snap.current && <CurrentPairCard pair={snap.current} />)}
           <section className={card}><h2 className={heading}>Clasificación provisoria</h2>
             {results.isTod && <p className="text-sm text-neutral-600">{results.todUsesOptimal
               ? 'Orden provisorio por faltas y cercanía al tiempo óptimo cuando está disponible.'

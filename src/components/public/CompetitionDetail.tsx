@@ -19,7 +19,6 @@ import {
   Info
 } from 'lucide-react';
 import { DayProgram } from './DayProgram';
-import { TransmissionButton } from './Transmission';
 import { DocumentItem } from '../../types/equestrian';
 import { useCompetitionDisclosure } from '../../hooks/useNavigationSession';
 import { renderRichText } from '../../utils/richText';
@@ -313,8 +312,8 @@ export const CompetitionDetail: React.FC = () => {
                 {/* Day Accordion Content */}
                 {isOpen && (
                   <div className="p-3.5 sm:p-5 border-t border-neutral-100 bg-neutral-50/50 space-y-5 min-w-0">
-                    {competitionDays.filter(entry => entry.eventId === event.id && entry.date === day.dateStr).map(entry => <TransmissionButton key={entry.id} day={entry} />)}
-                    <DayProgram eventId={event.id} date={day.dateStr} />
+                    <DayProgram eventId={event.id} date={day.dateStr}
+                      transmissionDay={competitionDays.find(entry => entry.eventId === event.id && entry.date === day.dateStr)} />
                   </div>
                 )}
               </div>

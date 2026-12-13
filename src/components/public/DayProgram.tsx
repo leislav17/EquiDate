@@ -1,23 +1,25 @@
 import { entryFeeLabel } from '../../utils/competitionCatalog';
 import { Bell, Award } from 'lucide-react';
 import { useEquestrian } from '../../context/EquestrianContext';
-import { sortClasses, sortArenas, formatClassSchedule } from '../../utils/schedule';
+import { sortClasses, sortArenas, formatClassSchedule, getYouTubeId } from '../../utils/schedule';
 import { documentTypeLabel, isGeneralDocumentType } from '../../utils/documents';
-import { DocumentItem } from '../../types/equestrian';
+import { CompetitionDay, DocumentItem } from '../../types/equestrian';
 import { publishedStartList, startParticipantCount } from '../../utils/startLists';
 import { publishedResults } from '../../utils/results';
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { TransmissionButton } from './TransmissionButton';
 
-export function DayProgram({ eventId, date, arenaId, onOpenStartList, onOpenListDocument, onOpenLiveResults, showResults = true, showLiveResults = showResults }: {
+export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStartList, onOpenListDocument, onOpenLiveResults, showResults = true, showLiveResults = showResults }: {
   eventId: string; date: string; arenaId?: string;
+  transmissionDay?: CompetitionDay;
   onOpenStartList?: (classId: string) => void;
   onOpenListDocument?: (document: DocumentItem) => void;
   onOpenLiveResults?: (classId: string) => void;
   showResults?: boolean;
   showLiveResults?: boolean;
 }) {
-  const { classes, arenas, events, documents, setViewingDocumentId, startHeads, startVersions, resultHeads, resultVersions } = useEquestrian();
+  const { classes, arenas, streams, events, documents, setViewingDocumentId, startHeads, startVersions, resultHeads, resultVersions } = useEquestrian();
   const [liveClasses, setLiveClasses] = useState(new Map<string, 'live' | 'finished'>());
   const allDayClasses = classes.filter(entry => entry.eventId === eventId && entry.date === date);
   const classIds = allDayClasses.filter(entry => !arenaId || entry.arenaId === arenaId).map(entry => entry.id).sort().join(',');
@@ -55,9 +57,13 @@ export function DayProgram({ eventId, date, arenaId, onOpenStartList, onOpenList
     ? arenas.filter(arena => arena.id === arenaId && arena.eventId === eventId)
     : sortArenas(arenas.filter(arena => arena.eventId === eventId));
 
-  // Determine which arenas have classes for this day
+  const streamArenaIds = new Set(transmissionDay
+    ? streams.filter(stream => stream.dayId === transmissionDay.id && getYouTubeId(stream.youtubeUrl)).map(stream => stream.arenaId)
+    : []);
+
+  // Include a track with a stream even before entries are published.
   const activeArenas = targetArenas.filter(arena =>
-    allDayClasses.some(entry => entry.arenaId === arena.id)
+    streamArenaIds.has(arena.id) || allDayClasses.some(entry => entry.arenaId === arena.id)
   );
 
   // Handle any classes assigned to an unknown or missing arena
@@ -147,9 +153,9 @@ export function DayProgram({ eventId, date, arenaId, onOpenStartList, onOpenList
 
   return (
     <div className="space-y-6">
+      {transmissionDay && <TransmissionButton day={transmissionDay} />}
       {activeArenas.map(arena => {
         const arenaClasses = sortClasses(allDayClasses.filter(entry => entry.arenaId === arena.id));
-        if (arenaClasses.length === 0) return null;
 
         return (
           <section key={arena.id} className="space-y-3">
@@ -163,9 +169,10 @@ export function DayProgram({ eventId, date, arenaId, onOpenStartList, onOpenList
                 </div>
               </div>
             )}
-            <div className="space-y-3">
+            {transmissionDay && streamArenaIds.has(arena.id) && <TransmissionButton day={transmissionDay} arenaId={arena.id} />}
+            {arenaClasses.length > 0 ? <div className="space-y-3">
               {arenaClasses.map(renderClassCard)}
-            </div>
+            </div> : <p className="text-sm text-neutral-500 py-2">Pruebas aún no publicadas.</p>}
           </section>
         );
       })}

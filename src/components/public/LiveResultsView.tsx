@@ -239,11 +239,14 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
   const qualificationResults = results?.isTod && snap && Object.keys(snap.qualificationLimits).length
     ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits,{rankOptimal:true})
     : results;
-  const waitingSecond = results?.secondRoundWaiting ?? [];
+  const waitingSecond = !results?.secondRoundPublished ? []
+    : results.secondRoundStarted ? results.secondRoundWaiting : results.secondRoundOrder;
   const waitingKeys = new Set(waitingSecond.map(row=>row.key));
   const otherPending = results?.pending.filter(row=>!waitingKeys.has(row.key)) ?? [];
-  const separateRounds = doubleRound && !!results?.secondRoundStarted && waitingSecond.length > 0;
-  const remainderExists = separateRounds && !!results?.groups.some(group=>group.initial.length || group.terminal.length);
+  const separateRounds = doubleRound && waitingSecond.length > 0;
+  const beforeSecondRound = separateRounds && !results?.secondRoundStarted;
+  const remainderExists = separateRounds && !!results?.groups.some(group=>
+    (beforeSecondRound ? group.ranked.length : group.initial.length) || group.terminal.length);
   const qualifiedKeys = liveQualifiedKeys(qualificationResults?.groups ?? [], snap?.qualificationLimits ?? {});
   const hasResults = !!results && (results.secondRoundOrder.length > 0 || results.groups.some(group =>
     group.ranked.length + group.waiting.length + group.initial.length + group.terminal.length > 0));
@@ -273,7 +276,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
         {results && snap ? <PublicListZoom><div className="mt-4 space-y-4">
           {trackStatus ? hasResults && <LiveTrackStatus title={trackStatus} />
             : snap.current && <CurrentPairCard pair={snap.current} />}
-          <section className={card}><h2 className={heading}>{doubleRound && !results.secondRoundStarted ? 'Resultados del primer recorrido' : 'Clasificación provisoria'}</h2>
+          {!beforeSecondRound && <section className={card}><h2 className={heading}>{doubleRound && !results.secondRoundStarted ? 'Resultados del primer recorrido' : 'Clasificación provisoria'}</h2>
             {results.isTod && <p className="text-sm text-neutral-600">{results.todUsesOptimal
               ? 'Orden provisorio por faltas y cercanía al tiempo óptimo cuando está disponible.'
               : 'Orden provisorio por faltas. La clasificación se podrá ver cuando se conozca el tiempo óptimo de la prueba al finalizar la misma.'}</p>}
@@ -292,26 +295,22 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
                 <ResultsRows rows={rows} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC} qualifiedKeys={qualifiedKeys} showTotal={doubleRound && showSecond}/>
               </div> : null;
             })}
-          </section>
-          {results.secondRoundPublished && !results.secondRoundStarted && <section className={card} aria-label="Pasan al segundo recorrido">
-            <ResultsRows rows={results.secondRoundOrder.map((row,i)=>({...row,awaitingSecondRound:true,
-              section:i===0 ? 'Pasan al segundo recorrido' : undefined}))}
-              labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC} />
           </section>}
           {separateRounds && <section className={card}><h2 className={heading}>Pendientes del segundo recorrido</h2>
-            <ResultsRows rows={waitingSecond.map(row=>({...row,awaitingSecondRound:true}))} labels={results.labels} twoPhases={false}/>
-          </section>}
-          {otherPending.length > 0 && <section className={card}><h2 className={heading}>Resultados pendientes</h2>
-            <ResultsRows rows={otherPending} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC}/>
+            <ResultsRows rows={waitingSecond.map((row,i)=>({...row,awaitingSecondRound:true,
+              section: beforeSecondRound && i===0 ? 'Pasan al segundo recorrido' : undefined}))} labels={results.labels} twoPhases={false}/>
           </section>}
           {remainderExists && <section className={card}><h2 className={heading}>Resto de la clasificación</h2>
             {results.groups.map(group=>{
-              const rows=[...group.initial,...group.terminal];
+              const rows=[...(beforeSecondRound ? group.ranked : group.initial),...group.terminal];
               return rows.length ? <div className="mt-4" key={group.label}>
                 <h3 className="uppercase font-bold text-[#123E59]">{group.label}</h3>
                 <ResultsRows rows={rows} labels={results.labels} twoPhases={group.terminal.some(row=>!!row.second.status)} qualifiedKeys={qualifiedKeys}/>
               </div> : null;
             })}
+          </section>}
+          {otherPending.length > 0 && <section className={card}><h2 className={heading}>Resultados pendientes</h2>
+            <ResultsRows rows={otherPending} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC}/>
           </section>}
         </div></PublicListZoom> : <p className="py-6 text-sm text-neutral-600" role={state.status==='error'?'alert':'status'}>{
           showOfficial?'Ya se publicaron los resultados oficiales.':awaitingOfficial?'Cargando resultados oficiales…':state.status==='loading'?'Consultando resultados…':

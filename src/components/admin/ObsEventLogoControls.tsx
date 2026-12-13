@@ -42,7 +42,7 @@ function LogoImage({ logo, large = false }: { logo: Choice; large?: boolean }) {
   </span>;
 }
 
-export function ObsEventLogoControls({ eventId, onSaved }: { eventId: string; onSaved: () => void }) {
+export function ObsEventLogoControls({ eventId }: { eventId: string }) {
   const [saved, setSaved] = useState(() => normalizeObsEventLogos(null));
   const [assigned, setAssigned] = useState<Slot[]>([]);
   const [selected, setSelected] = useState<Choice | null>(null);
@@ -107,7 +107,6 @@ export function ObsEventLogoControls({ eventId, onSaved }: { eventId: string; on
       const logo = uploadedChoice(eventId, await uploadObsEventLogo(eventId, file));
       setCatalog(previous => [logo, ...previous]);
       setFeedback({ error: false, text: 'Logo agregado a la galería.' });
-      onSaved();
       if (addButton.current?.getClientRects().length) open(logo);
     } catch (error) {
       setFeedback({ error: true, text: error instanceof Error ? error.message : 'No se pudo adjuntar el logo.' });
@@ -133,7 +132,6 @@ export function ObsEventLogoControls({ eventId, onSaved }: { eventId: string; on
       setSaved(normalizeObsEventLogos(data));
       setFeedback({ error: false, text: 'Destinos guardados para el concurso.' });
       dialog.current?.close();
-      onSaved();
     } catch (error) {
       setDialogError(error instanceof Error ? error.message : 'No se pudieron guardar los destinos del logo.');
     } finally {
@@ -143,7 +141,7 @@ export function ObsEventLogoControls({ eventId, onSaved }: { eventId: string; on
 
   const busy = uploading || saving;
   return <div className="space-y-4 rounded-xl border border-neutral-200 bg-white p-4 sm:p-5">
-    <p className="text-sm text-neutral-600">Tocá un logo para elegir dónde aparece. Se usa en todas las pruebas de este concurso, salvo donde elijas otro en Transmisión para OBS.</p>
+    <p className="text-sm text-neutral-600">Tocá un logo para elegir dónde aparece. Los logos que elijas acá se usan en todas las pruebas de este concurso.</p>
     <input type="file" hidden accept={obsUploadImageTypes.join(',')} ref={fileInput} onChange={e => {
       const file = e.currentTarget.files?.[0];
       e.currentTarget.value = '';

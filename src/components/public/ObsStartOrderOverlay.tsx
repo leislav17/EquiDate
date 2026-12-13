@@ -1,4 +1,4 @@
-import { effectiveObsLogo, normalizeObsEventLogos } from '../../utils/obsEventLogos';
+import { normalizeObsEventLogos } from '../../utils/obsEventLogos';
 import { liveViewReader } from '../../lib/liveViewRevision';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
@@ -107,7 +107,7 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
           const [result,cls,settings]=await Promise.all([
             supabase.from('start_lists').select('version:start_list_versions!start_lists_class_id_version_id_fkey(entries)').eq('class_id',classId).abortSignal(signal).maybeSingle(),
             supabase.from('competition_classes').select('name,event_id').eq('id',classId).abortSignal(signal).maybeSingle(),
-            supabase.from('obs_start_order_settings').select('logo,class_title,event_title').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+            supabase.from('obs_start_order_settings').select('class_title,event_title').eq('class_id',classId).abortSignal(signal).maybeSingle(),
           ]);
           if(result.error||cls.error||settings.error)return {status:'error'};
           const joined=result.data?.version;
@@ -119,7 +119,7 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
             supabase.from('obs_event_logo_defaults').select('start_order').eq('event_id',eventId).abortSignal(signal).maybeSingle(),
           ]);
           if(defaults.error)return {status:'error'};
-          const choice=effectiveObsLogo(settings.data?.logo,normalizeObsEventLogos(defaults.data).start_order);
+          const choice=normalizeObsEventLogos(defaults.data).start_order;
           const logo=choice?await resolveLogo(eventId,choice,signal):null;
           return event.data?{status:'ready',entries,title:settings.data?.class_title || cls.data.name?.trim() || '',eventName:settings.data?.event_title || event.data.name,logo}
             :{status:event.error?'error':'hidden'};

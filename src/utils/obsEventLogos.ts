@@ -1,11 +1,5 @@
 import { normalizeObsEntryOptions, type ObsEntryOptions } from './obsEntry.ts';
 
-// A reserved non-sponsor choice accepted by the existing per-class logo settings.
-export const OBS_EXPLICIT_NO_LOGO = '00000000-0000-0000-0000-000000000000';
-export function effectiveObsLogo(override:string|undefined|null, fallback:string):string {
-  return override===OBS_EXPLICIT_NO_LOGO?'':override||fallback;
-}
-
 export const OBS_EVENT_LOGO_FIELDS = 'start_order,lower_left,lower_right';
 export type ObsEventLogos = {start_order:string;lower_left:string;lower_right:string};
 export function normalizeObsEventLogos(data:unknown):ObsEventLogos {
@@ -14,6 +8,7 @@ export function normalizeObsEventLogos(data:unknown):ObsEventLogos {
   return {start_order:normalizeObsEntryOptions({club:value.start_order}).club,
     lower_left:entry.broadcaster,lower_right:entry.club};
 }
-export function applyObsEventLogoDefaults(options:ObsEntryOptions, defaults:ObsEventLogos):ObsEntryOptions {
-  return {...options,broadcaster:effectiveObsLogo(options.broadcaster,defaults.lower_left),club:effectiveObsLogo(options.club,defaults.lower_right)};
+/** Contest assignments are the only logos shown in OBS; class and legacy URL values are ignored. */
+export function withContestObsLogos(options:ObsEntryOptions, logos:ObsEventLogos):ObsEntryOptions {
+  return {...options,broadcaster:logos.lower_left,club:logos.lower_right};
 }

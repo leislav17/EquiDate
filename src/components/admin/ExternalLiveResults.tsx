@@ -29,7 +29,6 @@ type Mark = {position:number; obstacle_faults:number; time_seconds:number|null; 
 type LiveClass = {catalog?: ClassCatalog | null; started:boolean;publicVisible:boolean;liveFormat:'double_round'|null;roundQualifiers:string[];manual?:ManualEntry[];manualTracking:{current_manual_id:string|null;no_shows:string[]}|null;combined:{entries:string[];revision:number}|null;id:string; number:string; name:string; description:string; event_date:string; versionId:string; entries:Participant[]; marks:Mark[]; tracking:{current_position:number|null; no_shows:number[]; live_order:number[]|null}|null};
 export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; onBack:()=>void}> = ({eventId,eventName,onBack}) => {
   const [classes,setClasses]=useState<LiveClass[]>([]);
-  const [obsLogoCatalogRevision,setObsLogoCatalogRevision]=useState(0);
   const [obsLogoScreen,setObsLogoScreen]=useState(false);
   const [obsLogoVisited,setObsLogoVisited]=useState(false);
   const obsLogoHeading=useRef<HTMLHeadingElement>(null);
@@ -356,14 +355,14 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     </button>
     <h1 ref={obsLogoHeading} tabIndex={-1} className="text-2xl font-display font-black text-[#123E59]">Logos para OBS</h1>
     <p className="text-sm text-neutral-600 break-words">{eventName}</p>
-    <ObsEventLogoControls key={eventId} eventId={eventId} onSaved={()=>setObsLogoCatalogRevision(v=>v+1)} />
+    <ObsEventLogoControls key={eventId} eventId={eventId} />
   </section>}
   <section hidden={obsLogoScreen} className="equidate-container py-6 sm:py-8 space-y-5">
     <button onClick={onBack} className="inline-flex items-center gap-2 text-sm font-semibold text-[#123E59] min-h-11"><ArrowLeft size={18}/>Volver al concurso</button>
     <h1 className="text-2xl font-display font-black text-[#123E59]">Resultados en vivo</h1>
     <p className="text-sm text-neutral-600 break-words">{eventName} · Las marcas se publican como provisorias.</p>
     <button type="button" ref={obsLogoButton} onClick={()=>{liveScroll.current=window.scrollY;setObsLogoVisited(true);setObsLogoScreen(true);}}
-      className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#123E59] px-3 text-sm font-bold text-[#123E59] hover:bg-slate-50">
+      className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#123E59] px-3 text-sm font-bold text-white hover:bg-[#0d324a]">
       <ImageIcon size={17} aria-hidden="true"/>Logos para OBS
     </button>
     {loading ? <p>Cargando pruebas…</p> : <>
@@ -374,8 +373,8 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
           <ChevronDown size={18} aria-hidden="true" className="shrink-0 transition-transform group-open/obs-panel:rotate-180" />
         </summary>
         <div className="grid gap-3 border-t border-neutral-200 p-3">
-          <ObsEntryControls key={chosen.id+':start'} classId={chosen.id} className={chosen.name} eventId={eventId} eventName={eventName} catalogRevision={obsLogoCatalogRevision} startOrder />
-          <ObsEntryControls key={chosen.id} classId={chosen.id} className={chosen.name} eventId={eventId} eventName={eventName} categoryHint={obsEntryCategoryHint([...chosen.entries,...(chosen.manual??[])].map(row=>row.category))} catalogRevision={obsLogoCatalogRevision} />
+          <ObsEntryControls key={chosen.id+':start'} classId={chosen.id} className={chosen.name} eventName={eventName} startOrder />
+          <ObsEntryControls key={chosen.id} classId={chosen.id} className={chosen.name} eventName={eventName} categoryHint={obsEntryCategoryHint([...chosen.entries,...(chosen.manual??[])].map(row=>row.category))} />
           {[
             { title:'Resultados en vivo', path:OBS_PATH, size:jumpOff?OBS_JUMP_OFF_SIZE:OBS_SIZE, preview:'Ver marcador', hint:'Se muestra mientras el vivo está compartido. Aumentá la altura si hay más categorías.' },
           ].map(({title,path,size,preview,hint}) => {

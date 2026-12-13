@@ -2,21 +2,20 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {PGlite} from '@electric-sql/pglite';
-import {applyObsEventLogoDefaults,effectiveObsLogo,normalizeObsEventLogos,OBS_EXPLICIT_NO_LOGO} from '../src/utils/obsEventLogos.ts';
+import {normalizeObsEventLogos,withContestObsLogos} from '../src/utils/obsEventLogos.ts';
 import {normalizeObsEntryOptions,obsEntryCategoryHint} from '../src/utils/obsEntry.ts';
 
 const evt='00000000-0000-0000-0000-000000000001', otherEvt='00000000-0000-0000-0000-000000000002';
 const cls='00000000-0000-0000-0000-000000000003',usr='00000000-0000-0000-0000-000000000004',other='00000000-0000-0000-0000-000000000005',cls2='00000000-0000-0000-0000-000000000006';
 const file=cls+'--escudo.png', uploaded='archivo:'+file;
 
-test('class choices win independently, empty inherits, and an explicit no-logo choice suppresses inheritance',()=>{
+test('OBS uses only contest logos and keeps class captions intact',()=>{
  const defaults=normalizeObsEventLogos({start_order:uploaded,lower_left:usr,lower_right:uploaded});
- assert.equal(effectiveObsLogo('',defaults.start_order),uploaded);
- assert.equal(effectiveObsLogo(OBS_EXPLICIT_NO_LOGO,defaults.start_order),'');
- assert.deepEqual(applyObsEventLogoDefaults(normalizeObsEntryOptions({title:'Título',broadcaster:other,club:OBS_EXPLICIT_NO_LOGO}),defaults),
-  {title:'Título',categories:'',broadcaster:other,club:''});
- assert.deepEqual(applyObsEventLogoDefaults(normalizeObsEntryOptions(null),defaults),
-  {title:'',categories:'',broadcaster:usr,club:uploaded});
+ const legacy=normalizeObsEntryOptions({title:'Título',categories:'PONY',broadcaster:other,club:'00000000-0000-0000-0000-000000000000'});
+ assert.deepEqual(withContestObsLogos(legacy,defaults),
+  {title:'Título',categories:'PONY',broadcaster:usr,club:uploaded});
+ assert.deepEqual(withContestObsLogos(legacy,normalizeObsEventLogos(null)),
+  {title:'Título',categories:'PONY',broadcaster:'',club:''});
 });
 
 test('only assigned live users can update event defaults, uploads must belong to the event and public overlays are invalidated',async()=>{

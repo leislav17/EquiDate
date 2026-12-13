@@ -1,4 +1,4 @@
-import { applyObsEventLogoDefaults, normalizeObsEventLogos, type ObsEventLogos } from '../../utils/obsEventLogos';
+import { withContestObsLogos, normalizeObsEventLogos, type ObsEventLogos } from '../../utils/obsEventLogos';
 import { liveViewReader } from '../../lib/liveViewRevision';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -64,7 +64,7 @@ function FitCopy({children,layoutKey}: {children:ReactNode;layoutKey:string}) {
 export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:boolean}) {
   const reducedMotion=useReducedMotion();
   const [legacyOpts]=useState(()=>readObsEntryOptions(new URLSearchParams(window.location.search)));
-  const [opts,setOpts]=useState(legacyOpts);
+  const [opts,setOpts]=useState(()=>withContestObsLogos(legacyOpts,normalizeObsEventLogos(null)));
   const canDemo=preview && import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/,'')===TEST_PROJECT;
   const [demo,setDemo]=useState<number|null>(()=>canDemo&&new URLSearchParams(window.location.search).has('simular')?0:null);
   const [demoTrack,setDemoTrack]=useState<LiveTrackState>('active');
@@ -112,7 +112,7 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
         if(active&&next){
           if(next.settingsOk&&next.defaults){
             setLogoEvent(next.eventId??null);
-            const options=applyObsEventLogoDefaults(effectiveObsEntryOptions(next.settings,legacyOpts),next.defaults);
+            const options=withContestObsLogos(effectiveObsEntryOptions(next.settings,legacyOpts),next.defaults);
             setOpts(previous=>sameObsEntryOptions(previous,options)?previous:options);
           }
           if(next.view)setView(next.view);

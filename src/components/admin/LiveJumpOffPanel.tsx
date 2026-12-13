@@ -76,7 +76,7 @@ export function LiveJumpOffPanel({ rows, doubleRound = false, onReorder, busy, c
               }}><GripVertical size={18} aria-hidden="true"/></button>} current={currentKey===row.key} onTracking={checked=>onTracking(row.key,checked)} blocked={blocked(row.key)} outcome={outcome(row.key)} save={save} />)}
         </tbody>
       </table>
-    </div> : <p className="border-t border-neutral-200 px-4 py-3 text-sm text-neutral-600">Marcá «{doubleRound ? 'Pasa al segundo recorrido' : 'Pasa al desempate'}» en el orden de ingreso para agregar un binomio.</p>}
+    </div> : <p className="border-t border-neutral-200 px-4 py-3 text-sm text-neutral-600">{doubleRound ? 'Confirmá el corte en «Armar segundo recorrido» para cargar los resultados.' : 'Marcá «Pasa al desempate» en el orden de ingreso para agregar un binomio.'}</p>}
   </details>;
 }
 

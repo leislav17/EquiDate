@@ -281,3 +281,12 @@ test('DR manual round-two ordering changes the queue, not the ranking or cutoff 
   assert.deepEqual(actual.groups[0].initial.map(x=>[x.key,x.rank]),[['outside',4]]);
   assert.deepEqual(actual.secondRoundWaiting.map(x=>x.key),['c']);
 });
+
+test('a DR cutoff can preview every eligible entry before anyone is picked using published total faults', () => {
+  const entries = [shot('fast',0,49),shot('slow',0,51),shot('knockdown',4,59),shot('over-time',0,68.22),
+    shot('incomplete',0,null),shot('absent',8,57,{absent:true}),shot('eliminated',0,64)];
+  const view=liveStandings({name:'DR'},entries,[{entry_key:'eliminated',part:1,status:'eliminated',known_faults:null}],
+    {'1':{sharedAllowed:61}});
+  assert.deepEqual(view.doubleRoundCandidates.map(row=>[row.key,row.first.faults]),[['over-time',8],['knockdown',4],['slow',0],['fast',0]]);
+  assert.equal(view.secondRoundOrder.length,0);
+});

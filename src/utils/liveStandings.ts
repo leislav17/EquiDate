@@ -153,17 +153,17 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   }
   // This is the order of entry for round two, not the overall classification.
   // Sort on the same first-round totals shown publicly (including any time faults).
-  const naturalSecondRound = doubleRound ? entries.flatMap<Row>(entry => {
-    if (!entry.qualified || entry.absent) return [];
+  const doubleRoundCandidates = doubleRound ? entries.flatMap<Row>(entry => {
+    if (entry.absent) return [];
     const first = score(entry, 1);
     if (!complete(first)) return [];
     return [{ ...entry, category: category(entry), first, second: score(entry, 2) }];
   }).sort((a, b) => b.first.faults! - a.first.faults! || b.first.seconds! - a.first.seconds!) : [];
-  const secondRoundOrder=mergeSecondRoundOrder(naturalSecondRound,doubleRoundOrder);
+  const secondRoundOrder=mergeSecondRoundOrder(doubleRoundCandidates.filter(row=>row.qualified),doubleRoundOrder);
   const hasSecondResult = (row: Row) => complete(row.second) || row.second.status === 'retired' || row.second.status === 'eliminated';
   const secondRoundStarted = publicDoubleRound && secondRoundOrder.some(hasSecondResult);
   const secondRoundWaiting = secondRoundStarted ? secondRoundOrder.filter(row=>!hasSecondResult(row)) : [];
-  return { labels, tableC, knockdownSeconds, secondRoundOrder, secondRoundStarted, secondRoundWaiting, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || isRegularPhases || jumpOff || againstClock || publicDoubleRound || tableC, pending, groups: [...groups].map(([key, {label, rows}]) => {
+  return { labels, tableC, knockdownSeconds, doubleRoundCandidates, secondRoundOrder, secondRoundStarted, secondRoundWaiting, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || isRegularPhases || jumpOff || againstClock || publicDoubleRound || tableC, pending, groups: [...groups].map(([key, {label, rows}]) => {
     const selected = entries.filter(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label));
     const jumping = jumpOff && selected.some(row => attempted(score(row, 2)));
     const eligible = rows.filter(row => isTod ? row.first.faults != null : firstComplete(row.first));
@@ -178,7 +178,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
       const finalists = secondRoundOrder.filter(row=>categoryKey(row.category ?? '')===key);
       const ranked = label ? rankBy(finalists.filter(row=>complete(row.second)), compareSpecialPhases) : [];
       // Reserve all qualifying places even before every finalist has a second result.
-      const initial = sortAndRank(eligible.filter(row=>!row.qualified), 'first', finalists.length);
+      const initial = sortAndRank(eligible.filter(row=>!row.qualified), 'first', selected.length);
       return { label: label || 'Sin categoría', jumping: false, ranked, waiting: [], initial, terminal: terminalRows };
     }
     if (jumpOff) {

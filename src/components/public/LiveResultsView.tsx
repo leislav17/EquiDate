@@ -104,16 +104,17 @@ function ScoreCells({ score, timeOnly }: { score: LiveScore; timeOnly?: boolean 
   </>;
 }
 
-function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly }: {
+function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly, showTotal }: {
   rows: (StandingsEntry & { first: LiveScore; second: LiveScore; rank?: number; reason?: string; section?: string; awaitingSecondRound?: boolean })[];
   labels: { first: string; second: string };
   twoPhases: boolean;
   timeOnly?: boolean;
+  showTotal?: boolean;
   qualifiedKeys?: Set<string>;
 }) {
   return <div className="mt-2 w-full min-w-0 overflow-x-auto">
     <table data-two-phases={twoPhases||undefined} className="public-live-marks w-full table-fixed border-separate border-spacing-0 text-left text-sm">
-      <colgroup><col className={timeOnly ? 'w-[68%]' : twoPhases ? 'w-[42%]' : 'w-[56%]'}/><col/>{!timeOnly && <col/>}{twoPhases && <><col/><col/></>}</colgroup>
+      <colgroup><col className={timeOnly ? 'w-[68%]' : twoPhases ? 'w-[42%]' : 'w-[56%]'}/><col/>{!timeOnly && <col/>}{twoPhases && <><col/><col/></>}{showTotal && <col/>}</colgroup>
       <thead className="bg-[#123E59] text-white text-[9px] sm:text-xs uppercase font-semibold">
         {timeOnly ? <tr>
           <th scope="col" className="px-2 py-3 rounded-l-lg break-words">Jinete / Caballo / Categoría</th>
@@ -121,16 +122,17 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly }: {
         </tr> : <><tr>
           <th rowSpan={2} scope="col" className="px-2 py-3 rounded-l-lg break-words">Jinete / Caballo / Categoría</th>
           <th colSpan={2} scope="colgroup" className={twoPhases ? 'px-0.5 pt-3 text-center' : 'px-0.5 pt-3 text-center rounded-tr-lg'}>{labels.first}</th>
-          {twoPhases && <th colSpan={2} scope="colgroup" className="px-0.5 pt-3 text-center rounded-tr-lg">{labels.second}</th>}
+          {twoPhases && <th colSpan={2} scope="colgroup" className={`px-0.5 pt-3 text-center ${showTotal ? '' : 'rounded-tr-lg'}`}>{labels.second}</th>}
+          {showTotal && <th rowSpan={2} scope="col" className="px-0.5 text-center rounded-r-lg">Total de faltas</th>}
         </tr>
         <tr>
           <th scope="col" className="px-0.5 pb-3 text-center">Faltas</th>
           <th scope="col" className={twoPhases ? 'px-0.5 pb-3 text-center' : 'px-0.5 pb-3 text-center rounded-br-lg'}>Tiempo</th>
-          {twoPhases && <><th scope="col" className="px-0.5 pb-3 text-center">Faltas</th><th scope="col" className="px-0.5 pb-3 text-center rounded-br-lg">Tiempo</th></>}
+          {twoPhases && <><th scope="col" className="px-0.5 pb-3 text-center">Faltas</th><th scope="col" className={`px-0.5 pb-3 text-center ${showTotal ? '' : 'rounded-br-lg'}`}>Tiempo</th></>}
         </tr></>}
       </thead>
       <tbody>{rows.map(row => <React.Fragment key={row.key}>
-        {row.section && <tr><th colSpan={timeOnly ? 2 : twoPhases ? 5 : 3} className="bg-neutral-100 px-2 py-2 text-xs text-[#123E59]">{row.section}</th></tr>}
+        {row.section && <tr><th colSpan={timeOnly ? 2 : twoPhases ? (showTotal ? 6 : 5) : 3} className="bg-neutral-100 px-2 py-2 text-xs text-[#123E59]">{row.section}</th></tr>}
         <tr className={row.awaitingSecondRound ? 'bg-neutral-100' : ''}>
         <td className="px-2 py-5 border-b border-neutral-200 align-top text-sm sm:text-base leading-snug break-words [overflow-wrap:anywhere]">
           <span className="block uppercase font-bold text-[#123E59]">
@@ -149,6 +151,8 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly }: {
         </td>
         <ScoreCells score={row.first} timeOnly={timeOnly}/>
         {twoPhases && <ScoreCells score={row.second}/>}
+        {showTotal && <td className={valueCell}>{row.first.faults != null && row.second.faults != null && !row.first.status && !row.second.status
+          ? row.first.faults + row.second.faults : ''}</td>}
       </tr></React.Fragment>)}</tbody>
     </table>
   </div>;
@@ -237,7 +241,9 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
     : results;
   const waitingSecond = results?.secondRoundWaiting ?? [];
   const waitingKeys = new Set(waitingSecond.map(row=>row.key));
-  const otherPending = [...waitingSecond, ...(results?.pending.filter(row=>!waitingKeys.has(row.key)) ?? [])];
+  const otherPending = results?.pending.filter(row=>!waitingKeys.has(row.key)) ?? [];
+  const separateRounds = doubleRound && !!results?.secondRoundStarted && waitingSecond.length > 0;
+  const remainderExists = separateRounds && !!results?.groups.some(group=>group.initial.length || group.terminal.length);
   const qualifiedKeys = liveQualifiedKeys(qualificationResults?.groups ?? [], snap?.qualificationLimits ?? {});
   const hasResults = !!results && (results.secondRoundOrder.length > 0 || results.groups.some(group =>
     group.ranked.length + group.waiting.length + group.initial.length + group.terminal.length > 0));
@@ -278,13 +284,12 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
               const rows = [
                 ...group.ranked,
                 ...group.waiting.map((row, i) => ({ ...row, awaitingSecondRound: true, section: i === 0 ? 'Pasan al desempate' : undefined })),
-                ...group.initial,
-                ...group.terminal,
+                ...(separateRounds ? [] : [...group.initial, ...group.terminal]),
               ];
               return rows.length ? <div className="mt-4" key={group.label}>
                 <h3 className="uppercase font-bold text-[#123E59]">{group.label}</h3>
                 {group.jumping && <p className="text-sm font-semibold text-[#A61E4D]">Desempate</p>}
-                <ResultsRows rows={rows} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC} qualifiedKeys={qualifiedKeys}/>
+                <ResultsRows rows={rows} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC} qualifiedKeys={qualifiedKeys} showTotal={doubleRound && showSecond}/>
               </div> : null;
             })}
           </section>
@@ -293,8 +298,20 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
               section:i===0 ? 'Pasan al segundo recorrido' : undefined}))}
               labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC} />
           </section>}
+          {separateRounds && <section className={card}><h2 className={heading}>Pendientes del segundo recorrido</h2>
+            <ResultsRows rows={waitingSecond.map(row=>({...row,awaitingSecondRound:true}))} labels={results.labels} twoPhases={false}/>
+          </section>}
           {otherPending.length > 0 && <section className={card}><h2 className={heading}>Resultados pendientes</h2>
             <ResultsRows rows={otherPending} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC}/>
+          </section>}
+          {remainderExists && <section className={card}><h2 className={heading}>Resto de la clasificación</h2>
+            {results.groups.map(group=>{
+              const rows=[...group.initial,...group.terminal];
+              return rows.length ? <div className="mt-4" key={group.label}>
+                <h3 className="uppercase font-bold text-[#123E59]">{group.label}</h3>
+                <ResultsRows rows={rows} labels={results.labels} twoPhases={group.terminal.some(row=>!!row.second.status)} qualifiedKeys={qualifiedKeys}/>
+              </div> : null;
+            })}
           </section>}
         </div></PublicListZoom> : <p className="py-6 text-sm text-neutral-600" role={state.status==='error'?'alert':'status'}>{
           showOfficial?'Ya se publicaron los resultados oficiales.':awaitingOfficial?'Cargando resultados oficiales…':state.status==='loading'?'Consultando resultados…':

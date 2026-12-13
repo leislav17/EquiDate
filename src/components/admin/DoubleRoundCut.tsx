@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { LiveScore, StandingsEntry } from '../../utils/liveStandings';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
@@ -6,11 +6,38 @@ import { competitionCategoryLabel } from '../../utils/competitionCategories';
 type Candidate = StandingsEntry & { first: LiveScore };
 const button = 'inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-bold disabled:opacity-50';
 
-export function DoubleRoundCut({ rows, savedCount, busy, locked, pendingCount, onConfirm }: {
-  rows: Candidate[]; savedCount: number; busy: boolean; locked: boolean; pendingCount: number;
+export function DoubleRoundCut({ rows, savedCount, busy, locked, pendingCount, savedOrder, onConfirm }: {
+  rows: Candidate[]; savedCount: number; busy: boolean; locked: boolean; pendingCount: number; savedOrder: string[];
   onConfirm: (keys: string[]) => Promise<boolean>;
 }) {
   const [draft, setDraft] = useState<{ key: string; order: string } | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const headingId = useId();
+  const [positions, setPositions] = useState<Record<string, string>>({});
+  const [saveError, setSaveError] = useState(false);
+  const assignments = rows.flatMap(row => {
+    const value = positions[row.key]?.trim();
+    return value ? [{ key: row.key, position: Number(value), valid: /^[0-9]+$/.test(value) }] : [];
+  });
+  const counts = new Map<number, number>();
+  for (const { position } of assignments) counts.set(position, (counts.get(position) ?? 0) + 1);
+  const invalid = ({ position, valid }: (typeof assignments)[number]) =>
+    !valid || !Number.isSafeInteger(position) || position < 1 || counts.get(position)! > 1;
+  const invalidKeys = new Set(assignments.filter(invalid).map(row => row.key));
+  const openCustomOrder = () => {
+    setPositions(Object.fromEntries(savedOrder.map((key, i) => [key, String(i + 1)])));
+    setSaveError(false);
+    dialog.current?.showModal();
+  };
+  const saveCustomOrder = async () => {
+    if (!assignments.length || invalidKeys.size || locked || busy) return;
+    setSaveError(false);
+    const keys = [...assignments].sort((a,b)=>a.position-b.position).map(row=>row.key);
+    if (await onConfirm(keys)) {
+      setDraft(null);
+      dialog.current?.close();
+    } else setSaveError(true);
+  };
   const order = rows.map(row=>row.key).join('|');
   const index = draft?.order===order ? rows.findIndex(row=>row.key===draft.key) : -1;
   const selected = index < 0 ? [] : rows.slice(index);
@@ -27,6 +54,9 @@ export function DoubleRoundCut({ rows, savedCount, busy, locked, pendingCount, o
       {locked ? <p className="text-sm text-neutral-600">El corte ya no se puede cambiar porque hay resultados del segundo recorrido o la prueba está terminada.</p>
       : rows.length ? <>
         <p className="text-sm text-neutral-600">Del peor al mejor resultado del primer recorrido. Elegí el primer binomio que pasa; pasan también todos los que siguen.</p>
+        <button type="button" className={button+' mt-3 bg-[#123E59] text-white'} disabled={busy} onClick={openCustomOrder}>
+          Orden personalizado
+        </button>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-[#123E59] text-white"><tr><th scope="col" className="p-2">Binomio</th><th scope="col" className="p-2 text-right">Faltas</th><th scope="col" className="p-2 text-right">Tiempo</th><th scope="col"><span className="sr-only">Corte</span></th></tr></thead>
@@ -50,5 +80,42 @@ export function DoubleRoundCut({ rows, savedCount, busy, locked, pendingCount, o
         </div>}
       </> : <p className="text-sm text-neutral-600">Todavía no hay resultados completos del primer recorrido.</p>}
     </div>
+    <dialog ref={dialog} aria-labelledby={headingId} onCancel={e=>{if(busy)e.preventDefault();}}
+      className="fixed inset-0 m-auto w-[calc(100%-1.5rem)] max-w-2xl max-h-[90dvh] overflow-hidden rounded-xl bg-white text-[#123E59] shadow-xl backdrop:bg-black/50">
+      <form onSubmit={e=>{e.preventDefault();void saveCustomOrder();}} className="flex max-h-[90dvh] flex-col">
+        <header className="p-4">
+          <h2 id={headingId} className="text-lg font-bold">Orden personalizado del segundo recorrido</h2>
+          <p className="mt-1 text-sm text-neutral-600">Poné 1 al primer binomio que entra, 2 al siguiente, y así. Dejá en blanco a los que no pasan.</p>
+        </header>
+        <div className="min-h-0 overflow-auto px-4">
+          <table className="w-full text-left text-sm">
+            <thead className="sticky top-0 bg-[#123E59] text-white"><tr>
+              <th scope="col" className="p-2">Binomio</th><th scope="col" className="p-2 text-right">Faltas</th>
+              <th scope="col" className="p-2 text-right">Tiempo</th><th scope="col" className="p-2">Orden</th>
+            </tr></thead>
+            <tbody>{rows.map(row=><tr key={row.key} className="border-b border-neutral-200">
+              <td className="break-words p-2 uppercase"><strong className="block">{row.rider}</strong>
+                <span className="block font-bold italic text-neutral-600">{row.horse}</span></td>
+              <td className="p-2 text-right tabular-nums">{row.first.faults}</td>
+              <td className="p-2 text-right tabular-nums">{row.first.seconds==null?'':fmt.format(row.first.seconds)}</td>
+              <td className="p-2"><input inputMode="numeric" aria-label={`Orden de ${row.rider} con ${row.horse}`}
+                aria-invalid={invalidKeys.has(row.key)} disabled={busy || locked}
+                className="h-10 w-14 rounded-md border border-neutral-300 px-2 aria-invalid:border-[#A61E4D] aria-invalid:bg-rose-50 sm:w-20"
+                value={positions[row.key]??''} onChange={e=>{setPositions({...positions,[row.key]:e.target.value});setSaveError(false);}}/></td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+        <footer className="border-t border-neutral-200 p-4">
+          {invalidKeys.size>0 && <p role="alert" className="mb-2 text-sm font-semibold text-[#A61E4D]">Usá números enteros, mayores que cero y sin repetir.</p>}
+          {saveError && <p role="alert" className="mb-2 text-sm font-semibold text-[#A61E4D]">No se guardó el orden. Revisá si cambió la selección o si ya se cargó el segundo recorrido.</p>}
+          {locked && <p role="status" className="mb-2 text-sm text-neutral-600">Ya no se puede cambiar el orden.</p>}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <p role="status" className="mr-auto text-sm font-semibold">{assignments.length} {assignments.length===1?'binomio':'binomios'}</p>
+            <button type="button" className={button+' border border-neutral-300'} disabled={busy} onClick={()=>dialog.current?.close()}>Cancelar</button>
+            <button type="submit" className={button+' bg-[#123E59] text-white'} disabled={busy||locked||!assignments.length||invalidKeys.size>0}>{busy?'Guardando…':'Guardar'}</button>
+          </div>
+        </footer>
+      </form>
+    </dialog>
   </details>;
 }

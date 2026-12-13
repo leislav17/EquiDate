@@ -516,8 +516,9 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
             })}</tbody>
           </table>
         </div>
-        {roundStandings && <DoubleRoundCut key={chosen.id + ':double-round-cut'} rows={roundStandings.doubleRoundCandidates} savedCount={confirmedKeys.size}
-          locked={roundStandings.secondRoundStarted || outcomes.some(o=>o.part===2)}
+        {roundStandings && <DoubleRoundCut key={chosen.id + ':double-round-cut'} rows={roundStandings.doubleRoundCandidates} savedCount={confirmedKeys.size} savedOrder={shownRoundRows.map(row=>row.key)}
+          locked={[...chosen.marks,...(chosen.manual??[])].some(mark=>mark.phase2_faults!=null || mark.phase2_seconds!=null)
+            || outcomes.some(o=>o.part===2)}
           pendingCount={roundStandings.pending.filter(row=>row.first.faults==null || row.first.seconds==null).length}
           busy={busy!==null || !savedRoundOrder || outcomeState?.classId!==classId || orderTimeLimits?.classId!==classId} onConfirm={confirmRoundCut}/>}
         {isDouble && <LiveJumpOffPanel key={chosen.id + ':second-round-results'} rows={shownRoundRows} doubleRound={!jumpOff}

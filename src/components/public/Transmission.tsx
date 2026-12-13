@@ -39,18 +39,18 @@ function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: s
     : documents.some(d => d.id === selection.id && d.eventId === day.eventId && d.eventDate === day.date));
   const restoredSelection = useRef(true);
   const videoRef = useRef<HTMLDivElement>(null);
-  const listsRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const listsRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (restoredSelection.current) { restoredSelection.current = false; return; }
-    // Keep the selected list below the pinned player without restarting playback.
+    if (window.matchMedia('(min-width: 1024px)').matches) {
+      if (panelRef.current) panelRef.current.scrollTop = 0;
+      return;
+    }
     if (selectedList && listsRef.current) {
-      if (window.matchMedia('(min-width: 1024px)').matches) {
-        listsRef.current.scrollTop = 0;
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-      const pinnedHeight = (videoRef.current?.getBoundingClientRect().height || 0) + 65;
-      window.scrollTo({ top: window.scrollY + listsRef.current.getBoundingClientRect().top - pinnedHeight - 16, behavior: 'smooth' });
+      const pinnedHeight = videoRef.current?.getBoundingClientRect().height || 0;
+      window.scrollTo({ top: window.scrollY + listsRef.current.getBoundingClientRect().top - pinnedHeight - 8,
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     }
   }, [selectedList]);
   const selectedDocument = selectedList?.kind === 'document' ? documents.find(doc => doc.id === selectedList.id && doc.eventId === day.eventId && doc.eventDate === day.date) : undefined;
@@ -59,41 +59,48 @@ function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: s
   const videoId = getYouTubeId(youtubeUrl);
   const arena = arenas.find(item => item.id === arenaId);
   const multiple = arenas.filter(item => item.eventId === day.eventId).length > 1;
-  const selectedClass = classes.find(c => c.id === (selectedList?.kind === 'structured' || selectedList?.kind === 'live-results' ? selectedList.id : selectedDocument?.classId));
-  return <div className="w-full mx-auto lg:max-w-[85rem] lg:px-8 lg:pt-6 lg:grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-6">
-    {videoId ? <div ref={videoRef} className="sticky top-[65px] lg:top-[89px] z-30 bg-black lg:col-start-1 lg:row-start-1">
-      <div className="aspect-video max-h-[50svh] w-full overflow-hidden">
+  const agendaTitle = 'Pruebas de la jornada' + (multiple && arena ? ' · ' + arena.name : '');
+
+  return <div className="w-full mx-auto lg:max-w-[85rem] lg:px-8 lg:pt-4 lg:pb-5 lg:flex-1 lg:min-h-0 lg:grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-x-6 lg:gap-y-4">
+    <div className="px-4 sm:px-6 lg:px-0 pt-3 pb-4 lg:py-0 lg:col-start-1 lg:row-start-1 min-w-0">
+      <button onClick={() => { setSelectedEventId(day.eventId); setActiveView('public'); }}
+        className="flex items-center gap-2 min-h-11 text-sm font-bold text-[#123E59] mb-1">
+        <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />Volver al concurso
+      </button>
+      <p className="text-xs font-bold text-[#A61E4D]">{formatDayHeader(day.date).fullFormatted}</p>
+      <h1 className="font-display text-2xl font-black text-[#123E59] mt-1 break-words">{event?.name}</h1>
+      <p className="mt-2 text-sm font-semibold text-[#123E59] break-words">
+        {label === 'VER EN VIVO' && <><span className="font-extrabold text-[#A61E4D]">EN VIVO</span> · </>}
+        Transmisión de la jornada{arena && <> · {arena.name}</>}
+      </p>
+    </div>
+    {videoId ? <div ref={videoRef} className="sticky top-0 z-30 bg-black lg:static lg:z-auto lg:bg-transparent lg:col-start-1 lg:row-start-2 lg:min-h-0 lg:[container-type:size]">
+      <div className="aspect-video max-h-[50svh] w-full overflow-hidden bg-black lg:max-h-none lg:w-[min(100%,177.777cqh)]">
         <iframe key={videoId} src={'https://www.youtube-nocookie.com/embed/' + videoId + '?playsinline=1'}
           title={'Transmisión de ' + event?.name + ' · ' + day.date + (arena ? ' · ' + arena.name : '')}
           className="w-full h-full border-0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
       </div>
-    </div> : <p className="px-4 sm:px-6 lg:px-0 pt-6">Transmisión aún no disponible.</p>}
-    <div className="px-4 sm:px-6 lg:px-0 py-6 lg:col-start-1 lg:row-start-2 min-w-0">
-    <button onClick={() => { setSelectedEventId(day.eventId); setActiveView('public'); }}
-      className="flex items-center gap-2 min-h-11 text-sm font-bold text-[#123E59] mb-4">
-      <ArrowLeft className="w-4 h-4" />Volver al concurso
-    </button>
-    <p className="text-xs font-bold text-[#A61E4D]">{formatDayHeader(day.date).fullFormatted}</p>
-    <h1 className="font-display text-2xl font-black text-[#123E59] mt-1 mb-4 break-words">{event?.name}</h1>
-    {selectedClass && <div className="hidden lg:block mb-4"><p className="text-xs font-bold text-[#A61E4D]">Prueba {selectedClass.number}</p><h2 className="font-display text-xl font-bold text-[#123E59] break-words">{selectedClass.name}</h2><p className="text-sm text-neutral-700 mt-1 break-words">{selectedClass.description}</p><p className="text-sm text-neutral-500">{arenas.find(a => a.id === selectedClass.arenaId)?.name}</p></div>}
-    <p className="text-xs font-bold mb-3">{label === 'VER EN VIVO' ? 'EN VIVO · Transmisión de la jornada' : 'Transmisión de la jornada'}</p>
-    {multiple && <h2 className="font-bold text-[#123E59] mb-4 break-words">{arena?.name}</h2>}
-    </div>
-    <div ref={listsRef} className="px-4 sm:px-6 pb-6 min-w-0 scroll-mt-20 lg:px-0 lg:sticky lg:top-[89px] lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:max-h-[calc(100svh-113px)] lg:overflow-y-auto">
-      {selectedList?.kind === 'structured' ? <StartListView key={selectedList.id} classId={selectedList.id} embedded desktopMetadataBelowVideo onBack={() => setSelectedList(null)} />
-        : selectedList?.kind === 'live-results' ? <LiveResultsView key={selectedList.id} classId={selectedList.id} embedded onBack={() => setSelectedList(null)} />
-        : selectedList?.kind === 'document' ? <section aria-label="Listado de la prueba" className="space-y-3">
-          <button onClick={() => setSelectedList(null)} className="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-[#123E59]"><ArrowLeft size={18} />Volver a las pruebas de la jornada</button>
-          {selectedDocument ? <DocumentViewer document={selectedDocument} mode="inline" /> : <p>Este listado ya no está disponible.</p>}
-        </section> : <>
-          <h2 className="font-display text-xl font-bold text-[#123E59] mb-4">Pruebas de la jornada</h2>
-          <DayProgram eventId={day.eventId} date={day.date} arenaId={arenaId} showResults={false} showLiveResults
-            onOpenStartList={id => setSelectedList({ kind: 'structured', id })}
-            onOpenLiveResults={id => setSelectedList({kind:'live-results',id})}
-            onOpenListDocument={doc => setSelectedList({ kind: 'document', id: doc.id })} />
-        </>}
-    </div>
+    </div> : <p className="px-4 sm:px-6 lg:px-0 py-4 lg:col-start-1 lg:row-start-2">Transmisión aún no disponible.</p>}
+    <section ref={listsRef} className="px-4 sm:px-6 py-4 min-w-0 lg:p-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:flex lg:min-h-0 lg:flex-col" aria-label={agendaTitle}>
+      {selectedList
+        ? <button type="button" onClick={() => setSelectedList(null)} className="mb-2 flex w-full shrink-0 items-center gap-2 min-h-11 text-left text-sm font-semibold text-[#123E59]">
+            <ArrowLeft size={18} className="shrink-0" aria-hidden="true" />
+            <span>Volver a pruebas de la jornada{multiple && arena && <span className="block font-normal">{arena.name}</span>}</span>
+          </button>
+        : <h2 className="mb-3 shrink-0 font-display text-xl font-bold text-[#123E59] break-words">{agendaTitle}</h2>}
+      <div ref={panelRef} role="region" aria-label={selectedList ? 'Detalle de la prueba' : agendaTitle} tabIndex={0}
+        className="min-w-0 lg:min-h-0 lg:overflow-y-auto lg:overscroll-y-contain lg:[scrollbar-gutter:stable]">
+        {selectedList?.kind === 'structured' ? <StartListView key={selectedList.id} classId={selectedList.id} embedded hideBack />
+          : selectedList?.kind === 'live-results' ? <LiveResultsView key={selectedList.id} classId={selectedList.id} embedded hideBack />
+          : selectedList?.kind === 'document' ? <section aria-label="Listado de la prueba" className="space-y-3">
+            {selectedDocument ? <DocumentViewer document={selectedDocument} mode="inline" /> : <p>Este listado ya no está disponible.</p>}
+          </section> : <DayProgram eventId={day.eventId} date={day.date} arenaId={arenaId} showResults={false} showLiveResults
+              onOpenStartList={id => setSelectedList({ kind: 'structured', id })}
+              onOpenLiveResults={id => setSelectedList({kind:'live-results',id})}
+              onOpenListDocument={doc => setSelectedList({ kind: 'document', id: doc.id })} />}
+      </div>
+    </section>
   </div>;
 }
 

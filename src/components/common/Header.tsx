@@ -5,7 +5,7 @@ import type { EventDiscipline } from '../../types/equestrian';
 import { disciplineLabels } from '../../utils/disciplines';
 import { navigate } from '../../utils/navigation';
 
-export const Header: React.FC<{ discipline?: EventDiscipline }> = ({ discipline }) => {
+export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: boolean }> = ({ discipline, unpinOnMobile = false }) => {
   const { activeView, setActiveView, isAdmin, session, logoutAdmin, routeLocation } = useEquestrian();
   const [open, setOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -33,7 +33,7 @@ export const Header: React.FC<{ discipline?: EventDiscipline }> = ({ discipline 
     navigate(url);
     window.scrollTo(0, 0);
   };
-  return <header className={`sticky top-0 z-40 bg-[#123E59] text-white shadow-sm border-b ${discipline && discipline !== 'training' ? 'border-neutral-200/90' : 'border-[#0e3247]'}`}>
+  return <header className={`${unpinOnMobile ? 'relative lg:sticky' : 'sticky'} top-0 z-40 shrink-0 bg-[#123E59] text-white shadow-sm border-b ${discipline && discipline !== 'training' ? 'border-neutral-200/90' : 'border-[#0e3247]'}`}>
     <div className="relative equidate-container h-16 flex items-center justify-between">
       <button type="button" aria-label="Abrir menú" aria-expanded={open} aria-controls="main-menu" onClick={() => setOpen(true)} className="min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-white/10 shrink-0"><Menu size={24} /></button>
       <button type="button" onClick={() => go('/')} title="EquiDate — Inicio" aria-label="EquiDate — Inicio" className={`${isExternal ? 'flex-1 min-w-0 justify-center sm:absolute sm:left-1/2 sm:-translate-x-1/2' : 'absolute left-1/2 -translate-x-1/2'} min-h-11 flex items-center gap-1.5 sm:gap-3 rounded-lg focus-visible:ring-2 focus-visible:ring-white/30 hover:opacity-90`}>

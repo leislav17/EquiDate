@@ -156,7 +156,7 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly }: {
   </div>;
 }
 
-export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?:()=>void}> = ({classId,embedded=false,onBack}) => {
+export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?:()=>void;hideBack?:boolean}> = ({classId,embedded=false,onBack,hideBack=false}) => {
   const {classes,events,setSelectedEventId}=useEquestrian();
   const entry=classes.find(c=>c.id===classId);
   const { jumpOff, qualifiedSecond } = liveParts(entry ?? {});
@@ -262,8 +262,8 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
   const heading='font-display text-lg font-extrabold text-[#123E59]';
   return <section className={embedded ? 'bg-white rounded-2xl border border-neutral-200 p-4 sm:p-6' : 'min-h-[calc(100vh-64px)] bg-[#f4f6f8] py-5'}>
     <div className={embedded ? '' : 'equidate-container'}>
-      <button onClick={()=>onBack?onBack():setSelectedEventId(entry?.eventId||null)} className="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-[#123E59]"><ArrowLeft size={18}/>{embedded?'Volver a las pruebas de la jornada':'Volver al concurso'}</button>
-      <div className={embedded ? 'mt-4' : 'mt-4 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6'}>
+      {!hideBack && <button onClick={()=>onBack?onBack():setSelectedEventId(entry?.eventId||null)} className="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-[#123E59]"><ArrowLeft size={18}/>{embedded?'Volver a las pruebas de la jornada':'Volver al concurso'}</button>}
+      <div className={embedded ? (hideBack ? '' : 'mt-4') : 'mt-4 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6'}>
         <p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry?.number}</p>
         <h1 className="font-display text-2xl font-bold text-[#123E59] break-words">{entry?.name || 'Resultados en vivo'}</h1>
         <p className="mt-2 text-sm font-bold text-[#A61E4D]">Resultados provisorios · No oficiales{snap?.finishedAt && <> · <span>Prueba terminada</span></>}</p>

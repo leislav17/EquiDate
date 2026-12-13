@@ -94,12 +94,12 @@ const AppContent: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-neutral-50 text-neutral-900 flex flex-col font-sans selection:bg-neutral-900 selection:text-white pb-12 overflow-x-clip">
+    <div className={`min-h-screen bg-neutral-50 text-neutral-900 flex flex-col font-sans selection:bg-neutral-900 selection:text-white overflow-x-clip ${transmissionId ? 'pb-12 lg:h-dvh lg:min-h-0 lg:pb-0' : 'pb-12'}`}>
       {/* Top Navigation Bar */}
-      <Header discipline={activeView === 'public' && !selectedEventId && !hash && !routeNotFound ? discipline : undefined} />
+      <Header unpinOnMobile={Boolean(transmissionId)} discipline={activeView === 'public' && !selectedEventId && !hash && !routeNotFound ? discipline : undefined} />
 
       {/* Main Content Router */}
-      <main className="flex-1 w-full min-w-0">
+      <main className={`flex-1 w-full min-w-0 ${transmissionId ? 'lg:flex lg:min-h-0 lg:flex-col' : ''}`}>
         {(dataError || refreshError) && <div className="equidate-container pt-4"><div role="alert" className="p-4 bg-red-50 rounded-xl text-sm text-red-800">{dataError || refreshError}<button onClick={() => void refreshData()} className="ml-3 underline min-h-11">Reintentar</button></div></div>}
         {usefulInfo ? <UsefulInfo /> : sponsorsPage ? <SponsorsPage /> : riderSearch ? <RiderSearch /> : liveResultsId ? (
           isLoading ? <p role="status" className="p-8 text-center">Cargando resultados…</p> : dataError ? null : <LiveResultsView key={liveResultsId} classId={liveResultsId} />
@@ -140,7 +140,7 @@ const AppContent: React.FC = () => {
       </main>
 
       {/* Discreet Minimal Footer */}
-      <footer className="mt-auto py-6 border-t border-neutral-200/80 text-center text-xs text-neutral-400">
+      <footer className={`mt-auto py-6 border-t border-neutral-200/80 text-center text-xs text-neutral-400 ${transmissionId ? 'lg:hidden' : ''}`}>
         <div className="equidate-container flex items-center justify-center">
           <p className="font-semibold text-neutral-600">
             EquiDate · Calendario de eventos hípicos

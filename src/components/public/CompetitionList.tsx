@@ -19,11 +19,95 @@ import {
   Clock,
   MapPin,
   RotateCcw,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Share,
+  SquarePlus,
+  EllipsisVertical,
+  Check,
+  X,
 } from 'lucide-react';
 import { disciplineLabels, eventDiscipline } from '../../utils/disciplines';
 import { EquestrianEvent, EventDiscipline } from '../../types/equestrian';
 import { SponsorSection } from './SponsorSection';
+
+function HomeScreenShortcut() {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [platform, setPlatform] = useState<'ios' | 'android' | null>(null);
+
+  useEffect(() => {
+    const standalone = window.matchMedia('(display-mode: standalone)');
+    const nav = navigator as Navigator & { standalone?: boolean };
+    const updatePlatform = () => {
+      if (standalone.matches || nav.standalone) {
+        setPlatform(null);
+        return;
+      }
+      const ios = /iPhone|iPad|iPod/i.test(nav.userAgent)
+        || (/Macintosh/i.test(nav.userAgent) && nav.maxTouchPoints > 1);
+      setPlatform(ios ? 'ios' : /Android/i.test(nav.userAgent) ? 'android' : null);
+    };
+    updatePlatform();
+    standalone.addEventListener('change', updatePlatform);
+    return () => standalone.removeEventListener('change', updatePlatform);
+  }, []);
+
+  if (!platform) return null;
+  const isIos = platform === 'ios';
+  const steps = isIos
+    ? [
+        { Icon: Share, text: 'Tocá Compartir' },
+        { Icon: SquarePlus, text: 'Elegí Agregar a Inicio' },
+        { Icon: Check, text: 'Tocá Agregar para confirmar' },
+      ]
+    : [
+        { Icon: EllipsisVertical, text: 'Tocá los tres puntos' },
+        { Icon: SquarePlus, text: 'Elegí Instalar y crear acceso directo' },
+        { Icon: Check, text: 'Tocá Crear acceso directo y agregalo' },
+      ];
+
+  return (
+    <>
+      <div className="-mt-3 mb-3">
+        <button type="button" aria-haspopup="dialog"
+          onClick={() => dialogRef.current?.showModal()}
+          className="inline-flex min-h-11 items-center gap-2 rounded-md px-1.5 text-xs font-medium text-neutral-600 hover:text-[#123E59] hover:underline focus-visible:outline-2 focus-visible:outline-[#123E59]">
+          <SquarePlus className="size-4 shrink-0" aria-hidden="true" />
+          Agregar a pantalla de inicio
+        </button>
+      </div>
+      <dialog ref={dialogRef} aria-labelledby="home-screen-shortcut-title"
+        className="fixed inset-x-0 top-auto bottom-0 mx-auto mb-0 w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl backdrop:bg-slate-950/45">
+        <div aria-hidden="true" className="mx-auto mb-4 h-1 w-11 rounded-full bg-slate-200" />
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#123E59]">
+            <img src="/equidate-symbol.png" alt="" className="size-11 object-contain" />
+          </div>
+          <button type="button" aria-label="Cerrar guía" onClick={() => dialogRef.current?.close()}
+            className="inline-flex size-11 items-center justify-center rounded-full text-neutral-600 hover:bg-slate-100">
+            <X className="size-5" aria-hidden="true" />
+          </button>
+        </div>
+        <h2 id="home-screen-shortcut-title" className="mt-3 font-display text-2xl font-extrabold text-[#123E59]">
+          Agregá EquiDate al inicio
+        </h2>
+        <p className="mt-1 text-sm text-neutral-600">{isIos ? 'Desde Safari en tu iPhone o iPad' : 'Desde Chrome en tu Android'}</p>
+        <ol className="mt-4 space-y-2">
+          {steps.map(({ Icon, text }) => (
+            <li key={text} className="flex min-h-11 items-center gap-3 rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-[#123E59]">
+              <Icon className="size-5 shrink-0 text-[#A61E4D]" aria-hidden="true" />
+              {text}
+            </li>
+          ))}
+        </ol>
+        <form method="dialog" className="mt-5">
+          <button className="min-h-11 w-full rounded-xl bg-[#123E59] px-4 py-2 text-sm font-bold text-white hover:bg-[#0e3247]">
+            Entendido
+          </button>
+        </form>
+      </dialog>
+    </>
+  );
+}
 
 export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ discipline }) => {
   const {
@@ -498,6 +582,8 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
             </div>
           </section>
         )}
+
+        <HomeScreenShortcut />
 
         {/* ======================================================== */}
         {/* 2. NUEVA SECCIÓN DE FILTROS COMPACTA (Inspirada en Longines) */}

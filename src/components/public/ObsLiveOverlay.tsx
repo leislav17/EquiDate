@@ -265,7 +265,7 @@ function ObsScoreboard({ view, classId, preview, nextTanda = 0 }: { view: View; 
 }
 
 function ObsResultsCta() {
-  return <aside data-obs-cta className={`${obsSurface} px-3 py-2 text-center text-[11px] leading-tight text-[#d6e3eb]`}>
+  return <aside data-obs-cta className={`${obsSurface} px-3 py-2 text-center text-[13px] leading-[14px] text-[#d6e3eb]`}>
       Ingresá a <strong className="font-extrabold text-[#f9bad3]">www.equidate.com.ar</strong>
       <br />para ver los resultados completos de la prueba.
     </aside>;
@@ -273,9 +273,9 @@ function ObsResultsCta() {
 
 function ObsTopThree({ categories }: { categories: ReturnType<typeof obsDisplay> }) {
   return <main aria-label="TOP 3 de EquiDate" className={obsFrame}>
+    <ObsResultsCta />
     <ObsHeader title="TOP 3" />
     {categories.map(category => <ObsCategory key={category.label} {...category} />)}
-    <ObsResultsCta />
   </main>;
 }
 
@@ -283,11 +283,11 @@ function ObsClassification({ pages, nextTanda }: { pages: ReturnType<typeof obsC
   const { list, current } = useObsRotation<HTMLDivElement>(pages.length, nextTanda, false, OBS_JUMP_OFF_PAGE_MS);
   const page = pages[current];
   return <main aria-label="Clasificación de EquiDate" className={obsFrame}>
+    <ObsResultsCta />
     <ObsHeader title="Clasificación" />
     <div className="overflow-hidden" ref={list}>
       <ObsCategory key={current + ':' + page.label} {...page} />
     </div>
-    <ObsResultsCta />
   </main>;
 }
 
@@ -339,7 +339,7 @@ function ObsSecondRoundScene({ categories, participants, nextTanda, title, jumpO
       [{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, transform: 'translateX(0)' }],
       { ...ease, duration: 500 },
     );
-    const tables = Array.from(scene?.querySelectorAll('section, [data-obs-cta]') ?? []).map(table => table.animate(
+    const tables = Array.from(scene?.querySelectorAll('section') ?? []).map(table => table.animate(
       [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'translateY(0)' }],
       { ...ease, duration: 450, delay: 200 },
     ));
@@ -369,6 +369,7 @@ function ObsSecondRoundRoster({ participants, nextTanda, paused, title, jumpOff 
     else groups.push({ category, rows: [row] });
   }
   return <main aria-label={title} className={obsFrame}>
+    <ObsResultsCta />
     <ObsHeader title={title} total={participants.length} dark />
     <div className="overflow-hidden rounded-lg">
       <div ref={list} className="space-y-1.5">
@@ -382,7 +383,6 @@ function ObsSecondRoundRoster({ participants, nextTanda, paused, title, jumpOff 
         </section>)}
       </div>
     </div>
-    <ObsResultsCta />
   </main>;
 }
 

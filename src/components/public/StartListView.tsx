@@ -61,7 +61,7 @@ export function StartListView({ classId, onBack, embedded = false, hideBack = fa
       </> : list && <PublicListZoom>
         {!embedded && <p className="text-sm text-neutral-500 mt-6 break-words">{event?.name} · {entry.date.split('-').reverse().join('/')} · {arenas.find(a => a.id === entry.arenaId)?.name}</p>}
         <div className="flex items-start justify-between gap-3 mt-2">
-          <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry.number}</p><Heading className="font-display text-2xl sm:text-3xl font-bold text-[#123E59] break-words">{entry.name}</Heading></div>
+          <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry.number}</p><Heading className="font-display text-2xl font-bold text-[#123E59] break-words">{entry.name}</Heading></div>
           {pdf && <a href={downloadUrl} download aria-label="Descargar listado en PDF" title="Descargar listado en PDF" className="shrink-0 min-w-11 min-h-11 inline-flex items-center justify-center rounded-lg border border-neutral-200 text-[#123E59]"><Download size={20} /></a>}
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">

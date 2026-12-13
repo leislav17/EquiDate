@@ -28,10 +28,10 @@ export function ClassShareButton({ view, classId, event }: {
     }
   };
 
-  return <>
+  return <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+    <span role="status" className="text-sm text-neutral-700 empty:sr-only">{copied ? 'Enlace copiado' : ''}</span>
     <button type="button" onClick={share} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm font-bold text-[#123E59]">
       <Link2 size={16} aria-hidden="true" />Compartir
     </button>
-    <span role="status" className="text-sm text-neutral-700 empty:sr-only">{copied ? 'Enlace copiado' : ''}</span>
-  </>;
+  </div>;
 }

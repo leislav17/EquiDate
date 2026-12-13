@@ -6,8 +6,8 @@ import { competitionCategoryLabel } from '../../utils/competitionCategories';
 type Candidate = StandingsEntry & { first: LiveScore };
 const button = 'inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-bold disabled:opacity-50';
 
-export function DoubleRoundCut({ rows, savedCount, busy, locked, pendingCount, savedOrder, onConfirm }: {
-  rows: Candidate[]; savedCount: number; busy: boolean; locked: boolean; pendingCount: number; savedOrder: string[];
+export function DoubleRoundCut({ rows, savedCount, busy, locked, pendingCount, savedOrder, firstRoundOrder, onConfirm }: {
+  rows: Candidate[]; savedCount: number; busy: boolean; locked: boolean; pendingCount: number; savedOrder: string[]; firstRoundOrder: readonly string[];
   onConfirm: (keys: string[]) => Promise<boolean>;
 }) {
   const [draft, setDraft] = useState<{ key: string; order: string } | null>(null);
@@ -15,7 +15,12 @@ export function DoubleRoundCut({ rows, savedCount, busy, locked, pendingCount, s
   const headingId = useId();
   const [positions, setPositions] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState(false);
-  const assignments = rows.flatMap(row => {
+  const candidateByKey = new Map(rows.map(row => [row.key, row]));
+  const modalRows = firstRoundOrder.flatMap(key => {
+    const row = candidateByKey.get(key);
+    return row ? [row] : [];
+  });
+  const assignments = modalRows.flatMap(row => {
     const value = positions[row.key]?.trim();
     return value ? [{ key: row.key, position: Number(value), valid: /^[0-9]+$/.test(value) }] : [];
   });
@@ -54,7 +59,7 @@ export function DoubleRoundCut({ rows, savedCount, busy, locked, pendingCount, s
       {locked ? <p className="text-sm text-neutral-600">El corte ya no se puede cambiar porque hay resultados del segundo recorrido o la prueba está terminada.</p>
       : rows.length ? <>
         <p className="text-sm text-neutral-600">Del peor al mejor resultado del primer recorrido. Elegí el primer binomio que pasa; pasan también todos los que siguen.</p>
-        <button type="button" className={button+' mt-3 bg-[#123E59] text-white'} disabled={busy} onClick={openCustomOrder}>
+        <button type="button" className={button+' mt-3 bg-[#A61E4D] text-white hover:bg-[#8B1940]'} disabled={busy} onClick={openCustomOrder}>
           Orden personalizado
         </button>
         <div className="mt-3 overflow-x-auto">
@@ -93,7 +98,7 @@ export function DoubleRoundCut({ rows, savedCount, busy, locked, pendingCount, s
               <th scope="col" className="p-2">Binomio</th><th scope="col" className="p-2 text-right">Faltas</th>
               <th scope="col" className="p-2 text-right">Tiempo</th><th scope="col" className="p-2">Orden</th>
             </tr></thead>
-            <tbody>{rows.map(row=><tr key={row.key} className="border-b border-neutral-200">
+            <tbody>{modalRows.map(row=><tr key={row.key} className="border-b border-neutral-200">
               <td className="break-words p-2 uppercase"><strong className="block">{row.rider}</strong>
                 <span className="block font-bold italic text-neutral-600">{row.horse}</span></td>
               <td className="p-2 text-right tabular-nums">{row.first.faults}</td>

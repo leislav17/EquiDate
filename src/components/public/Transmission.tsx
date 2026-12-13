@@ -72,7 +72,6 @@ function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: s
       </button>
       {streamArenas.length > 1 && (
         <nav aria-label="Cambiar de pista" className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#123E59]">
-          <span className="font-semibold">Cambiar de pista:</span>
           {streamArenas.map((item, index) => (
             <React.Fragment key={item.id}>
               {index > 0 && <span aria-hidden="true">·</span>}

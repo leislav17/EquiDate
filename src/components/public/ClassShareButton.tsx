@@ -1,0 +1,37 @@
+import { useState } from 'react';
+import { Link2 } from 'lucide-react';
+import type { ClassView } from './ClassViewSelector';
+
+export function ClassShareButton({ view, classId, event }: {
+  view: ClassView; classId: string; event?: { id: string; slug?: string };
+}) {
+  const [copied, setCopied] = useState(false);
+  if (!event) return null;
+
+  const share = async () => {
+    const path = '/' + encodeURIComponent(event.slug || event.id) + '/' + view + '/' + encodeURIComponent(classId);
+    const url = new URL(path, window.location.origin).href;
+    setCopied(false);
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ url });
+        return;
+      } catch (error) {
+        if (error && typeof error === 'object' && 'name' in error && error.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      window.prompt('Copiá el enlace', url);
+    }
+  };
+
+  return <>
+    <button type="button" onClick={share} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm font-bold text-[#123E59]">
+      <Link2 size={16} aria-hidden="true" />Compartir
+    </button>
+    <span role="status" className="text-sm text-neutral-700 empty:sr-only">{copied ? 'Enlace copiado' : ''}</span>
+  </>;
+}

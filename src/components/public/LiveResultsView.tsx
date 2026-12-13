@@ -1,8 +1,9 @@
+import { ClassShareButton } from './ClassShareButton';
 import { PublicListZoom } from './PublicListZoom';
 import { liveViewReader } from '../../lib/liveViewRevision';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Award, Link2 } from 'lucide-react';
+import { ArrowLeft, Award } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useEquestrian } from '../../context/EquestrianContext';
 import type { StartEntry } from '../../utils/startLists';
@@ -156,36 +157,10 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly }: {
 export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?:()=>void;hideBack?:boolean;onOpenClassView?:OpenClassView}> = ({classId,embedded=false,onBack,hideBack=false,onOpenClassView}) => {
   const {classes,events,documents,resultHeads,resultVersions,refreshData,setSelectedEventId}=useEquestrian();
   const entry=classes.find(c=>c.id===classId);
+  const event = events.find(item => item.id === entry?.eventId);
   const { jumpOff, qualifiedSecond } = liveParts(entry ?? {});
   const doubleRound = qualifiedSecond && !jumpOff;
   const [state,setState] = useState<State>({status:'loading'});
-  const [copiedClass, setCopiedClass] = useState<string | null>(null);
-  const shareLiveLink = async () => {
-    const url = new URL(window.location.href);
-    const event = events.find(item => item.id === entry?.eventId);
-    if (event?.slug) {
-      url.pathname = `/${encodeURIComponent(event.slug)}/live-results/${classId}`;
-      url.search = '';
-      url.hash = '';
-    } else {
-      url.hash = `live-results/${classId}`;
-    }
-    setCopiedClass(null);
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ url: url.href });
-        return;
-      } catch (error) {
-        if (error && typeof error === 'object' && 'name' in error && error.name === 'AbortError') return;
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(url.href);
-      setCopiedClass(classId);
-    } catch {
-      window.prompt('Copiá el enlace al vivo', url.href);
-    }
-  };
   const [refreshFailed, setRefreshFailed] = useState(false);
 
   useEffect(() => {
@@ -285,10 +260,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
         {(snap || state.status === 'official') && <div className="mt-5 flex flex-wrap items-center gap-2">
           <ClassViewSelector classId={classId} current="live-results"
             live={state.status === 'official' ? 'official' : snap?.finishedAt ? 'finished' : 'live'} onOpen={onOpenClassView} />
-          {snap && <button type="button" onClick={shareLiveLink} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm font-bold text-[#123E59]">
-            <Link2 size={16} aria-hidden="true"/>Compartir
-          </button>}
-          {copiedClass === classId && <span className="text-sm text-neutral-700" role="status">Enlace copiado</span>}
+          {snap && <ClassShareButton view="live-results" classId={classId} event={event} />}
         </div>}
         {results && snap ? <PublicListZoom><div className="mt-4 space-y-4">
           {trackStatus ? hasResults && <LiveTrackStatus title={trackStatus} />

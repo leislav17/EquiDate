@@ -1,3 +1,4 @@
+import { ClassShareButton } from './ClassShareButton';
 import { ClassViewSelector, type OpenClassView } from './ClassViewSelector';
 import { DocumentViewer } from '../viewer/DocumentViewer';
 import { PublicListZoom } from './PublicListZoom';
@@ -33,6 +34,7 @@ export function StartListView({ classId, onBack, embedded = false, hideBack = fa
   const [search, setSearch] = useState('');
   const canonicalNames = useCanonicalRiderNames();
   const entry = classes.find(c => c.id === classId);
+  const event = events.find(item => item.id === entry?.eventId);
   const list = publishedStartList(classId, startHeads, startVersions);
   const showTime = list?.entries.some(row => row.scheduledTime) ?? false;
   const pdf = startPdf(documents, classId);
@@ -51,15 +53,21 @@ export function StartListView({ classId, onBack, embedded = false, hideBack = fa
       {!hideBack && <button onClick={close} className="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-[#123E59]"><ArrowLeft size={18} />{embedded ? 'Volver a las pruebas de la jornada' : 'Volver al concurso'}</button>}
       <div className={embedded ? '' : 'mt-4 bg-white border border-neutral-200/80 rounded-2xl p-4 sm:p-6 shadow-xs'}>
       {startListsError ? <div role="alert" className="py-8">{startListsError}<button className="underline ml-2 min-h-11" onClick={() => void refreshData()}>Reintentar</button></div> : !entry || (!list && !orderDoc) ? <p className="py-8">Este listado no está publicado.</p> : !list && orderDoc ? <>
-        <div className="my-4"><ClassViewSelector classId={classId} current="start-list" onOpen={onOpenClassView} /></div>
+        <div className="my-4 flex flex-wrap items-center gap-2">
+          <ClassViewSelector classId={classId} current="start-list" onOpen={onOpenClassView} />
+          <ClassShareButton view="start-list" classId={classId} event={event} />
+        </div>
         <DocumentViewer document={orderDoc} mode="inline" />
       </> : list && <PublicListZoom>
-        {!embedded && <p className="text-sm text-neutral-500 mt-6 break-words">{events.find(e => e.id === entry.eventId)?.name} · {entry.date.split('-').reverse().join('/')} · {arenas.find(a => a.id === entry.arenaId)?.name}</p>}
+        {!embedded && <p className="text-sm text-neutral-500 mt-6 break-words">{event?.name} · {entry.date.split('-').reverse().join('/')} · {arenas.find(a => a.id === entry.arenaId)?.name}</p>}
         <div className="flex items-start justify-between gap-3 mt-2">
           <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry.number}</p><Heading className="font-display text-2xl sm:text-3xl font-bold text-[#123E59] break-words">{entry.name}</Heading></div>
           {pdf && <a href={downloadUrl} download aria-label="Descargar listado en PDF" title="Descargar listado en PDF" className="shrink-0 min-w-11 min-h-11 inline-flex items-center justify-center rounded-lg border border-neutral-200 text-[#123E59]"><Download size={20} /></a>}
         </div>
-        <div className="mt-4 empty:hidden"><ClassViewSelector classId={classId} current="start-list" onOpen={onOpenClassView} /></div>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <ClassViewSelector classId={classId} current="start-list" onOpen={onOpenClassView} />
+          <ClassShareButton view="start-list" classId={classId} event={event} />
+        </div>
         <h2 className="font-semibold mt-5">Orden de ingreso <span className="text-neutral-500 font-normal">· {list.entries.length} participantes</span></h2>
         <label className="flex items-center gap-2 border border-neutral-200 rounded-lg px-3 mt-5 mb-3"><Search size={18} className="text-neutral-400" /><input aria-label="Buscar jinete, caballo, categoría, club u horario" value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar jinete, caballo, categoría o club" className="min-h-11 w-full min-w-0 bg-transparent text-sm outline-none" /></label>
         <div className={`grid ${startGrid(showTime)} gap-3 rounded-lg bg-[#123E59] px-2 py-3 text-xs uppercase font-semibold text-white`}><span className="flex items-center justify-start"><Bell size={18} className="text-white shrink-0" aria-hidden="true" /><span className="sr-only">Orden de ingreso</span>{showTime && <span className="ml-1">Hora</span>}</span><span className="@min-[36rem]:hidden min-w-0 break-words">Jinete / Caballo / Categoría · Club</span><span className="hidden @min-[36rem]:block">Jinete</span><span className="hidden @min-[36rem]:block">Caballo</span><span className="hidden @min-[36rem]:block">Categoría</span><span className="hidden @min-[36rem]:block">Club</span></div>

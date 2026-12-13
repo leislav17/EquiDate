@@ -18,17 +18,35 @@ export function DayProgram({ eventId, date, arenaId, onOpenStartList, onOpenList
   showLiveResults?: boolean;
 }) {
   const { classes, arenas, events, documents, setViewingDocumentId, startHeads, startVersions, resultHeads, resultVersions } = useEquestrian();
-  const [liveClasses,setLiveClasses]=useState<Set<string>>(new Set());
-  const classIds=classes.filter(c=>c.eventId===eventId && c.date===date).map(c=>c.id).sort().join(',');
-  useEffect(()=>{
-    let active=true;
-    setLiveClasses(new Set());
-    const refresh=async()=>{const {data,error}=await supabase.from('live_result_starts').select('class_id').eq('public_visible',true).in('class_id',classIds.split(',')); if(active && !error)setLiveClasses(new Set((data??[]).map(row=>row.class_id)));};
-    if(showLiveResults && classIds){void refresh(); const timer=window.setInterval(()=>void refresh(),15000); return ()=>{active=false;window.clearInterval(timer);};}
-    return ()=>{active=false;};
-  },[classIds,showLiveResults]);
-
+  const [liveClasses, setLiveClasses] = useState(new Map<string, 'live' | 'finished'>());
   const allDayClasses = classes.filter(entry => entry.eventId === eventId && entry.date === date);
+  const classIds = allDayClasses.filter(entry => !arenaId || entry.arenaId === arenaId).map(entry => entry.id).sort().join(',');
+  useEffect(() => {
+    setLiveClasses(new Map());
+    if (!showLiveResults || !classIds) return;
+    let active = true;
+    let refreshing = false;
+    const refresh = async () => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const { data, error } = await supabase.from('live_result_starts')
+          .select('class_id,live_start_snapshots(finished_at)')
+          .eq('public_visible', true)
+          .in('class_id', classIds.split(','))
+          .overrideTypes<Array<{ class_id: string; live_start_snapshots: { finished_at: string | null } | null }>, { merge: false }>();
+        if (active && !error) setLiveClasses(new Map((data ?? []).map(row => [
+          row.class_id, row.live_start_snapshots?.finished_at ? 'finished' : 'live',
+        ])));
+      } finally {
+        refreshing = false;
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 15000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [classIds, showLiveResults]);
+
   const dayDocuments = documents.filter(doc => doc.eventId === eventId && doc.eventDate === date && !isGeneralDocumentType(doc.type) && (showResults || doc.type !== 'RESULT'));
   const unassigned = arenaId ? [] : dayDocuments.filter(doc => !doc.classId);
 
@@ -69,6 +87,8 @@ export function DayProgram({ eventId, date, arenaId, onOpenStartList, onOpenList
     const results = showResults ? publishedResults(entry.id, resultHeads, resultVersions) : undefined;
     const participantCount = startParticipantCount(list, entry.participantCount);
     const hasParticipants = typeof participantCount === 'number';
+    const liveStatus = liveClasses.get(entry.id);
+    const liveLabel = liveStatus === 'finished' ? 'Resultados provisorios' : 'En vivo';
 
     return (
       <article key={entry.id} className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-5 shadow-2xs">
@@ -94,7 +114,14 @@ export function DayProgram({ eventId, date, arenaId, onOpenStartList, onOpenList
             {list && <a href={`#start-list/${entry.id}`} onClick={e => {
               if (onOpenStartList && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpenStartList(entry.id); }
             }} className="inline-flex items-center gap-2 min-h-11 px-3 py-2 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-xs font-bold text-[#123E59]"><Bell className="w-4 h-4" />Listado</a>}
-            {showLiveResults && !publishedResults(entry.id, resultHeads, resultVersions) && !attached.some(doc => doc.type === 'RESULT') && liveClasses.has(entry.id) && (events.find(event => event.id === eventId)?.discipline || 'jumping') === 'jumping' && <a href={`#live-results/${entry.id}`} onClick={e=>{if(onOpenLiveResults && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey){e.preventDefault();onOpenLiveResults(entry.id);}}} aria-label="Resultados en vivo" title="Resultados en vivo" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#A61E4D] px-3 py-2 text-xs font-bold text-white hover:bg-[#85163c]"><Award aria-hidden="true" className="size-5 shrink-0" />En vivo</a>}
+            {showLiveResults && liveStatus && !publishedResults(entry.id, resultHeads, resultVersions) && !documents.some(doc => doc.eventId === eventId && doc.eventDate === date && doc.classId === entry.id && doc.type === 'RESULT') && (events.find(event => event.id === eventId)?.discipline || 'jumping') === 'jumping' && (
+              <a href={`#live-results/${entry.id}`} onClick={e => {
+                if (onOpenLiveResults && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpenLiveResults(entry.id); }
+              }} aria-label={liveStatus === 'finished' ? liveLabel : 'Resultados en vivo'}
+                className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold ${liveStatus === 'finished' ? 'border border-neutral-200 bg-white text-[#123E59] hover:bg-neutral-100' : 'bg-[#A61E4D] text-white hover:bg-[#85163c]'}`}>
+                <Award aria-hidden="true" className="size-5 shrink-0" />{liveLabel}
+              </a>
+            )}
             {results && <a href={`#results/${entry.id}`} className="inline-flex items-center gap-2 min-h-11 px-3 py-2 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-xs font-bold text-[#123E59]"><Award className="w-4 h-4" />Resultados</a>}
             {attached.filter(doc => (!list || doc.type !== 'START_LIST') && (!results || doc.type !== 'RESULT')).map(action)}
           </div>

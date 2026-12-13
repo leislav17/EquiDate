@@ -1,3 +1,4 @@
+import { PublicListZoom } from './PublicListZoom';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowLeft, Award, Download, Search } from 'lucide-react';
@@ -135,7 +136,7 @@ export function ResultsView({ classId }: { classId: string }) {
   const downloadUrl = pdf ? `${pdf.fileUrl}${pdf.fileUrl.includes('?') ? '&' : '?'}download=${encodeURIComponent(`Resultados-${entry?.number || classId}.pdf`)}` : '';
   return <section aria-label="Resultados de la prueba" className="min-h-[calc(100vh-64px)] bg-white py-5 sm:py-6"><div className="equidate-container">
     <button onClick={close} className="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-[#123E59]"><ArrowLeft size={18} />Volver al concurso</button>
-    {resultsError ? <div role="alert" className="py-8">{resultsError}<button onClick={() => void refreshData()} className="ml-2 underline min-h-11">Reintentar</button></div> : !entry || !result ? <p className="py-8">Estos resultados no están publicados.</p> : <>
+    {resultsError ? <div role="alert" className="py-8">{resultsError}<button onClick={() => void refreshData()} className="ml-2 underline min-h-11">Reintentar</button></div> : !entry || !result ? <p className="py-8">Estos resultados no están publicados.</p> : <PublicListZoom>
       <p className="text-sm text-neutral-500 mt-6 break-words">{events.find(e => e.id === entry.eventId)?.name} · {entry.date.split('-').reverse().join('/')} · {arenas.find(a => a.id === entry.arenaId)?.name}</p>
       <div className="flex items-start justify-between gap-3 mt-2"><div className="min-w-0"><p className="text-xs font-bold uppercase text-[#A61E4D]">Prueba {entry.number}</p><h1 className="font-display text-2xl sm:text-3xl font-bold text-[#123E59] break-words">{entry.name}</h1></div>
         {pdf && <a href={downloadUrl} download aria-label="Descargar resultados en PDF" title="Descargar resultados en PDF" className="min-w-11 min-h-11 shrink-0 flex items-center justify-center rounded-lg border text-[#123E59]"><Download size={20} /></a>}
@@ -146,7 +147,7 @@ export function ResultsView({ classId }: { classId: string }) {
       <ResultRows entries={rows} columns={result.columns} plaqueContext={eventName ? { eventName, className: entry.name, classNumber: entry.number } : undefined} />
       {!result.entries.length && <p className="py-8 text-neutral-500">Resultados publicados sin participantes.</p>}
       {!!result.entries.length && !rows.length && <p className="py-8 text-neutral-500">No hay coincidencias.</p>}
-    </>}
+    </PublicListZoom>}
     <SponsorSection
       slot="listings_footer"
       eventId={entry?.eventId}

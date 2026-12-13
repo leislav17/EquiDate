@@ -1,0 +1,36 @@
+.public-list-text {
+  min-width: 0;
+  max-width: 100%;
+}
+.public-list-text[data-large] .public-live-marks {
+  min-width: 13rem;
+}
+.public-list-text[data-large] .public-live-marks[data-two-phases] {
+  min-width: 17rem;
+}
+.public-list-zoom-clearance { min-height: 64px; }
+.public-list-zoom-controls {
+  position: fixed;
+  z-index: 30;
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #d3dbe1;
+  border-radius: 12px;
+  background: #fff;
+  color: #123e59;
+  box-shadow: 0 2px 8px #123e591a;
+}
+.public-list-zoom-controls button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+}
+.public-list-zoom-controls button:not(:disabled):hover { background: #edf3f7; }
+.public-list-zoom-controls button:disabled { opacity: .4; }
+.public-list-zoom-controls button:focus-visible { outline: 2px solid #123e59; outline-offset: -3px; }

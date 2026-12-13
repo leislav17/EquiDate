@@ -1,3 +1,4 @@
+import { PublicListZoom } from './PublicListZoom';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { useState } from 'react';
 import { ArrowLeft, Bell, Download, Search } from 'lucide-react';
@@ -46,7 +47,7 @@ export function StartListView({ classId, onBack, embedded = false, desktopMetada
     <div className={embedded ? '@container' : 'equidate-container @container'}>
       <button onClick={close} className="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-[#123E59]"><ArrowLeft size={18} />{embedded ? 'Volver a las pruebas de la jornada' : 'Volver al concurso'}</button>
       <div className={embedded ? '' : 'mt-4 bg-white border border-neutral-200/80 rounded-2xl p-4 sm:p-6 shadow-xs'}>
-      {startListsError ? <div role="alert" className="py-8">{startListsError}<button className="underline ml-2 min-h-11" onClick={() => void refreshData()}>Reintentar</button></div> : !entry || !list ? <p className="py-8">Este listado no está publicado.</p> : <>
+      {startListsError ? <div role="alert" className="py-8">{startListsError}<button className="underline ml-2 min-h-11" onClick={() => void refreshData()}>Reintentar</button></div> : !entry || !list ? <p className="py-8">Este listado no está publicado.</p> : <PublicListZoom>
         <p className={`text-sm text-neutral-500 mt-6 break-words ${desktopMetadataBelowVideo ? 'lg:hidden' : ''}`}>{events.find(e => e.id === entry.eventId)?.name} · {entry.date.split('-').reverse().join('/')} · {arenas.find(a => a.id === entry.arenaId)?.name}</p>
         <div className="flex items-start justify-between gap-3 mt-2">
           <div className={`min-w-0 ${desktopMetadataBelowVideo ? 'lg:hidden' : ''}`}><p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry.number}</p><Heading className="font-display text-2xl sm:text-3xl font-bold text-[#123E59] break-words">{entry.name}</Heading></div>
@@ -58,7 +59,7 @@ export function StartListView({ classId, onBack, embedded = false, desktopMetada
         <StartListRows entries={rows} showTime={showTime} />
         {!list.entries.length && <p className="py-8 text-neutral-500">Listado publicado sin participantes.</p>}
         {!!list.entries.length && !rows.length && <p className="py-8 text-neutral-500">No hay coincidencias.</p>}
-      </>}
+      </PublicListZoom>}
       </div>
       {!embedded && (
         <SponsorSection

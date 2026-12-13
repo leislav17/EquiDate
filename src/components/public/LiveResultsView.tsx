@@ -1,3 +1,4 @@
+import { PublicListZoom } from './PublicListZoom';
 import { liveViewReader } from '../../lib/liveViewRevision';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import React, { useEffect, useState } from 'react';
@@ -98,7 +99,7 @@ function ResultsRows({ rows, labels, twoPhases, current, qualifiedKeys, timeOnly
   qualifiedKeys?: Set<string>;
 }) {
   return <div className="mt-2 w-full min-w-0 overflow-x-auto">
-    <table className="w-full table-fixed border-separate border-spacing-0 text-left text-sm">
+    <table data-two-phases={twoPhases||undefined} className="public-live-marks w-full table-fixed border-separate border-spacing-0 text-left text-sm">
       <colgroup><col className={timeOnly ? 'w-[68%]' : twoPhases ? 'w-[42%]' : 'w-[56%]'}/><col/>{!timeOnly && <col/>}{twoPhases && <><col/><col/></>}</colgroup>
       <thead className="bg-[#123E59] text-white text-[9px] sm:text-xs uppercase font-semibold">
         {timeOnly ? <tr>
@@ -258,7 +259,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
             + new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(seconds) + ' s'
           ).join(' · ')}
         </p>}
-        {results && snap ? <div className="mt-5 space-y-4">
+        {results && snap ? <PublicListZoom><div className="mt-5 space-y-4">
           <button type="button" onClick={shareLiveLink} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm font-bold text-[#123E59]">
             <Link2 size={16} aria-hidden="true"/>Compartir
           </button>
@@ -298,7 +299,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
           {otherPending.length > 0 && <section className={card}><h2 className={heading}>Resultados pendientes</h2>
             <ResultsRows rows={otherPending} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC}/>
           </section>}
-        </div> : <p className="py-6 text-sm text-neutral-600" role={state.status==='error'?'alert':'status'}>{
+        </div></PublicListZoom> : <p className="py-6 text-sm text-neutral-600" role={state.status==='error'?'alert':'status'}>{
           state.status==='loading'?'Consultando resultados…':state.status==='official'?'Los resultados oficiales ya están disponibles en el programa del concurso.':
           state.status==='error'?'No se pudieron consultar las marcas. Reintentando…':'Los resultados en vivo no están disponibles para esta prueba.'
         }</p>}

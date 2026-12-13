@@ -61,8 +61,8 @@ function HomeScreenShortcut() {
       ]
     : [
         { Icon: EllipsisVertical, text: 'Tocá los tres puntos' },
-        { Icon: SquarePlus, text: 'Elegí Instalar y crear acceso directo' },
-        { Icon: Check, text: 'Tocá Crear acceso directo y agregalo' },
+        { Icon: SquarePlus, text: 'Buscá «Instalar» o «Crear acceso directo»' },
+        { Icon: Check, text: 'Confirmá para agregar EquiDate' },
       ];
 
   return (
@@ -70,7 +70,7 @@ function HomeScreenShortcut() {
       <div className="-mt-3 mb-3">
         <button type="button" aria-haspopup="dialog"
           onClick={() => dialogRef.current?.showModal()}
-          className="inline-flex min-h-11 items-center gap-2 rounded-md px-1.5 text-xs font-medium text-neutral-600 hover:text-[#123E59] hover:underline focus-visible:outline-2 focus-visible:outline-[#123E59]">
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#123E59] px-3 text-xs font-bold text-white hover:bg-[#0e3247] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#123E59]">
           <SquarePlus className="size-4 shrink-0" aria-hidden="true" />
           Agregar a pantalla de inicio
         </button>
@@ -80,7 +80,7 @@ function HomeScreenShortcut() {
         <div aria-hidden="true" className="mx-auto mb-4 h-1 w-11 rounded-full bg-slate-200" />
         <div className="flex items-start justify-between gap-3">
           <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#123E59]">
-            <img src="/equidate-symbol.png" alt="" className="size-11 object-contain" />
+            <img src="/equidate-icon-192.png" alt="" className="size-12 rounded-xl" />
           </div>
           <button type="button" aria-label="Cerrar guía" onClick={() => dialogRef.current?.close()}
             className="inline-flex size-11 items-center justify-center rounded-full text-neutral-600 hover:bg-slate-100">

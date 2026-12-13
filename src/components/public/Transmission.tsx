@@ -61,7 +61,7 @@ function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: s
   const multiple = arenas.filter(item => item.eventId === day.eventId).length > 1;
   const agendaTitle = 'Pruebas de la jornada' + (multiple && arena ? ' · ' + arena.name : '');
 
-  return <div className="w-full mx-auto lg:max-w-[85rem] lg:px-8 lg:pt-4 lg:pb-5 lg:flex-1 lg:min-h-0 lg:grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-x-6 lg:gap-y-4">
+  return <div className="w-full mx-auto lg:max-w-[94rem] lg:px-8 lg:pt-4 lg:pb-5 lg:flex-1 lg:min-h-0 lg:grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-x-6 lg:gap-y-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] xl:gap-x-7">
     <div className="px-4 sm:px-6 lg:px-0 pt-3 pb-4 lg:py-0 lg:col-start-1 lg:row-start-1 min-w-0">
       <button onClick={() => { setSelectedEventId(day.eventId); setActiveView('public'); }}
         className="flex items-center gap-2 min-h-11 text-sm font-bold text-[#123E59] mb-1">

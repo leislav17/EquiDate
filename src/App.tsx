@@ -143,7 +143,7 @@ const AppContent: React.FC = () => {
       <footer className={`mt-auto py-6 border-t border-neutral-200/80 text-center text-xs text-neutral-400 ${transmissionId ? 'lg:hidden' : ''}`}>
         <div className="equidate-container flex items-center justify-center">
           <p className="font-semibold text-neutral-600">
-            EquiDate · Calendario de eventos hípicos
+            EquiDate · Toda la información de tus concursos en un solo lugar
           </p>
         </div>
       </footer>

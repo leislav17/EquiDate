@@ -13,7 +13,9 @@ import type { ManualEntry } from '../../utils/liveMatches';
 import { liveQualifiedKeys, readQualificationLimits, type QualificationLimits } from '../../utils/liveQualificationLimits';
 import type { LiveTimeLimits } from '../../utils/liveTimeLimits';
 import { liveStandings, liveStatusLabels, type LiveOutcome, type LiveScore, type StandingsEntry } from '../../utils/liveStandings';
+import { ClassViewSelector, type OpenClassView } from './ClassViewSelector';
 import { LiveTrackStatus } from './LiveTrackStatus';
+import { publishedResults } from '../../utils/results';
 import { SponsorSection } from './SponsorSection';
 
 type Snapshot = {
@@ -81,18 +83,13 @@ async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecon
 function CurrentPairCard({ pair }: { pair: StandingsEntry }) {
   const category = competitionCategoryLabel(pair.category);
   const club = pair.club?.trim();
-  return <section aria-label="En pista" className="min-w-0 rounded-xl border border-[#ead5dc] border-l-4 border-l-[#A61E4D] bg-[#fcf3f5] px-4 py-4 shadow-[0_7px_18px_rgba(19,47,64,0.19)] [overflow-wrap:anywhere] sm:px-5">
-    <div aria-live="polite" aria-atomic="true">
-      <h2 className="inline-flex items-center gap-2 rounded-full bg-[#f2dce4] px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-[#8d1941]">
-        <span className="size-2 shrink-0 rounded-full bg-[#A61E4D]" aria-hidden="true" />En pista
-      </h2>
-      <p className="mt-2.5 text-base leading-tight font-extrabold uppercase text-[#123E59] sm:text-lg">{pair.rider}</p>
-      <p className="mt-1 text-sm leading-snug font-bold uppercase italic text-neutral-600 sm:text-base">{pair.horse}</p>
-      {(category || club) && <p className="mt-1.5 text-xs leading-snug uppercase tracking-wide text-neutral-600 sm:text-sm">
-        {category}{category && club && ' · '}{club}
-      </p>}
-    </div>
-  </section>;
+  return <LiveTrackStatus title="En pista">
+    <p className="mt-2.5 text-base leading-tight font-extrabold uppercase text-[#123E59] sm:text-lg">{pair.rider}</p>
+    <p className="mt-1 text-sm leading-snug font-bold uppercase italic text-neutral-600 sm:text-base">{pair.horse}</p>
+    {(category || club) && <p className="mt-1.5 text-xs leading-snug uppercase tracking-wide text-neutral-600 sm:text-sm">
+      {category}{category && club && ' · '}{club}
+    </p>}
+  </LiveTrackStatus>;
 }
 
 const valueCell = 'px-0.5 py-5 border-b border-neutral-200 align-top text-center tabular-nums text-xs sm:text-sm break-words';
@@ -156,8 +153,8 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly }: {
   </div>;
 }
 
-export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?:()=>void;hideBack?:boolean}> = ({classId,embedded=false,onBack,hideBack=false}) => {
-  const {classes,events,setSelectedEventId}=useEquestrian();
+export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?:()=>void;hideBack?:boolean;onOpenClassView?:OpenClassView}> = ({classId,embedded=false,onBack,hideBack=false,onOpenClassView}) => {
+  const {classes,events,documents,resultHeads,resultVersions,refreshData,setSelectedEventId}=useEquestrian();
   const entry=classes.find(c=>c.id===classId);
   const { jumpOff, qualifiedSecond } = liveParts(entry ?? {});
   const doubleRound = qualifiedSecond && !jumpOff;
@@ -246,6 +243,13 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
     };
   }, [classId, qualifiedSecond, doubleRound]);
 
+  const officialInCatalog = !!publishedResults(classId, resultHeads, resultVersions)
+    || documents.some(doc => doc.classId === classId && doc.type === 'RESULT');
+  const needsOfficialRefresh = state.status === 'official' && !officialInCatalog;
+  useEffect(() => {
+    if (needsOfficialRefresh) void refreshData();
+  }, [needsOfficialRefresh, refreshData]);
+
   const snap=state.status==='live' ? state.snapshot : null;
   const results=snap ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits,{rankDoubleRound:true,doubleRoundOrder:snap.doubleRoundOrder}) : null;
   const secondOutcomes = new Set(snap?.outcomes.filter(row => row.part === 2).map(row => row.entry_key));
@@ -258,6 +262,10 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
   const waitingKeys = new Set(waitingSecond.map(row=>row.key));
   const otherPending = [...waitingSecond, ...(results?.pending.filter(row=>!waitingKeys.has(row.key)) ?? [])];
   const qualifiedKeys = liveQualifiedKeys(qualificationResults?.groups ?? [], snap?.qualificationLimits ?? {});
+  const hasResults = !!results && (results.secondRoundOrder.length > 0 || results.groups.some(group =>
+    group.ranked.length + group.waiting.length + group.initial.length + group.terminal.length > 0));
+  const trackStatus = snap?.finishedAt ? 'Prueba terminada' : snap?.stopped ? 'Prueba detenida'
+    : snap?.maintenance ? 'Acondicionamiento de pista' : null;
   const card='rounded-xl border border-neutral-200 px-3 py-4 sm:px-5';
   const heading='font-display text-lg font-extrabold text-[#123E59]';
   return <section className={embedded ? 'bg-white rounded-2xl border border-neutral-200 p-4 sm:p-6' : 'min-h-[calc(100vh-64px)] bg-[#f4f6f8] py-5'}>
@@ -266,7 +274,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
       <div className={embedded ? (hideBack ? '' : 'mt-4') : 'mt-4 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6'}>
         <p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry?.number}</p>
         <h1 className="font-display text-2xl font-bold text-[#123E59] break-words">{entry?.name || 'Resultados en vivo'}</h1>
-        <p className="mt-2 text-sm font-bold text-[#A61E4D]">Resultados provisorios · No oficiales{snap?.finishedAt && <> · <span>Prueba terminada</span></>}</p>
+        <p className="mt-2 text-sm font-bold text-[#A61E4D]">Resultados provisorios · No oficiales</p>
         {refreshFailed && snap && <p className="mt-2 text-sm text-neutral-600" role="status">No se pudo actualizar. Mostrando los últimos resultados recibidos.</p>}
         {!!results?.optimalTimes.length && <p className="mt-1 text-sm font-semibold text-[#123E59]">
           Tiempo óptimo: {results.optimalTimes.map(({group, seconds}) =>
@@ -274,14 +282,17 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
             + new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(seconds) + ' s'
           ).join(' · ')}
         </p>}
-        {results && snap ? <PublicListZoom><div className="mt-5 space-y-4">
-          <button type="button" onClick={shareLiveLink} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm font-bold text-[#123E59]">
+        {(snap || state.status === 'official') && <div className="mt-5 flex flex-wrap items-center gap-2">
+          <ClassViewSelector classId={classId} current="live-results"
+            live={state.status === 'official' ? 'official' : snap?.finishedAt ? 'finished' : 'live'} onOpen={onOpenClassView} />
+          {snap && <button type="button" onClick={shareLiveLink} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm font-bold text-[#123E59]">
             <Link2 size={16} aria-hidden="true"/>Compartir
-          </button>
-          <span className="ml-2 text-sm text-neutral-700" role="status">{copiedClass === classId ? 'Enlace copiado' : ''}</span>
-          {!snap.finishedAt && (snap.maintenance
-            ? <LiveTrackStatus maintenance={true} stopped={snap.stopped} />
-            : snap.current && <CurrentPairCard pair={snap.current} />)}
+          </button>}
+          {copiedClass === classId && <span className="text-sm text-neutral-700" role="status">Enlace copiado</span>}
+        </div>}
+        {results && snap ? <PublicListZoom><div className="mt-4 space-y-4">
+          {trackStatus ? hasResults && <LiveTrackStatus title={trackStatus} />
+            : snap.current && <CurrentPairCard pair={snap.current} />}
           <section className={card}><h2 className={heading}>Clasificación provisoria</h2>
             {results.isTod && <p className="text-sm text-neutral-600">{results.todUsesOptimal
               ? 'Orden provisorio por faltas y cercanía al tiempo óptimo cuando está disponible.'

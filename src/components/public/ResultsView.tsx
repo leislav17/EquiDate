@@ -1,3 +1,5 @@
+import { ClassViewSelector, type OpenClassView } from './ClassViewSelector';
+import { DocumentViewer } from '../viewer/DocumentViewer';
 import { PublicListZoom } from './PublicListZoom';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
@@ -118,7 +120,7 @@ function JumpingResultRows({ entries, columns: sourceColumns, plaqueContext }: {
     </div>}
   </div>;
 }
-export function ResultsView({ classId }: { classId: string }) {
+export function ResultsView({ classId, embedded = false, onOpenClassView }: { classId: string; embedded?: boolean; onOpenClassView?: OpenClassView }) {
   const { classes, arenas, events, resultHeads, resultVersions, documents, resultsError, refreshData, setSelectedEventId } = useEquestrian();
   const [search, setSearch] = useState('');
   const canonicalNames = useCanonicalRiderNames();
@@ -126,6 +128,7 @@ export function ResultsView({ classId }: { classId: string }) {
   const eventName = events.find(e => e.id === entry?.eventId)?.name;
   const result = publishedResults(classId, resultHeads, resultVersions);
   const pdf = resultPdf(documents, classId);
+  const resultDoc = documents.find(doc => doc.classId === classId && doc.type === 'RESULT');
   const query = search.trim().toLocaleLowerCase();
   const rows = result?.entries.flatMap(row => {
     const rider = canonicalNames.get(`result:${result.id}:${row.position}`) ?? row.rider;
@@ -134,13 +137,17 @@ export function ResultsView({ classId }: { classId: string }) {
   }) || [];
   const close = () => setSelectedEventId(entry?.eventId || null);
   const downloadUrl = pdf ? `${pdf.fileUrl}${pdf.fileUrl.includes('?') ? '&' : '?'}download=${encodeURIComponent(`Resultados-${entry?.number || classId}.pdf`)}` : '';
-  return <section aria-label="Resultados de la prueba" className="min-h-[calc(100vh-64px)] bg-white py-5 sm:py-6"><div className="equidate-container">
-    <button onClick={close} className="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-[#123E59]"><ArrowLeft size={18} />Volver al concurso</button>
-    {resultsError ? <div role="alert" className="py-8">{resultsError}<button onClick={() => void refreshData()} className="ml-2 underline min-h-11">Reintentar</button></div> : !entry || !result ? <p className="py-8">Estos resultados no están publicados.</p> : <PublicListZoom>
-      <p className="text-sm text-neutral-500 mt-6 break-words">{events.find(e => e.id === entry.eventId)?.name} · {entry.date.split('-').reverse().join('/')} · {arenas.find(a => a.id === entry.arenaId)?.name}</p>
+  return <section aria-label="Resultados de la prueba" className={embedded ? 'rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6' : 'min-h-[calc(100vh-64px)] bg-white py-5 sm:py-6'}><div className={embedded ? 'min-w-0' : 'equidate-container'}>
+    {!embedded && <button onClick={close} className="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-[#123E59]"><ArrowLeft size={18} />Volver al concurso</button>}
+    {resultsError ? <div role="alert" className="py-8">{resultsError}<button onClick={() => void refreshData()} className="ml-2 underline min-h-11">Reintentar</button></div> : !entry || (!result && !resultDoc) ? <p className="py-8">Estos resultados no están publicados.</p> : !result && resultDoc ? <>
+      <div className="my-4"><ClassViewSelector classId={classId} current="results" onOpen={onOpenClassView} /></div>
+      <DocumentViewer document={resultDoc} mode="inline" />
+    </> : result && <PublicListZoom>
+      {!embedded && <p className="text-sm text-neutral-500 mt-6 break-words">{events.find(e => e.id === entry.eventId)?.name} · {entry.date.split('-').reverse().join('/')} · {arenas.find(a => a.id === entry.arenaId)?.name}</p>}
       <div className="flex items-start justify-between gap-3 mt-2"><div className="min-w-0"><p className="text-xs font-bold uppercase text-[#A61E4D]">Prueba {entry.number}</p><h1 className="font-display text-2xl sm:text-3xl font-bold text-[#123E59] break-words">{entry.name}</h1></div>
         {pdf && <a href={downloadUrl} download aria-label="Descargar resultados en PDF" title="Descargar resultados en PDF" className="min-w-11 min-h-11 shrink-0 flex items-center justify-center rounded-lg border text-[#123E59]"><Download size={20} /></a>}
       </div>
+      <div className="mt-4 empty:hidden"><ClassViewSelector classId={classId} current="results" onOpen={onOpenClassView} /></div>
       <ResultDetailsPanel details={result.details} />
       <h2 className="font-semibold mt-5">Resultados <span className="font-normal text-neutral-500">· {result.entries.length} participantes</span></h2>
       <label className="flex items-center gap-2 border border-neutral-200 rounded-lg px-3 mt-5 mb-3"><Search size={18} className="text-neutral-400" /><input aria-label="Buscar en resultados" placeholder="Buscar jinete, caballo o club" className="min-h-11 w-full min-w-0 bg-transparent text-sm" value={search} onChange={e => setSearch(e.target.value)} /></label>
@@ -148,10 +155,10 @@ export function ResultsView({ classId }: { classId: string }) {
       {!result.entries.length && <p className="py-8 text-neutral-500">Resultados publicados sin participantes.</p>}
       {!!result.entries.length && !rows.length && <p className="py-8 text-neutral-500">No hay coincidencias.</p>}
     </PublicListZoom>}
-    <SponsorSection
+    {!embedded && <SponsorSection
       slot="listings_footer"
       eventId={entry?.eventId}
       hideGlobalSponsors={events.find(e => e.id === entry?.eventId)?.hideGlobalSponsors}
-    />
+    />}
   </div></section>;
 }

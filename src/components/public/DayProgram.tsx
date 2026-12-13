@@ -10,12 +10,13 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { TransmissionButton } from './TransmissionButton';
 
-export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStartList, onOpenListDocument, onOpenLiveResults, showResults = true, showLiveResults = showResults }: {
+export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStartList, onOpenListDocument, onOpenLiveResults, onOpenResults, showResults = true, showLiveResults = showResults }: {
   eventId: string; date: string; arenaId?: string;
   transmissionDay?: CompetitionDay;
   onOpenStartList?: (classId: string) => void;
   onOpenListDocument?: (document: DocumentItem) => void;
   onOpenLiveResults?: (classId: string) => void;
+  onOpenResults?: (classId: string) => void;
   showResults?: boolean;
   showLiveResults?: boolean;
 }) {
@@ -72,17 +73,24 @@ export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStar
 
   const totalClassesCount = allDayClasses.length;
 
-  const action = (doc: DocumentItem) => (
-    <button
+  const action = (doc: DocumentItem) => {
+    const label = documentTypeLabel(doc.type);
+    const icon = doc.type === 'RESULT' ? <Award className="w-4 h-4 shrink-0" /> : <Bell className="w-4 h-4 shrink-0" />;
+    const className = "inline-flex items-center gap-2 min-h-11 max-w-full px-3 py-2 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-xs font-bold text-[#123E59] text-left cursor-pointer";
+    if (doc.classId && (doc.type === 'START_LIST' || doc.type === 'RESULT')) return <a
+      key={doc.id} title={doc.name} href={`#${doc.type === 'RESULT' ? 'results' : 'start-list'}/${doc.classId}`}
+      className={className}
+      onClick={e => {
+        if (onOpenListDocument && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpenListDocument(doc); }
+      }}
+    >{icon}<span className="break-words">{label}</span></a>;
+    return <button
       key={doc.id}
       title={doc.name}
-      onClick={() => doc.type === 'START_LIST' && onOpenListDocument ? onOpenListDocument(doc) : setViewingDocumentId(doc.id)}
-      className="inline-flex items-center gap-2 min-h-11 max-w-full px-3 py-2 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-xs font-bold text-[#123E59] text-left cursor-pointer"
-    >
-      {doc.type === 'RESULT' ? <Award className="w-4 h-4 shrink-0" /> : <Bell className="w-4 h-4 shrink-0" />}
-      <span className="break-words">{documentTypeLabel(doc.type)}</span>
-    </button>
-  );
+      onClick={() => setViewingDocumentId(doc.id)}
+      className={className}
+    >{icon}<span className="break-words">{label}</span></button>;
+  };
 
   const renderClassCard = (entry: typeof classes[0]) => {
     const attached = dayDocuments.filter(doc => doc.classId === entry.id);
@@ -128,7 +136,9 @@ export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStar
                 <Award aria-hidden="true" className="size-5 shrink-0" />{liveLabel}
               </a>
             )}
-            {results && <a href={`#results/${entry.id}`} className="inline-flex items-center gap-2 min-h-11 px-3 py-2 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-xs font-bold text-[#123E59]"><Award className="w-4 h-4" />Resultados</a>}
+            {results && <a href={`#results/${entry.id}`} onClick={e => {
+              if (onOpenResults && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpenResults(entry.id); }
+            }} className="inline-flex items-center gap-2 min-h-11 px-3 py-2 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-xs font-bold text-[#123E59]"><Award className="w-4 h-4" />Resultados</a>}
             {attached.filter(doc => (!list || doc.type !== 'START_LIST') && (!results || doc.type !== 'RESULT')).map(action)}
           </div>
           {hasParticipants && (

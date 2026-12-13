@@ -7,13 +7,15 @@ import { getYouTubeId, sortArenas } from '../../utils/schedule';
 import { useSessionListSelection } from '../../hooks/useNavigationSession';
 import { DayProgram } from './DayProgram';
 import { StartListView } from './StartListView';
+import { ResultsView } from './ResultsView';
+import type { ClassView } from './ClassViewSelector';
 import { LiveResultsView } from './LiveResultsView';
 import { DocumentViewer } from '../viewer/DocumentViewer';
 import { useTransmissionLabel } from './TransmissionButton';
 
 function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: string; youtubeUrl: string }) {
   const { arenas, streams, classes, documents, getEventById, setSelectedEventId, setActiveView } = useEquestrian();
-  const [selectedList, setSelectedList] = useSessionListSelection(`event:${day.eventId}:player:${day.id}:${arenaId || 'primary'}`, selection => selection.kind === 'structured' || selection.kind === 'live-results'
+  const [selectedList, setSelectedList] = useSessionListSelection(`event:${day.eventId}:player:${day.id}:${arenaId || 'primary'}`, selection => selection.kind !== 'document'
     ? classes.some(c => c.id === selection.id && c.eventId === day.eventId && c.date === day.date && (!arenaId || c.arenaId === arenaId))
     : documents.some(d => d.id === selection.id && d.eventId === day.eventId && d.eventDate === day.date));
   const restoredSelection = useRef(true);
@@ -32,6 +34,10 @@ function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: s
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     }
   }, [selectedList]);
+  const openClassView = (view: ClassView) => {
+    if (selectedList && selectedList.kind !== 'document')
+      setSelectedList({ kind: view === 'start-list' ? 'structured' : view, id: selectedList.id });
+  };
   const selectedDocument = selectedList?.kind === 'document' ? documents.find(doc => doc.id === selectedList.id && doc.eventId === day.eventId && doc.eventDate === day.date) : undefined;
   const event = getEventById(day.eventId);
   const label = useTransmissionLabel(day);
@@ -85,14 +91,17 @@ function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: s
         : <h2 className="mb-3 shrink-0 font-display text-xl font-bold text-[#123E59] break-words">{agendaTitle}</h2>}
       <div ref={panelRef} role="region" aria-label={selectedList ? 'Detalle de la prueba' : agendaTitle} tabIndex={0}
         className="min-w-0 lg:min-h-0 lg:overflow-y-auto lg:overscroll-y-contain lg:[scrollbar-gutter:stable]">
-        {selectedList?.kind === 'structured' ? <StartListView key={selectedList.id} classId={selectedList.id} embedded hideBack />
-          : selectedList?.kind === 'live-results' ? <LiveResultsView key={selectedList.id} classId={selectedList.id} embedded hideBack />
+        {selectedList?.kind === 'structured' ? <StartListView key={selectedList.id} classId={selectedList.id} embedded hideBack onOpenClassView={openClassView} />
+          : selectedList?.kind === 'live-results' ? <LiveResultsView key={selectedList.id} classId={selectedList.id} embedded hideBack onOpenClassView={openClassView} />
+          : selectedList?.kind === 'results' ? <ResultsView key={selectedList.id} classId={selectedList.id} embedded onOpenClassView={openClassView} />
           : selectedList?.kind === 'document' ? <section aria-label="Listado de la prueba" className="space-y-3">
             {selectedDocument ? <DocumentViewer document={selectedDocument} mode="inline" /> : <p>Este listado ya no está disponible.</p>}
-          </section> : <DayProgram eventId={day.eventId} date={day.date} arenaId={arenaId} showResults={false} showLiveResults
+          </section> : <DayProgram eventId={day.eventId} date={day.date} arenaId={arenaId} showLiveResults
               onOpenStartList={id => setSelectedList({ kind: 'structured', id })}
               onOpenLiveResults={id => setSelectedList({kind:'live-results',id})}
-              onOpenListDocument={doc => setSelectedList({ kind: 'document', id: doc.id })} />}
+              onOpenResults={id => setSelectedList({ kind: 'results', id })}
+              onOpenListDocument={doc => setSelectedList(doc.classId && doc.type === 'START_LIST' ? { kind: 'structured', id: doc.classId }
+                : doc.classId && doc.type === 'RESULT' ? { kind: 'results', id: doc.classId } : { kind: 'document', id: doc.id })} />}
       </div>
     </section>
   </div>;

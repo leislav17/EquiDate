@@ -6,15 +6,17 @@ import { build } from 'esbuild';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-test('public track banner replaces the binomio during maintenance and restores it afterward', async () => {
+test('public track states share the on-course card styling and render only their title', async () => {
   const built=await build({entryPoints:['src/components/public/LiveTrackStatus.tsx'],write:false,bundle:true,format:'esm',platform:'node',jsx:'automatic'});
   const { LiveTrackStatus }=await import('data:text/javascript;base64,'+Buffer.from(built.outputFiles[0].text).toString('base64'));
-  const current={rider:'Jinete de prueba',horse:'Caballo de prueba'};
-  const render=(maintenance:boolean)=>renderToStaticMarkup(createElement(LiveTrackStatus,{maintenance,current}));
-  assert.match(render(false),/En pista.*Jinete de prueba.*Caballo de prueba/);
-  assert.match(render(true),/Acondicionamiento de pista/);
-  assert.doesNotMatch(render(true),/Jinete de prueba|Caballo de prueba/);
-  assert.match(render(false),/En pista.*Jinete de prueba.*Caballo de prueba/);
+  const render=(title:string, children?:string)=>renderToStaticMarkup(createElement(LiveTrackStatus,{title},children));
+  assert.match(render('En pista','Jinete de prueba · Caballo de prueba'),/En pista.*Jinete de prueba.*Caballo de prueba/);
+  const style = (markup:string)=>markup.match(/<section[^>]*class="([^"]+)"/)?.[1];
+  for (const title of ['Acondicionamiento de pista', 'Prueba detenida', 'Prueba terminada']) {
+    const card = render(title);
+    assert.equal(style(card), style(render('En pista','binomio')));
+    assert.equal(card.replace(/<[^>]+>/g, ''), title);
+  }
 });
 
 test('only assigned active operators can set maintenance per live class; public sharing is respected', async () => {

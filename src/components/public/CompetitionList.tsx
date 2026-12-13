@@ -67,11 +67,11 @@ function HomeScreenShortcut() {
 
   return (
     <>
-      <div className="-mt-3 mb-3">
+      <div className="min-w-0 flex-1">
         <button type="button" aria-haspopup="dialog"
           onClick={() => dialogRef.current?.showModal()}
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#123E59] px-3 text-xs font-bold text-white hover:bg-[#0e3247] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#123E59]">
-          <SquarePlus className="size-4 shrink-0" aria-hidden="true" />
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#123E59] px-2 sm:px-3 text-left text-xs font-bold leading-tight text-white hover:bg-[#0e3247] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#123E59]">
+          <SquarePlus className="hidden size-4 shrink-0 min-[370px]:block" aria-hidden="true" />
           Agregar a pantalla de inicio
         </button>
       </div>
@@ -380,14 +380,6 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
     return { days, startingDayOfWeek, daysInMonth };
   }, [activeYear, calendarMonth, calendarEvents]);
 
-  // Formatted header string e.g. "PRÓXIMOS CONCURSOS", "OCTUBRE 2026" or "TODOS LOS MESES 2026"
-  const filterTitle =
-    selectedMonth === -2
-      ? 'PRÓXIMOS CONCURSOS'
-      : selectedMonth >= 0
-      ? `${MONTHS_FULL[selectedMonth].toUpperCase()} ${activeYear}`
-      : `TODOS LOS MESES ${activeYear}`;
-
   return (
     <div className="w-full bg-[#f4f6f8] min-h-[calc(100vh-64px)] pb-12">
       <div className="equidate-container py-5 sm:py-6">
@@ -583,7 +575,37 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
           </section>
         )}
 
-        <HomeScreenShortcut />
+        <div className="mb-4 flex items-center gap-2 sm:gap-4">
+          <HomeScreenShortcut />
+          <div role="group" aria-label="Vista de concursos" className="ml-auto flex shrink-0 items-center rounded-lg bg-neutral-200/90 p-0.5 font-bold">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              aria-pressed={viewMode === 'list'}
+              className={`flex items-center min-h-10 gap-1.5 px-2 sm:px-3 rounded-md transition-colors cursor-pointer whitespace-nowrap text-sm ${
+                viewMode === 'list'
+                  ? 'bg-[#123E59] text-white shadow-xs'
+                  : 'text-neutral-600 hover:text-neutral-900'
+              }`}
+            >
+              <ListIcon className="hidden size-4 min-[390px]:block" aria-hidden="true" />
+              <span>LISTA</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('calendar')}
+              aria-pressed={viewMode === 'calendar'}
+              className={`flex items-center min-h-10 gap-1.5 px-2 sm:px-3 rounded-md transition-colors cursor-pointer whitespace-nowrap text-sm ${
+                viewMode === 'calendar'
+                  ? 'bg-[#123E59] text-white shadow-xs'
+                  : 'text-neutral-600 hover:text-neutral-900'
+              }`}
+            >
+              <CalendarIcon className="hidden size-4 min-[390px]:block" aria-hidden="true" />
+              <span>CALENDARIO</span>
+            </button>
+          </div>
+        </div>
 
         {/* ======================================================== */}
         {/* 2. NUEVA SECCIÓN DE FILTROS COMPACTA (Inspirada en Longines) */}
@@ -685,46 +707,6 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
             </div>
           )}
         </section>
-
-        {/* ======================================================== */}
-        {/* 3. SELECTOR: LISTA | CALENDARIO (Debajo de los filtros)  */}
-        {/* ======================================================== */}
-        <div className="flex items-center justify-between gap-3 mb-4">
-          {/* Current filter heading */}
-          <div className="flex items-baseline gap-2 min-w-0">
-            <h3 className="font-display text-sm sm:text-base font-black text-[#123E59] tracking-tight truncate">
-              {filterTitle}
-            </h3>
-          </div>
-
-          {/* Compact View Switcher */}
-          <div className="flex items-center p-0.5 bg-neutral-200/90 rounded-lg text-xs font-bold shrink-0">
-            <button
-              type="button"
-              onClick={() => setViewMode('list')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap text-xs ${
-                viewMode === 'list'
-                  ? 'bg-[#123E59] text-white shadow-xs'
-                  : 'text-neutral-600 hover:text-neutral-900'
-              }`}
-            >
-              <ListIcon className="w-3.5 h-3.5" />
-              <span>LISTA</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('calendar')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap text-xs ${
-                viewMode === 'calendar'
-                  ? 'bg-[#123E59] text-white shadow-xs'
-                  : 'text-neutral-600 hover:text-neutral-900'
-              }`}
-            >
-              <CalendarIcon className="w-3.5 h-3.5" />
-              <span>CALENDARIO</span>
-            </button>
-          </div>
-        </div>
 
         {/* ======================================================== */}
         {/* 4. CARDS DE CONCURSOS O CALENDARIO                      */}

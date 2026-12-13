@@ -29,7 +29,6 @@ export const CompetitionDetail: React.FC = () => {
   const {
     days: competitionDays,
     classes,
-    streams,
     scheduleError,
     selectedEventId,
     setSelectedEventId,
@@ -57,28 +56,16 @@ export const CompetitionDetail: React.FC = () => {
     return allDocs.filter((d) => d.type === 'OTHER');
   }, [allDocs]);
 
-  // Generate days between startDate and endDate
+  // Only offer a day accordion once that day has a class in this competition.
   const days = useMemo(() => {
     if (!event) return [];
-    const dateList = getDaysBetween(event.startDate, event.endDate);
-    return dateList.map((dateStr) => {
-      const header = formatDayHeader(dateStr);
-      const startLists = allDocs.filter(
-        (d) => d.type === 'START_LIST' && d.eventDate === dateStr
-      );
-      const results = allDocs.filter(
-        (d) => d.type === 'RESULT' && d.eventDate === dateStr
-      );
-
-      return {
-        dateStr,
-        ...header,
-        startLists,
-        results,
-        hasContent: startLists.length > 0 || results.length > 0 || classes.some(entry => entry.eventId === event.id && entry.date === dateStr) || competitionDays.some(day => day.eventId === event.id && day.date === dateStr && (day.youtubeUrl || streams.some(stream => stream.dayId === day.id && stream.youtubeUrl)))
-      };
-    });
-  }, [event, allDocs, classes, competitionDays, streams]);
+    const scheduledDates = new Set(
+      classes.filter(entry => entry.eventId === event.id).map(entry => entry.date)
+    );
+    return getDaysBetween(event.startDate, event.endDate)
+      .filter(dateStr => scheduledDates.has(dateStr))
+      .map(dateStr => ({ dateStr, ...formatDayHeader(dateStr) }));
+  }, [event, classes]);
 
   const dayId = (date: string) => competitionDays.find(day => day.eventId === selectedEventId && day.date === date)?.id || `${selectedEventId}:${date}`;
   const { openDays, isInfoOpen, toggleDay, toggleInfo } = useCompetitionDisclosure(selectedEventId, days.map(day => dayId(day.dateStr)));

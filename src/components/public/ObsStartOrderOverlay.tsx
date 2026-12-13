@@ -1,3 +1,4 @@
+import { effectiveObsLogo, normalizeObsEventLogos } from '../../utils/obsEventLogos';
 import { liveViewReader } from '../../lib/liveViewRevision';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
@@ -113,10 +114,13 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
           const entries=obsStartRows((Array.isArray(joined)?joined[0]:joined)?.entries);
           if(!entries.length||!cls.data)return {status:'hidden'};
           const eventId=cls.data.event_id;
-          const [event,logo]=await Promise.all([
+          const [event,defaults]=await Promise.all([
             supabase.from('events').select('name').eq('id',eventId).eq('status','published').abortSignal(signal).maybeSingle(),
-            settings.data?.logo?resolveLogo(eventId,settings.data.logo,signal):null,
+            supabase.from('obs_event_logo_defaults').select('start_order').eq('event_id',eventId).abortSignal(signal).maybeSingle(),
           ]);
+          if(defaults.error)return {status:'error'};
+          const choice=effectiveObsLogo(settings.data?.logo,normalizeObsEventLogos(defaults.data).start_order);
+          const logo=choice?await resolveLogo(eventId,choice,signal):null;
           return event.data?{status:'ready',entries,title:settings.data?.class_title || cls.data.name?.trim() || '',eventName:settings.data?.event_title || event.data.name,logo}
             :{status:event.error?'error':'hidden'};
         });

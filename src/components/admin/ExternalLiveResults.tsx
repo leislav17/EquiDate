@@ -1,4 +1,6 @@
+import { obsEntryCategoryHint } from '../../utils/obsEntry';
 import { isLiveTrackState, liveTrackStateLabel, type LiveTrackState } from '../../utils/liveTrackState';
+import { ObsEventLogoControls } from './ObsEventLogoControls';
 import { ObsEntryControls } from './ObsEntryControls';
 import { LiveJumpOffPanel } from './LiveJumpOffPanel';
 import { liveJumpOffEntries } from '../../utils/liveJumpOffEntry';
@@ -27,6 +29,7 @@ type Mark = {position:number; obstacle_faults:number; time_seconds:number|null; 
 type LiveClass = {catalog?: ClassCatalog | null; started:boolean;publicVisible:boolean;liveFormat:'double_round'|null;roundQualifiers:string[];manual?:ManualEntry[];manualTracking:{current_manual_id:string|null;no_shows:string[]}|null;combined:{entries:string[];revision:number}|null;id:string; number:string; name:string; description:string; event_date:string; versionId:string; entries:Participant[]; marks:Mark[]; tracking:{current_position:number|null; no_shows:number[]; live_order:number[]|null}|null};
 export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; onBack:()=>void}> = ({eventId,eventName,onBack}) => {
   const [classes,setClasses]=useState<LiveClass[]>([]);
+  const [obsLogoCatalogRevision,setObsLogoCatalogRevision]=useState(0);
   const [classId,setClassId]=useState('');
   const [query,setQuery]=useState('');
   const [statusDrafts, setStatusDrafts] = useState<Record<string, OutcomeChoice>>({});
@@ -335,6 +338,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     <button onClick={onBack} className="inline-flex items-center gap-2 text-sm font-semibold text-[#123E59] min-h-11"><ArrowLeft size={18}/>Volver al concurso</button>
     <h1 className="text-2xl font-display font-black text-[#123E59]">Resultados en vivo</h1>
     <p className="text-sm text-neutral-600 break-words">{eventName} · Las marcas se publican como provisorias.</p>
+    <ObsEventLogoControls key={eventId} eventId={eventId} onSaved={()=>setObsLogoCatalogRevision(v=>v+1)} />
     {loading ? <p>Cargando pruebas…</p> : <>
       <label className="block text-sm font-bold max-w-xl">Prueba<select className={input+' mt-1 max-w-full'} value={classId} disabled={trackBusy} onChange={e=>changeClass(e.target.value)}><option value="">Elegí una prueba</option>{classes.map(c=><option key={c.id} value={c.id}>{c.event_date.split('-').reverse().join('/')} · Prueba {c.number} — {c.name}</option>)}</select></label>
       {chosen && <details key={chosen.id + ':obs'} className="group/obs-panel rounded-xl border border-neutral-200 bg-white">
@@ -343,8 +347,8 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
           <ChevronDown size={18} aria-hidden="true" className="shrink-0 transition-transform group-open/obs-panel:rotate-180" />
         </summary>
         <div className="grid gap-3 border-t border-neutral-200 p-3">
-          <ObsEntryControls key={chosen.id+':start'} classId={chosen.id} className={chosen.name} eventId={eventId} startOrder />
-          <ObsEntryControls key={chosen.id} classId={chosen.id} className={chosen.name} eventId={eventId} />
+          <ObsEntryControls key={chosen.id+':start'} classId={chosen.id} className={chosen.name} eventId={eventId} eventName={eventName} catalogRevision={obsLogoCatalogRevision} startOrder />
+          <ObsEntryControls key={chosen.id} classId={chosen.id} className={chosen.name} eventId={eventId} eventName={eventName} categoryHint={obsEntryCategoryHint([...chosen.entries,...(chosen.manual??[])].map(row=>row.category))} catalogRevision={obsLogoCatalogRevision} />
           {[
             { title:'Resultados en vivo', path:OBS_PATH, size:jumpOff?OBS_JUMP_OFF_SIZE:OBS_SIZE, preview:'Ver marcador', hint:'Se muestra mientras el vivo está compartido. Aumentá la altura si hay más categorías.' },
           ].map(({title,path,size,preview,hint}) => {

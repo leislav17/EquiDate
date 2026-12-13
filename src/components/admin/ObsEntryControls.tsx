@@ -1,34 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Copy, ExternalLink, Save, Upload } from 'lucide-react';
+import { OBS_EXPLICIT_NO_LOGO } from '../../utils/obsEventLogos';
+import { obsUploadImageTypes, uploadObsEventLogo } from '../../lib/obsLogoUpload';
 import { supabase } from '../../lib/supabase';
 import { OBS_START_PATH, OBS_START_SIZE, OBS_START_PAGE_SIZE } from '../../utils/obsStartOrder';
-import { isObsEntryLogo, normalizeObsEntryOptions, obsEntrySourceUrl, sameObsEntryOptions, OBS_ENTRY_SIZE, OBS_ENTRY_TEXT_MAX, OBS_LOGO_BUCKET, OBS_LOGO_MAX_BYTES, obsLogoFilename, obsUploadedLogoChoice, obsUploadedLogoName, obsUploadedLogoPath, type ObsEntryLogo, type ObsEntryOptions } from '../../utils/obsEntry';
+import { isObsEntryLogo, normalizeObsEntryOptions, obsEntrySourceUrl, sameObsEntryOptions, OBS_ENTRY_SIZE, OBS_ENTRY_TEXT_MAX, OBS_LOGO_BUCKET, obsUploadedLogoChoice, obsUploadedLogoName, type ObsEntryLogo, type ObsEntryOptions } from '../../utils/obsEntry';
 
 const outline='inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#123E59] px-3 text-sm font-bold text-[#123E59] hover:bg-slate-50';
-const field='block w-full min-w-0 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-[#123E59]';
-const imageTypes=['image/png','image/jpeg','image/webp'];
-async function safeLogoPng(file:File) {
-  if (!imageTypes.includes(file.type)||file.size>10*1024*1024) throw new Error('Elegí un PNG, JPG o WebP de hasta 10 MB.');
-  let bitmap:ImageBitmap;
-  try {bitmap=await createImageBitmap(file);} catch {throw new Error('No se pudo abrir la imagen. Elegí otro archivo.');}
-  const factor=Math.min(1,512/Math.max(bitmap.width,bitmap.height));
-  const canvas=document.createElement('canvas');
-  canvas.width=Math.max(1,Math.round(bitmap.width*factor));
-  canvas.height=Math.max(1,Math.round(bitmap.height*factor));
-  const ctx=canvas.getContext('2d');
-  if(!ctx){bitmap.close();throw new Error('No se pudo preparar el logo.');}
-  ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
-  const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/png'));
-  if(!blob||blob.size>OBS_LOGO_MAX_BYTES) throw new Error('No se pudo preparar el logo. Probá con una imagen más chica.');
-  return blob;
-}
+const field='block w-full min-w-0 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-[#123E59] placeholder:text-neutral-500';
 type LogoSlot='broadcaster'|'club';
 // Map independent order settings to the shared form's three input slots.
 function readStartOrderOptions(data:unknown): ObsEntryOptions {
   const settings=data as {logo?:unknown;classTitle?:unknown;eventTitle?:unknown}|null;
   return normalizeObsEntryOptions({club:settings?.logo,title:settings?.classTitle,categories:settings?.eventTitle});
 }
-export function ObsEntryControls({classId,className,eventId,startOrder=false}: {classId:string; className:string;eventId:string;startOrder?:boolean}) {
+export function ObsEntryControls({classId,className,eventId,eventName,categoryHint,startOrder=false,catalogRevision=0}: {classId:string; className:string;eventId:string;eventName:string;categoryHint?:string;startOrder?:boolean;catalogRevision?:number}) {
   const storageKey='equidate:obs-entry:'+classId;
   const [draft,setDraft]=useState<ObsEntryOptions>(()=>{
     if(startOrder)return normalizeObsEntryOptions(null);
@@ -76,7 +62,7 @@ export function ObsEntryControls({classId,className,eventId,startOrder=false}: {
       });
     });
     return ()=>{active=false;};
-  },[eventId]);
+  },[eventId,catalogRevision]);
 
   useEffect(()=>{
     const controller=new AbortController();
@@ -114,15 +100,9 @@ export function ObsEntryControls({classId,className,eventId,startOrder=false}: {
     if(uploading||!canEdit)return;
     setUploading(slot);setUploadFeedback(null);
     try {
-      const png=await safeLogoPng(file);
-      const filename=obsLogoFilename(file.name,crypto.randomUUID());
-      const id=obsUploadedLogoChoice(filename);
-      const path=obsUploadedLogoPath(eventId,id);
-      if(!path)throw new Error('No se pudo identificar el concurso.');
-      const result=await supabase.storage.from(OBS_LOGO_BUCKET).upload(path,png,{contentType:'image/png',cacheControl:'3600',upsert:false});
-      if(result.error)throw new Error('No se pudo adjuntar el logo. Revisá que tengas acceso al concurso e intentá de nuevo.');
-      setUploaded(rows=>[{id,name:obsUploadedLogoName(filename)},...rows]);
-      update(slot,id);
+      const logo=await uploadObsEventLogo(eventId,file);
+      setUploaded(rows=>[logo,...rows]);
+      update(slot,logo.id);
       setUploadFeedback({error:false,text:'Logo adjuntado y seleccionado. Tocá Guardar para aplicarlo en OBS.'});
     }catch(error){
       setUploadFeedback({error:true,text:error instanceof Error?error.message:'No se pudo adjuntar el logo.'});
@@ -136,13 +116,14 @@ export function ObsEntryControls({classId,className,eventId,startOrder=false}: {
     <label className="block space-y-1 text-xs font-bold text-[#123E59]">
       <span>{label}</span>
       <select disabled={!canEdit} value={draft[key]} onChange={e=>update(key,e.target.value)} className={field}>
-        <option value="">Sin logo</option>
-        {draft[key]&&![...logos,...uploaded].some(row=>row.id===draft[key])&&<option value={draft[key]}>Logo seleccionado</option>}
+        <option value="">Usar predeterminado del concurso</option>
+        <option value={OBS_EXPLICIT_NO_LOGO}>Sin logo en esta prueba</option>
+        {draft[key]&&draft[key]!==OBS_EXPLICIT_NO_LOGO&&![...logos,...uploaded].some(row=>row.id===draft[key])&&<option value={draft[key]}>Logo seleccionado</option>}
         {logos.length>0&&<optgroup label="Catálogo de Sponsors">{logos.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</optgroup>}
         {uploaded.length>0&&<optgroup label="Adjuntos de este concurso">{uploaded.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</optgroup>}
       </select>
     </label>
-    <input type="file" hidden accept={imageTypes.join(',')} ref={el=>{fileInputs.current[key]=el;}}
+    <input type="file" hidden accept={obsUploadImageTypes.join(',')} ref={el=>{fileInputs.current[key]=el;}}
       onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void uploadLogo(key,file);}}/>
     <button type="button" className={outline+' disabled:opacity-50'} disabled={!canEdit||uploading!==null}
       onClick={()=>fileInputs.current[key]?.click()} aria-label={startOrder?'Adjuntar logo del orden de ingreso':key==='club'?'Adjuntar logo del club':'Adjuntar logo de la transmisión'}>
@@ -159,7 +140,7 @@ export function ObsEntryControls({classId,className,eventId,startOrder=false}: {
     <div className="mt-3 grid gap-3 sm:grid-cols-2">
       {startOrder?<>
       <label className="block min-w-0 space-y-1 text-xs font-bold text-[#123E59]"><span>Nombre del concurso en OBS (opcional)</span>
-        <input disabled={!canEdit} value={draft.categories} placeholder="Nombre original del concurso" maxLength={OBS_ENTRY_TEXT_MAX} onChange={e=>update('categories',e.target.value)} className={field}/>
+        <input disabled={!canEdit} value={draft.categories} placeholder={eventName} maxLength={OBS_ENTRY_TEXT_MAX} onChange={e=>update('categories',e.target.value)} className={field}/>
       </label>
       <label className="block min-w-0 space-y-1 text-xs font-bold text-[#123E59]"><span>Datos de la prueba en OBS (opcional)</span>
         <input disabled={!canEdit} value={draft.title} placeholder={className} maxLength={OBS_ENTRY_TEXT_MAX} onChange={e=>update('title',e.target.value)} className={field}/>
@@ -171,7 +152,7 @@ export function ObsEntryControls({classId,className,eventId,startOrder=false}: {
         <input disabled={!canEdit} value={draft.title} placeholder={className} maxLength={OBS_ENTRY_TEXT_MAX} onChange={e=>update('title',e.target.value)} className={field}/>
       </label>
       <label className="block min-w-0 space-y-1 text-xs font-bold text-[#123E59]"><span>Categorías (opcional)</span>
-        <input disabled={!canEdit} value={draft.categories} placeholder="Categoría del binomio" maxLength={OBS_ENTRY_TEXT_MAX} onChange={e=>update('categories',e.target.value)} className={field}/>
+        <input disabled={!canEdit} value={draft.categories} placeholder={categoryHint||'Ej.: 2DA · 3RA MY'} maxLength={OBS_ENTRY_TEXT_MAX} onChange={e=>update('categories',e.target.value)} className={field}/>
       </label>
       {logoSelect('broadcaster','Logo de la transmisión (izquierda)')}
       {logoSelect('club','Logo del club (derecha)')}

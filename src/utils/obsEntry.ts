@@ -1,3 +1,5 @@
+import { competitionCategoryLabel } from './competitionCategories.ts';
+
 export const OBS_ENTRY_PATH = '/obs/zocalo/';
 export const OBS_ENTRY_SIZE = { width: 1920, height: 1080 };
 export const OBS_ENTRY_REFRESH_MS = 3000;
@@ -91,4 +93,14 @@ export function isObsEntryLogo(row: ObsEntryLogo): boolean {
     const url=new URL(row.image_url);
     return url.protocol==='https:' && !url.username && !url.password;
   } catch { return false; }
+}
+
+/** A suggested caption only: the real category stays unchanged. */
+export function obsEntryCategoryHint(values:Iterable<string|null|undefined>) {
+  const compact:Record<string,string>={Primera:'1RA',Segunda:'2DA',Tercera:'3RA',
+    'Tercera Mayor':'3RA MY','Tercera Menor':'3RA MN',Escuela:'ESC','Escuela Mayor':'ESC MY','Escuela Menor':'ESC MN',
+    Iniciados:'INIC','Iniciados Mayor':'INIC MY','Iniciados Menor':'INIC MN'};
+  const labels=[...values].map(competitionCategoryLabel).filter(Boolean)
+    .map(label=>compact[label]??label.toLocaleUpperCase('es-AR'));
+  return [...new Set(labels)].join(' · ');
 }

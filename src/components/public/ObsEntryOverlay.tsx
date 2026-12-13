@@ -1,3 +1,4 @@
+import { applyObsEventLogoDefaults, normalizeObsEventLogos, type ObsEventLogos } from '../../utils/obsEventLogos';
 import { liveViewReader } from '../../lib/liveViewRevision';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -15,20 +16,19 @@ const examples:ObsEntryPair[]=[
   {rider:'Martina del Valle Rodríguez de los Santos',horse:'Solaguayre Amanecer de la Escondida',category:'3MN'},
 ];
 
-async function readEntry(classId:string,signal:AbortSignal):Promise<View> {
-  const [cls,snap,share,official,pdf,maintenance]=await Promise.all([
-    supabase.from('competition_classes').select('name').eq('id',classId).abortSignal(signal).maybeSingle(),
+async function readEntry(classId:string,name:string,signal:AbortSignal):Promise<View> {
+  const [snap,share,official,pdf,maintenance]=await Promise.all([
     supabase.from('live_start_snapshots').select('version_id,entries,finished_at').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('live_result_starts').select('public_visible').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('result_lists').select('version_id').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('documents').select('id').eq('class_id',classId).eq('type','RESULT').limit(1).abortSignal(signal),
     supabase.from('live_track_maintenance').select('mode').eq('class_id',classId).abortSignal(signal).maybeSingle(),
   ]);
-  if([cls,snap,share,official,pdf,maintenance].some(r=>r.error)) return {status:'error'};
-  if(!cls.data||!snap.data||share.data?.public_visible!==true||snap.data.finished_at||official.data||pdf.data?.length) return {status:'hidden'};
+  if([snap,share,official,pdf,maintenance].some(r=>r.error)) return {status:'error'};
+  if(!snap.data||share.data?.public_visible!==true||snap.data.finished_at||official.data||pdf.data?.length) return {status:'hidden'};
   const entries=Array.isArray(snap.data.entries)?snap.data.entries as (ObsEntryPair&{position:number})[]:[];
   const category=[...new Set(entries.map(row=>competitionCategoryLabel(row.category)).filter(Boolean))].join(' / ');
-  if(maintenance.data) return {status:'visible',name:cls.data.name,category,pair:null,trackState:isLiveTrackState(maintenance.data.mode)?maintenance.data.mode:'maintenance'};
+  if(maintenance.data) return {status:'visible',name,category,pair:null,trackState:isLiveTrackState(maintenance.data.mode)?maintenance.data.mode:'maintenance'};
   const versionId=snap.data.version_id;
   const [tracking,manualTracking]=await Promise.all([
     versionId ? supabase.from('live_tracking').select('current_position,no_shows').eq('class_id',classId).eq('start_version_id',versionId).abortSignal(signal).maybeSingle() : {data:null,error:null},
@@ -40,7 +40,7 @@ async function readEntry(classId:string,signal:AbortSignal):Promise<View> {
   if(manual.error) return {status:'error'};
   const pair=obsEntryActivePair(entries, manual.data?[manual.data]:[], tracking.data, manualTracking.data);
   const key=mid?'manual:'+mid:'position:'+tracking.data?.current_position;
-  return {status:'visible',name:cls.data.name,category:competitionCategoryLabel(pair?.category)||category,pair:pair?{...pair,key}:null};
+  return {status:'visible',name,category:competitionCategoryLabel(pair?.category)||category,pair:pair?{...pair,key}:null};
 }
 
 // The natural text width drives the blue band. Only at its safe width limit
@@ -73,14 +73,6 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
   const [logos,setLogos]=useState<ObsEntryLogo[]>([]);
   const [logoEvent,setLogoEvent]=useState<string|null>(null);
   useEffect(()=>{
-    if(!classId||!isSupabaseConfigured()||![opts.club,opts.broadcaster].some(obsUploadedLogoFilename))return;
-    const controller=new AbortController();
-    void supabase.from('competition_classes').select('event_id').eq('id',classId).abortSignal(controller.signal).maybeSingle().then(({data})=>{
-      if(!controller.signal.aborted)setLogoEvent(data?.event_id??null);
-    });
-    return ()=>controller.abort();
-  },[classId,opts]);
-  useEffect(()=>{
     const ids=[opts.broadcaster,opts.club].filter(x=>x&&!obsUploadedLogoFilename(x));
     if(!ids.length||!isSupabaseConfigured())return;
     const controller=new AbortController();
@@ -96,7 +88,7 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
     let active=true;
     let timer:ReturnType<typeof setTimeout>;
     let controller:AbortController|undefined;
-    const readChanged = liveViewReader<{view?:View;settings?:unknown;settingsOk:boolean}>(classId,
+    const readChanged = liveViewReader<{view?:View;settings?:unknown;settingsOk:boolean;eventId?:string;defaults?:ObsEventLogos}>(classId,
       value => value.settingsOk && value.view?.status !== 'error');
     const run=async()=>{
       const request = new AbortController();
@@ -104,15 +96,23 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
       const deadline=setTimeout(()=>request.abort(),7000);
       try {
         const next=await readChanged(request.signal, async()=>{
-          const [result, view] = await Promise.all([
+          const [result,cls]=await Promise.all([
             supabase.from('obs_entry_settings').select('settings').eq('class_id',classId).abortSignal(request.signal).maybeSingle(),
-            simulating ? undefined : readEntry(classId,request.signal),
+            supabase.from('competition_classes').select('name,event_id').eq('id',classId).abortSignal(request.signal).maybeSingle(),
           ]);
-          return {view, settings:result.data?.settings, settingsOk:!result.error};
+          if(cls.error)return {settingsOk:false,view:{status:'error'}};
+          if(!cls.data)return {settingsOk:false,view:{status:'hidden'}};
+          const eventId=cls.data.event_id;
+          const [defaults,view]=await Promise.all([
+            supabase.from('obs_event_logo_defaults').select('lower_left,lower_right').eq('event_id',eventId).abortSignal(request.signal).maybeSingle(),
+            simulating ? undefined : readEntry(classId,cls.data.name,request.signal),
+          ]);
+          return {view,settings:result.data?.settings,settingsOk:!result.error&&!defaults.error,eventId,defaults:normalizeObsEventLogos(defaults.data)};
         });
         if(active&&next){
-          if(next.settingsOk){
-            const options=effectiveObsEntryOptions(next.settings,legacyOpts);
+          if(next.settingsOk&&next.defaults){
+            setLogoEvent(next.eventId??null);
+            const options=applyObsEventLogoDefaults(effectiveObsEntryOptions(next.settings,legacyOpts),next.defaults);
             setOpts(previous=>sameObsEntryOptions(previous,options)?previous:options);
           }
           if(next.view)setView(next.view);

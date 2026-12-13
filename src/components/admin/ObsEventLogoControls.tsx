@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Save, Upload } from 'lucide-react';
+import { Save, Upload } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { obsUploadImageTypes, uploadObsEventLogo } from '../../lib/obsLogoUpload';
 import { OBS_LOGO_BUCKET, obsUploadedLogoChoice, obsUploadedLogoName, isObsEntryLogo } from '../../utils/obsEntry';
@@ -10,7 +10,6 @@ type Slot=typeof slots[number][0];
 type Choice={id:string;name:string};
 const outline='inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#123E59] px-3 text-sm font-bold text-[#123E59] disabled:opacity-50';
 export function ObsEventLogoControls({eventId,onSaved}:{eventId:string;onSaved:()=>void}) {
-  const [shouldLoad,setShouldLoad]=useState(false);
   const [draft,setDraft]=useState(()=>normalizeObsEventLogos(null));
   const [saved,setSaved]=useState(draft);
   const [loaded,setLoaded]=useState(false);
@@ -21,7 +20,6 @@ export function ObsEventLogoControls({eventId,onSaved}:{eventId:string;onSaved:(
   const [saving,setSaving]=useState(false);
   const inputs=useRef<Partial<Record<Slot, HTMLInputElement|null>>>({});
   useEffect(()=>{
-    if(!shouldLoad)return;
     let active=true;
     const controller=new AbortController();
     void Promise.all([
@@ -40,7 +38,7 @@ export function ObsEventLogoControls({eventId,onSaved}:{eventId:string;onSaved:(
       if(uploads.error||sponsors.error)setFeedback({error:true,text:'No se pudo cargar parte del catálogo de logos.'});
     }).catch(()=>{if(active)setFeedback({error:true,text:'No se pudieron cargar los logos del concurso.'});});
     return ()=>{active=false;controller.abort();};
-  },[eventId,retry,shouldLoad]);
+  },[eventId,retry]);
   const busy=!!uploading||saving;
   const dirty=slots.some(([key])=>draft[key]!==saved[key]);
   const select=(slot:Slot,value:string)=>{setDraft(previous=>({...previous,[slot]:value}));setFeedback(null);};
@@ -67,11 +65,7 @@ export function ObsEventLogoControls({eventId,onSaved}:{eventId:string;onSaved:(
     }catch(error){setFeedback({error:true,text:error instanceof Error?error.message:'No se pudieron guardar los logos.'});}
     finally{setSaving(false);}
   }
-  return <details onToggle={e=>{if(e.currentTarget.open)setShouldLoad(true);}} className="group/obs-logos rounded-xl border border-neutral-200 bg-white">
-    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-xl px-3 py-2 font-bold text-[#123E59] [&::-webkit-details-marker]:hidden">
-      Logos para OBS <ChevronDown size={18} aria-hidden="true" className="transition-transform group-open/obs-logos:rotate-180"/>
-    </summary>
-    <div className="space-y-3 border-t border-neutral-200 p-3">
+  return <div className="space-y-4 rounded-xl border border-neutral-200 bg-white p-4 sm:p-5">
       <p className="text-xs text-neutral-600">Se usan en todas las pruebas de este concurso, salvo donde elijas otro logo en Transmisión para OBS.</p>
       <div className="grid gap-3 md:grid-cols-3">
         {slots.map(([slot,label])=><div key={slot} className="min-w-0 space-y-2">
@@ -96,6 +90,5 @@ export function ObsEventLogoControls({eventId,onSaved}:{eventId:string;onSaved:(
       <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#A61E4D] px-3 text-sm font-bold text-white disabled:opacity-50" disabled={!loaded||busy||!dirty} onClick={()=>void save()}>
         <Save size={16} aria-hidden="true"/>{saving?'Guardando…':'Guardar logos'}
       </button>
-    </div>
-  </details>;
+  </div>;
 }

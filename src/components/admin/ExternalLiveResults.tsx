@@ -15,7 +15,7 @@ import {ManualLiveRow} from './ManualLiveRow';
 import {ManualEntryForm, type LiveEntryEdit} from './ManualEntryForm';
 import {type ManualEntry} from '../../utils/liveMatches';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, Copy, ExternalLink, GripVertical, Pencil, Play, Pause, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Copy, ExternalLink, GripVertical, Image as ImageIcon, Pencil, Play, Pause, Plus, Trash2 } from 'lucide-react';
 import { LiveFinishControl } from './LiveFinishControl';
 import { supabase } from '../../lib/supabase';
 import { liveParts } from '../../utils/livePhases';
@@ -30,6 +30,21 @@ type LiveClass = {catalog?: ClassCatalog | null; started:boolean;publicVisible:b
 export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; onBack:()=>void}> = ({eventId,eventName,onBack}) => {
   const [classes,setClasses]=useState<LiveClass[]>([]);
   const [obsLogoCatalogRevision,setObsLogoCatalogRevision]=useState(0);
+  const [obsLogoScreen,setObsLogoScreen]=useState(false);
+  const [obsLogoVisited,setObsLogoVisited]=useState(false);
+  const obsLogoHeading=useRef<HTMLHeadingElement>(null);
+  const obsLogoButton=useRef<HTMLButtonElement>(null);
+  const liveScroll=useRef(0);
+  useEffect(()=>{
+    if(!obsLogoVisited)return;
+    if(obsLogoScreen){
+      window.scrollTo(0,0);
+      obsLogoHeading.current?.focus({preventScroll:true});
+    }else{
+      window.scrollTo(0,liveScroll.current);
+      obsLogoButton.current?.focus({preventScroll:true});
+    }
+  },[obsLogoScreen,obsLogoVisited]);
   const [classId,setClassId]=useState('');
   const [query,setQuery]=useState('');
   const [statusDrafts, setStatusDrafts] = useState<Record<string, OutcomeChoice>>({});
@@ -334,11 +349,23 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
   }
   const shownRoundRows = jumpOff ? roundRows : mergeSecondRoundOrder(roundRows,savedRoundOrder?.entries);
   const qualifierBox=(key:string,checked:boolean,rider:string)=><label className="flex items-center gap-2 mt-2 text-xs font-semibold text-[#123E59]"><input type="checkbox" checked={checked} disabled={busy!==null} onChange={e=>void setQualified(key,e.target.checked)} aria-label={`${jumpOff?'Pasa al desempate':'Pasa al segundo recorrido'}: ${rider}`} className="h-4 w-4 accent-[#A61E4D]"/>{jumpOff?'Pasa al desempate':'Pasa al segundo recorrido'}</label>;
-  return <section className="equidate-container py-6 sm:py-8 space-y-5">
+  return <>
+  {obsLogoVisited&&<section hidden={!obsLogoScreen} aria-label="Logos para OBS" className="equidate-container py-6 sm:py-8 space-y-4">
+    <button type="button" onClick={()=>setObsLogoScreen(false)} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#123E59]">
+      <ArrowLeft size={18} aria-hidden="true"/>Volver a resultados en vivo
+    </button>
+    <h1 ref={obsLogoHeading} tabIndex={-1} className="text-2xl font-display font-black text-[#123E59]">Logos para OBS</h1>
+    <p className="text-sm text-neutral-600 break-words">{eventName}</p>
+    <ObsEventLogoControls key={eventId} eventId={eventId} onSaved={()=>setObsLogoCatalogRevision(v=>v+1)} />
+  </section>}
+  <section hidden={obsLogoScreen} className="equidate-container py-6 sm:py-8 space-y-5">
     <button onClick={onBack} className="inline-flex items-center gap-2 text-sm font-semibold text-[#123E59] min-h-11"><ArrowLeft size={18}/>Volver al concurso</button>
     <h1 className="text-2xl font-display font-black text-[#123E59]">Resultados en vivo</h1>
     <p className="text-sm text-neutral-600 break-words">{eventName} · Las marcas se publican como provisorias.</p>
-    <ObsEventLogoControls key={eventId} eventId={eventId} onSaved={()=>setObsLogoCatalogRevision(v=>v+1)} />
+    <button type="button" ref={obsLogoButton} onClick={()=>{liveScroll.current=window.scrollY;setObsLogoVisited(true);setObsLogoScreen(true);}}
+      className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#123E59] px-3 text-sm font-bold text-[#123E59] hover:bg-slate-50">
+      <ImageIcon size={17} aria-hidden="true"/>Logos para OBS
+    </button>
     {loading ? <p>Cargando pruebas…</p> : <>
       <label className="block text-sm font-bold max-w-xl">Prueba<select className={input+' mt-1 max-w-full'} value={classId} disabled={trackBusy} onChange={e=>changeClass(e.target.value)}><option value="">Elegí una prueba</option>{classes.map(c=><option key={c.id} value={c.id}>{c.event_date.split('-').reverse().join('/')} · Prueba {c.number} — {c.name}</option>)}</select></label>
       {chosen && <details key={chosen.id + ':obs'} className="group/obs-panel rounded-xl border border-neutral-200 bg-white">
@@ -472,5 +499,6 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
       </div>}
     </>}
     {error&&<p role="alert" className="text-red-700 text-sm">{error}</p>}{message&&<p role="status" className="text-green-700 text-sm">{message}</p>}
-  </section>;
+  </section>
+  </>;
 };

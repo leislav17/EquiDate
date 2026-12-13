@@ -3,7 +3,7 @@ import { ArrowLeft, Play } from 'lucide-react';
 import { CompetitionDay } from '../../types/equestrian';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { formatDayHeader } from '../../utils/dateUtils';
-import { getYouTubeId, transmissionLabel } from '../../utils/schedule';
+import { getYouTubeId, sortArenas, transmissionLabel } from '../../utils/schedule';
 import { useSessionListSelection } from '../../hooks/useNavigationSession';
 import { DayProgram } from './DayProgram';
 import { StartListView } from './StartListView';
@@ -33,7 +33,7 @@ export function TransmissionButton({ day }: { day: CompetitionDay }) {
 }
 
 function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: string; youtubeUrl: string }) {
-  const { arenas, classes, documents, getEventById, setSelectedEventId, setActiveView } = useEquestrian();
+  const { arenas, streams, classes, documents, getEventById, setSelectedEventId, setActiveView } = useEquestrian();
   const [selectedList, setSelectedList] = useSessionListSelection(`event:${day.eventId}:player:${day.id}:${arenaId || 'primary'}`, selection => selection.kind === 'structured' || selection.kind === 'live-results'
     ? classes.some(c => c.id === selection.id && c.eventId === day.eventId && c.date === day.date && (!arenaId || c.arenaId === arenaId))
     : documents.some(d => d.id === selection.id && d.eventId === day.eventId && d.eventDate === day.date));
@@ -58,7 +58,10 @@ function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: s
   const label = useTransmissionLabel(day);
   const videoId = getYouTubeId(youtubeUrl);
   const arena = arenas.find(item => item.id === arenaId);
-  const multiple = arenas.filter(item => item.eventId === day.eventId).length > 1;
+  const eventArenas = arenas.filter(item => item.eventId === day.eventId);
+  const multiple = eventArenas.length > 1;
+  const streamArenaIds = new Set(streams.filter(stream => stream.dayId === day.id && getYouTubeId(stream.youtubeUrl)).map(stream => stream.arenaId));
+  const streamArenas = sortArenas(eventArenas.filter(item => streamArenaIds.has(item.id)));
   const agendaTitle = 'Pruebas de la jornada' + (multiple && arena ? ' · ' + arena.name : '');
 
   return <div className="w-full mx-auto lg:max-w-[94rem] lg:px-8 lg:pt-4 lg:pb-5 lg:flex-1 lg:min-h-0 lg:grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-x-6 lg:gap-y-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] xl:gap-x-7">
@@ -67,6 +70,19 @@ function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: s
         className="flex items-center gap-2 min-h-11 text-sm font-bold text-[#123E59] mb-1">
         <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />Volver al concurso
       </button>
+      {streamArenas.length > 1 && (
+        <nav aria-label="Cambiar de pista" className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#123E59]">
+          <span className="font-semibold">Cambiar de pista:</span>
+          {streamArenas.map((item, index) => (
+            <React.Fragment key={item.id}>
+              {index > 0 && <span aria-hidden="true">·</span>}
+              {item.id === arenaId
+                ? <span aria-current="page" className="font-bold">{item.name}</span>
+                : <a href={`#transmission/${day.id}/${item.id}`} className="font-semibold text-[#A61E4D] underline underline-offset-2 hover:text-[#85163c]">{item.name}</a>}
+            </React.Fragment>
+          ))}
+        </nav>
+      )}
       <p className="text-xs font-bold text-[#A61E4D]">{formatDayHeader(day.date).fullFormatted}</p>
       <h1 className="font-display text-2xl font-black text-[#123E59] mt-1 break-words">{event?.name}</h1>
       <p className="mt-2 text-sm font-semibold text-[#123E59] break-words">

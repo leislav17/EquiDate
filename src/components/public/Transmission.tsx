@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
 import { CompetitionDay } from '../../types/equestrian';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { formatDayHeader } from '../../utils/dateUtils';
@@ -13,8 +14,71 @@ import { LiveResultsView } from './LiveResultsView';
 import { DocumentViewer } from '../viewer/DocumentViewer';
 import { useTransmissionLabel } from './TransmissionButton';
 
+const signature = (ids: string[]) => ids.sort().join(',');
+
+// An open player already has the catalog. Check only publication pointers for
+// this track, and refresh the catalog only after an actual publication change.
+function useTrackResultPublications(eventId: string, date: string, arenaId?: string) {
+  const { classes, documents, resultHeads, refreshData } = useEquestrian();
+  const ids = classes.filter(entry => entry.eventId === eventId && entry.date === date &&
+    (!arenaId || entry.arenaId === arenaId)).map(entry => entry.id).sort().join(',');
+  const classIds = new Set(ids.split(','));
+  const versions = signature(resultHeads.flatMap(row => classIds.has(row.class_id) && row.version_id
+    ? [row.version_id] : []));
+  const resultDocs = signature(documents.filter(doc => doc.type === 'RESULT' && doc.classId &&
+    classIds.has(doc.classId)).map(doc => doc.id));
+  const current = useRef({ versions, resultDocs });
+  useEffect(() => { current.current = { versions, resultDocs }; }, [versions, resultDocs]);
+
+  useEffect(() => {
+    if (!ids) return;
+    const trackClasses = ids.split(',');
+    let active = true;
+    let timer: number | undefined;
+    let pending: AbortController | undefined;
+    async function check() {
+      window.clearTimeout(timer);
+      if (!active || pending || document.hidden) return;
+      const request = new AbortController();
+      pending = request;
+      const timeout = window.setTimeout(() => request.abort(), 9000);
+      try {
+        const [heads, docs] = await Promise.all([
+          supabase.from('result_lists').select('version_id').in('class_id', trackClasses)
+            .not('version_id', 'is', null).abortSignal(request.signal),
+          supabase.from('documents').select('id').eq('type', 'RESULT').in('class_id', trackClasses)
+            .abortSignal(request.signal),
+        ]);
+        if (active && !heads.error && !docs.error &&
+          (signature((heads.data ?? []).map(head => head.version_id)) !== current.current.versions ||
+            signature((docs.data ?? []).map(doc => doc.id)) !== current.current.resultDocs)) {
+          await refreshData();
+        }
+      } catch {
+        // Keep what spectators can already see and try again on the next tick.
+      } finally {
+        window.clearTimeout(timeout);
+        pending = undefined;
+        if (active && !document.hidden) timer = window.setTimeout(() => void check(), 15000);
+      }
+    }
+    const resume = () => { if (!document.hidden) void check(); };
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('online', resume);
+    void check();
+    return () => {
+      active = false;
+      pending?.abort();
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('online', resume);
+    };
+  }, [ids, refreshData]);
+}
+
 function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: string; youtubeUrl: string }) {
   const { arenas, streams, classes, documents, getEventById, setSelectedEventId, setActiveView } = useEquestrian();
+  useTrackResultPublications(day.eventId, day.date, arenaId);
   const [selectedList, setSelectedList] = useSessionListSelection(`event:${day.eventId}:player:${day.id}:${arenaId || 'primary'}`, selection => selection.kind !== 'document'
     ? classes.some(c => c.id === selection.id && c.eventId === day.eventId && c.date === day.date && (!arenaId || c.arenaId === arenaId))
     : documents.some(d => d.id === selection.id && d.eventId === day.eventId && d.eventDate === day.date));

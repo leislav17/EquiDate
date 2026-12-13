@@ -220,12 +220,14 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
 
   const officialInCatalog = !!publishedResults(classId, resultHeads, resultVersions)
     || documents.some(doc => doc.classId === classId && doc.type === 'RESULT');
-  const needsOfficialRefresh = state.status === 'official' && !officialInCatalog;
+  const needsOfficialRefresh = !embedded && state.status === 'official' && !officialInCatalog;
   useEffect(() => {
     if (needsOfficialRefresh) void refreshData();
   }, [needsOfficialRefresh, refreshData]);
 
-  const snap=state.status==='live' ? state.snapshot : null;
+  const showOfficial = officialInCatalog || (!embedded && state.status === 'official');
+  const awaitingOfficial = embedded && !officialInCatalog && state.status === 'official';
+  const snap=state.status==='live' && !showOfficial ? state.snapshot : null;
   const results=snap ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits,{rankDoubleRound:true,doubleRoundOrder:snap.doubleRoundOrder}) : null;
   const secondOutcomes = new Set(snap?.outcomes.filter(row => row.part === 2).map(row => row.entry_key));
   const showSecond = !!results?.twoPhases && (doubleRound ? results.secondRoundStarted : !qualifiedSecond || !!snap?.entries.some(row =>
@@ -249,7 +251,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
       <div className={embedded ? (hideBack ? '' : 'mt-4') : 'mt-4 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6'}>
         <p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry?.number}</p>
         <h1 className="font-display text-2xl font-bold text-[#123E59] break-words">{entry?.name || 'Resultados en vivo'}</h1>
-        <p className="mt-2 text-sm font-bold text-[#A61E4D]">Resultados provisorios · No oficiales</p>
+        {!showOfficial && !awaitingOfficial && <p className="mt-2 text-sm font-bold text-[#A61E4D]">Resultados provisorios · No oficiales</p>}
         {refreshFailed && snap && <p className="mt-2 text-sm text-neutral-600" role="status">No se pudo actualizar. Mostrando los últimos resultados recibidos.</p>}
         {!!results?.optimalTimes.length && <p className="mt-1 text-sm font-semibold text-[#123E59]">
           Tiempo óptimo: {results.optimalTimes.map(({group, seconds}) =>
@@ -257,9 +259,9 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
             + new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(seconds) + ' s'
           ).join(' · ')}
         </p>}
-        {(snap || state.status === 'official') && <div className="mt-5 flex flex-wrap items-center gap-2">
+        {(snap || showOfficial) && <div className="mt-5 flex flex-wrap items-center gap-2">
           <ClassViewSelector classId={classId} current="live-results"
-            live={state.status === 'official' ? 'official' : snap?.finishedAt ? 'finished' : 'live'} onOpen={onOpenClassView} />
+            live={showOfficial ? 'official' : snap?.finishedAt ? 'finished' : 'live'} onOpen={onOpenClassView} />
           {snap && <ClassShareButton view="live-results" classId={classId} event={event} />}
         </div>}
         {results && snap ? <PublicListZoom><div className="mt-4 space-y-4">
@@ -295,7 +297,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
             <ResultsRows rows={otherPending} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC}/>
           </section>}
         </div></PublicListZoom> : <p className="py-6 text-sm text-neutral-600" role={state.status==='error'?'alert':'status'}>{
-          state.status==='loading'?'Consultando resultados…':state.status==='official'?'Los resultados oficiales ya están disponibles en el programa del concurso.':
+          showOfficial?'Ya se publicaron los resultados oficiales.':awaitingOfficial?'Cargando resultados oficiales…':state.status==='loading'?'Consultando resultados…':
           state.status==='error'?'No se pudieron consultar las marcas. Reintentando…':'Los resultados en vivo no están disponibles para esta prueba.'
         }</p>}
       </div>

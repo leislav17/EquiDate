@@ -60,13 +60,12 @@ export function ClassViewSelector({ classId, current, live, onOpen }: {
   const supportsLive = (events.find(event => event.id === entry?.eventId)?.discipline || 'jumping') === 'jumping';
   const queried = useLiveAvailability(classId, current === 'start-list' && !official && supportsLive && !!entry);
   const availability = live ?? queried;
-  if (!entry || !hasOrder || (!official && availability !== 'live' && availability !== 'finished')) return null;
+  if (!entry || (!hasOrder && !(official && current === 'live-results')) || (!official && availability !== 'live' && availability !== 'finished')) return null;
 
   const resultView = official ? 'results' : 'live-results';
-  const choices: [ClassView, string][] = [
-    ['start-list', 'Orden de ingreso'],
-    [resultView, official ? 'Resultados' : availability === 'finished' ? 'Resultados provisorios' : 'En vivo'],
-  ];
+  const choices: [ClassView, string][] = [];
+  if (hasOrder) choices.push(['start-list', 'Orden de ingreso']);
+  choices.push([resultView, official ? 'Resultados' : availability === 'finished' ? 'Resultados provisorios' : 'En vivo']);
   const selected = current === 'live-results' && official ? undefined : current;
   return <nav aria-label="Vista de la prueba" className="inline-flex max-w-full rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
     {choices.map(([view, label]) => <a

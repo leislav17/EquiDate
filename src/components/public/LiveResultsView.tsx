@@ -273,7 +273,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
         {results && snap ? <PublicListZoom><div className="mt-4 space-y-4">
           {trackStatus ? hasResults && <LiveTrackStatus title={trackStatus} />
             : snap.current && <CurrentPairCard pair={snap.current} />}
-          <section className={card}><h2 className={heading}>Clasificación provisoria</h2>
+          <section className={card}><h2 className={heading}>{doubleRound && !results.secondRoundStarted ? 'Resultados del primer recorrido' : 'Clasificación provisoria'}</h2>
             {results.isTod && <p className="text-sm text-neutral-600">{results.todUsesOptimal
               ? 'Orden provisorio por faltas y cercanía al tiempo óptimo cuando está disponible.'
               : 'Orden provisorio por faltas. La clasificación se podrá ver cuando se conozca el tiempo óptimo de la prueba al finalizar la misma.'}</p>}
@@ -293,7 +293,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
               </div> : null;
             })}
           </section>
-          {results.secondRoundOrder.length > 0 && !results.secondRoundStarted && <section className={card} aria-label="Pasan al segundo recorrido">
+          {results.secondRoundPublished && !results.secondRoundStarted && <section className={card} aria-label="Pasan al segundo recorrido">
             <ResultsRows rows={results.secondRoundOrder.map((row,i)=>({...row,awaitingSecondRound:true,
               section:i===0 ? 'Pasan al segundo recorrido' : undefined}))}
               labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC} />

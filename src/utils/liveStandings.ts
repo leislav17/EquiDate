@@ -114,6 +114,11 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     const total = totalLiveFaults(faults, seconds, times[`${timeGroup(timingCategory(row), partHeight)}Allowed`]);
     return { faults: total === '' ? null : total, seconds: seconds == null ? null : Number(seconds) };
   };
+  const firstRoundComplete = doubleRound && entries.length > 0 && entries.every(entry => {
+    if (entry.absent) return true;
+    const first = score(entry, 1);
+    return complete(first) || first.status === 'retired' || first.status === 'eliminated';
+  });
   const pending: Row[] = [];
   const terminal = new Map<string, { label: string; entries: { row: Row; order: number }[] }>();
   const groups = new Map<string, { label: string; rows: Row[] }>();
@@ -126,7 +131,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
       pending.push({ ...row, reason: 'Sin resultado' });
       continue;
     }
-    const terminalPart = [first, second].findIndex(s => s.status === 'retired' || s.status === 'eliminated');
+    const terminalPart = (publicDoubleRound && !firstRoundComplete ? [first] : [first, second]).findIndex(s => s.status === 'retired' || s.status === 'eliminated');
     if (terminalPart !== -1) {
       const key = categoryKey(label) || label;
       const group = terminal.get(key) ?? { label, entries: [] };
@@ -161,9 +166,10 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   }).sort((a, b) => b.first.faults! - a.first.faults! || b.first.seconds! - a.first.seconds!) : [];
   const secondRoundOrder=mergeSecondRoundOrder(doubleRoundCandidates.filter(row=>row.qualified),doubleRoundOrder);
   const hasSecondResult = (row: Row) => complete(row.second) || row.second.status === 'retired' || row.second.status === 'eliminated';
-  const secondRoundStarted = publicDoubleRound && secondRoundOrder.some(hasSecondResult);
+  const secondRoundPublished = firstRoundComplete && secondRoundOrder.length > 0;
+  const secondRoundStarted = publicDoubleRound && secondRoundPublished && secondRoundOrder.some(hasSecondResult);
   const secondRoundWaiting = secondRoundStarted ? secondRoundOrder.filter(row=>!hasSecondResult(row)) : [];
-  return { labels, tableC, knockdownSeconds, doubleRoundCandidates, secondRoundOrder, secondRoundStarted, secondRoundWaiting, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || isRegularPhases || jumpOff || againstClock || publicDoubleRound || tableC, pending, groups: [...groups].map(([key, {label, rows}]) => {
+  return { labels, tableC, knockdownSeconds, doubleRoundCandidates, secondRoundOrder, secondRoundPublished, secondRoundStarted, secondRoundWaiting, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || isRegularPhases || jumpOff || againstClock || publicDoubleRound || tableC, pending, groups: [...groups].map(([key, {label, rows}]) => {
     const selected = entries.filter(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label));
     const jumping = jumpOff && selected.some(row => attempted(score(row, 2)));
     const eligible = rows.filter(row => isTod ? row.first.faults != null : firstComplete(row.first));
@@ -172,7 +178,9 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     if (publicDoubleRound) {
       const terminalRows = lastRows(eligible.length).map(row=>({...row,rank:undefined}));
       if (!secondRoundStarted) {
-        return { label: label || 'Sin categoría', jumping: false, ranked: sortAndRank(eligible, 'first'),
+        const firstOnly = eligible.filter(row=>!secondRoundPublished || !row.qualified);
+        const ranked = [...firstOnly].sort((a,b)=>a.first.faults!-b.first.faults! || a.first.seconds!-b.first.seconds!);
+        return { label: label || 'Sin categoría', jumping: false, ranked,
           waiting: [], initial: [], terminal: terminalRows };
       }
       const finalists = secondRoundOrder.filter(row=>categoryKey(row.category ?? '')===key);

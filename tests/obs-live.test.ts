@@ -140,6 +140,10 @@ test('DR OBS shows only qualified starters in the round-two order before a resul
   assert.deepEqual(obsDisplay(input),[]);
   assert.deepEqual(obsSecondRoundParticipants(input).map(r=>r.key),['p:3','p:2','p:1']);
   assert.deepEqual(obsSecondRoundParticipants({...input,doubleRoundOrder:['p:1','p:2','p:3']}).map(r=>r.key),['p:1','p:2','p:3']);
+  const firstRoundPending = {...input, marks:input.marks.filter(m=>m.position!==4)};
+  assert.deepEqual(obsSecondRoundParticipants(firstRoundPending),[]);
+  assert.deepEqual(obsDisplay({...firstRoundPending,marks:firstRoundPending.marks.map(m=>m.position===1?mark(1,52,0,39,0):m)}),[]);
+  assert.deepEqual(obsSecondRoundParticipants({...firstRoundPending,outcomes:[{entry_key:'p:4',part:1,status:'retired',known_faults:null}]}).map(r=>r.key),['p:3','p:2','p:1']);
 });
 
 test('DR OBS switches to per-category Top 3 of valid finalists by combined faults and the second clock', () => {

@@ -94,9 +94,10 @@ export function obsSecondRoundParticipants(data: ObsData) {
   const { jumpOff, qualifiedSecond } = liveParts(data.entry);
   if (jumpOff) return obsJumpOffParticipants(data);
   if (!qualifiedSecond) return [];
-  const { secondRoundOrder } = liveStandings(data.entry, standingsEntriesForObs(data), data.outcomes, data.limits, {
+  const { secondRoundOrder, secondRoundPublished } = liveStandings(data.entry, standingsEntriesForObs(data), data.outcomes, data.limits, {
     doubleRoundOrder: data.doubleRoundOrder ?? undefined,
   });
+  if (!secondRoundPublished) return [];
   return secondRoundOrder.flatMap(({ key, rider, horse, category }) =>
     category && categoryKey(category) ? [{ key, rider, horse, category }] : []);
 }

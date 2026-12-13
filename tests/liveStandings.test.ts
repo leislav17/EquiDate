@@ -204,22 +204,35 @@ test('DR second-round entry queue reverses first-round total faults and elapsed 
   assert.equal(liveStandings({name:'1,20 m · 1D'},rows,[],{}).secondRoundOrder.length,0);
 });
 
-test('public DR ranks like TD up front and preserves the cutoff positions when round two starts', () => {
+test('public DR hides ranks until round two starts and preserves cutoff positions', () => {
   const rules = { name:'1,20 m · DR', liveFormat:'double_round' };
   const options = {rankDoubleRound:true};
   const qualified = {qualified:true};
   const initial = [shot('best',0,53,qualified),shot('middle',0,56,qualified),shot('third',4,56,qualified),
     shot('outside-first',4,63),shot('outside-tie',4,63),shot('outside-last',8,59)];
+  const incomplete = [...initial,{...shot('not-ridden',0,50),mark:null}];
+  const early = liveStandings(rules,incomplete,[],{},options);
+  assert.equal(early.secondRoundPublished,false);
+  assert.deepEqual(early.groups[0].ranked.map(r=>r.key),['best','middle','third','outside-first','outside-tie','outside-last']);
+  assert(early.groups[0].ranked.every(r=>r.rank===undefined));
+  const eliminated = liveStandings(rules,incomplete,[
+    {entry_key:'not-ridden',part:1,status:'eliminated',known_faults:null},
+  ],{},options);
+  assert.equal(eliminated.secondRoundPublished,true);
+  assert.deepEqual(eliminated.groups[0].terminal.map(r=>[r.key,r.rank]),[['not-ridden',undefined]]);
+  const absent = liveStandings(rules,[...initial,{...shot('absent',0,50,{absent:true}),mark:null}],[],{},options);
+  assert.equal(absent.secondRoundPublished,true);
   const before = liveStandings(rules, initial, [], {}, options);
+  assert.equal(before.secondRoundPublished,true);
   assert.equal(before.secondRoundStarted,false);
   assert.deepEqual(before.groups[0].ranked.map(row=>[row.key,row.rank]),[
-    ['best',1],['middle',2],['third',3],['outside-first',4],['outside-tie',4],['outside-last',6],
+    ['outside-first',undefined],['outside-tie',undefined],['outside-last',undefined],
   ]);
   assert.deepEqual(before.secondRoundOrder.map(row=>row.key),['third','middle','best']);
   const onlyPending = liveStandings(rules, initial,
     [{ entry_key:'third',part:2,status:'pending',known_faults:null }],{},options);
   assert.equal(onlyPending.secondRoundStarted,false);
-  assert.deepEqual(onlyPending.groups[0].ranked.map(r=>r.rank),[1,2,3,4,4,6]);
+  assert.deepEqual(onlyPending.groups[0].ranked.map(r=>r.rank),[undefined,undefined,undefined]);
 
   const during = liveStandings(rules, initial.map(row=>row.key==='third'?shot('third',4,56,qualified,[0,39]):row),[],{},options);
   assert.equal(during.secondRoundStarted,true);

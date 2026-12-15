@@ -607,7 +607,9 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
       const permission = await supabase.rpc('equidate_is_admin');
-      if (permission.error || (permission.data !== true && data.user?.app_metadata?.equidate_external !== true)) {
+      const editor = data.user?.app_metadata?.equidate_roster_editor === true
+        ? await supabase.rpc('equidate_can_edit_roster') : null;
+      if (permission.error || (permission.data !== true && data.user?.app_metadata?.equidate_external !== true && editor?.data !== true)) {
         await supabase.auth.signOut();
         return { success: false, error: 'Esta cuenta no tiene permisos de administración.' };
       }

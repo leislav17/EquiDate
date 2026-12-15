@@ -13,6 +13,7 @@ import { ResultsView } from './components/public/ResultsView';
 import { LiveResultsView } from './components/public/LiveResultsView';
 import { UsefulInfo } from './components/public/UsefulInfo';
 import { RiderSearch } from './components/public/RiderSearch';
+import { RosterEditorWorkspace } from './components/admin/RosterEditorWorkspace';
 import { RegistryManager } from './components/admin/RegistryManager';
 import { SponsorsPage } from './components/public/SponsorsPage';
 import { useNavigationScroll } from './hooks/useNavigationSession';
@@ -119,6 +120,8 @@ const AppContent: React.FC = () => {
               <div className="w-5 h-5 border-2 border-[#123E59] border-t-transparent rounded-full animate-spin mr-3" />
               <span>Verificando acceso…</span>
             </div>
+          ) : session?.user?.app_metadata?.equidate_roster_editor === true && !isAdmin ? (
+            <RosterEditorWorkspace key={session.user.id} />
           ) : isAdmin ? (
             usefulAdmin ? <UsefulInfo admin /> : riderAdmin ? <RegistryManager /> : <AdminDashboard />
           ) : (

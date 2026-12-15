@@ -198,7 +198,7 @@ Deno.serve(async (req: Request) => {
     for (let page = 1; ; page++) {
       const { data, error } = await service.auth.admin.listUsers({ page, perPage: 200 });
       if (error) return reply({ error: 'No se pudieron consultar los usuarios.' }, 500);
-      users.push(...data.users.filter(u => u.app_metadata?.equidate_external === true).map(u => ({ id: u.id, email: u.email, disabled: !!u.banned_until && new Date(u.banned_until).getTime() > Date.now() })));
+      users.push(...data.users.filter(u => (u.app_metadata?.equidate_external === true || u.app_metadata?.equidate_roster_editor === true)).map(u => ({ accountRole: u.app_metadata?.equidate_roster_editor === true ? 'roster' : 'live', id: u.id, email: u.email, disabled: !!u.banned_until && new Date(u.banned_until).getTime() > Date.now() })));
       if (data.users.length < 200) break;
     }
     const { data: assignments, error } = await service.from('external_event_assignments').select('user_id,event_id,event:events(end_date)');
@@ -207,7 +207,7 @@ Deno.serve(async (req: Request) => {
   }
   if (['disable', 'enable', 'password', 'email', 'delete'].includes(body.action) && typeof body.userId === 'string') {
     const { data, error } = await service.auth.admin.getUserById(body.userId);
-    if (error || data.user?.app_metadata?.equidate_external !== true || data.user.app_metadata?.equidate_admin === true || data.user.app_metadata?.role === 'superadmin') return reply({ error: 'Usuario externo inválido.' }, 400);
+    if (error || !data.user || (data.user.app_metadata?.equidate_external !== true && data.user.app_metadata?.equidate_roster_editor !== true) || data.user.app_metadata?.equidate_admin === true || data.user.app_metadata?.role === 'superadmin') return reply({ error: 'Usuario externo inválido.' }, 400);
     if (body.action === 'password' && (typeof body.password !== 'string' || body.password.length < 8)) return reply({ error: 'La contraseña debe tener al menos 8 caracteres.' }, 400);
     if (body.action === 'email' && (typeof body.email !== 'string' || !body.email.trim())) return reply({ error: 'Correo inválido.' }, 400);
     if (body.action === 'delete') {
@@ -223,7 +223,7 @@ Deno.serve(async (req: Request) => {
   if (body.action === 'replace' && typeof body.userId === 'string' && typeof body.newUserId === 'string' && typeof body.eventId === 'string') {
     const { data, error } = await service.auth.admin.getUserById(body.newUserId);
     const next = data?.user;
-    if (error || !next || next.app_metadata?.equidate_external !== true || next.app_metadata?.equidate_admin === true || next.app_metadata?.role === 'superadmin' || (next.banned_until && new Date(next.banned_until).getTime() > Date.now())) return reply({ error: 'Usuario de reemplazo inválido o desactivado.' }, 400);
+    if (error || !next || next.app_metadata?.equidate_external !== true || next.app_metadata?.equidate_roster_editor === true || next.app_metadata?.equidate_admin === true || next.app_metadata?.role === 'superadmin' || (next.banned_until && new Date(next.banned_until).getTime() > Date.now())) return reply({ error: 'Usuario de reemplazo inválido o desactivado.' }, 400);
     const result = await service.rpc('equidate_replace_external_assignment', { target_event: body.eventId, old_user: body.userId, new_user: body.newUserId });
     if (result.error) return reply({ error: 'No se pudo reemplazar la asignación.' }, 400);
     return reply({ success: true });
@@ -235,7 +235,7 @@ Deno.serve(async (req: Request) => {
   }
   if (body.action === 'assign' && typeof body.userId === 'string' && typeof body.eventId === 'string') {
     const { data, error } = await service.auth.admin.getUserById(body.userId);
-    if (error || data.user?.app_metadata?.equidate_external !== true) return reply({ error: 'Usuario externo inválido.' }, 400);
+    if (error || data.user?.app_metadata?.equidate_external !== true || data.user.app_metadata?.equidate_roster_editor === true) return reply({ error: 'Usuario externo inválido.' }, 400);
     const result = await service.from('external_event_assignments').upsert({ user_id: body.userId, event_id: body.eventId }, { onConflict: 'user_id,event_id', ignoreDuplicates: true });
     if (result.error) return reply({ error: 'No se pudo asignar el concurso.' }, 400);
     return reply({ success: true });

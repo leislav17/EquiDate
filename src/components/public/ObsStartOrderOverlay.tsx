@@ -150,7 +150,7 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
       <div className="obs-order-clip">
         <ol ref={list} className="obs-order-list">
           {obsStartPage(entries,current).map(row=><li key={row.position} className="obs-order-row">
-            <span className="obs-order-number">{row.position}</span>
+            <span className="obs-order-number">{row.entry_label ?? row.position}</span>
             <div className="obs-order-pair">
               <OrderText className="obs-order-rider" text={row.rider}/>
               <OrderText className="obs-order-horse" text={row.horse}/>

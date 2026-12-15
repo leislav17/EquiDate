@@ -1,3 +1,4 @@
+import { projectPublishedRosterNames, type RosterPublicationProjection } from '../utils/rosterPublication';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { EquestrianEvent, DocumentItem, DocumentPage, EventStatus, CompetitionDay, CompetitionClass, CompetitionArena, CompetitionStream, SponsorItem, SponsorCategory } from '../types/equestrian';
 import { supabase, isSupabaseConfigured, BUCKET_NAME, getStorageFileUrl } from '../lib/supabase';
@@ -29,6 +30,7 @@ interface EquestrianContextType {
   unpublishResults: (classId: string, revision: string) => Promise<void>;
   startHeads: StartHead[];
   startVersions: StartVersion[];
+  rosterTrackedVersions: ReadonlySet<string> | null;
   startListsError: string | null;
   importStartLists: (batch: StartImport[]) => Promise<void>;
   unpublishStartList: (classId: string, revision: string) => Promise<void>;
@@ -129,6 +131,7 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [resultsError, setResultsError] = useState<string | null>(null);
   const [startHeads, setStartHeads] = useState<StartHead[]>([]);
   const [startVersions, setStartVersions] = useState<StartVersion[]>([]);
+  const [rosterTrackedVersions, setRosterTrackedVersions] = useState<ReadonlySet<string>|null>(null);
   const [startListsError, setStartListsError] = useState<string | null>(null);
   const [events, setEvents] = useState<EquestrianEvent[]>([]);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
@@ -458,7 +461,6 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
         if ((response.data?.length || 0) < 500) break;
       }
-      if (!startsFailed || !hasLoadedData.current) { setStartHeads(loadedHeads); setStartVersions(loadedVersions); }
       const resultHeads: StartHead[] = [], resultVersions: ResultVersion[] = [];
       for (let offset = 0; ; offset += 500) {
         const response = await supabase.from('result_lists')
@@ -478,7 +480,20 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
         if ((response.data?.length || 0) < 500) break;
       }
-      if (!resultsFailed || !hasLoadedData.current) { setResultHeads(resultHeads); setResultVersions(resultVersions); }
+      const startIds=loadedVersions.map(v=>v.id), resultIds=resultVersions.map(v=>v.id);
+      const requests=[];
+      for(let i=0;i<Math.max(startIds.length,resultIds.length);i+=250)
+        requests.push(supabase.rpc('equidate_roster_display_names',{
+          start_versions:startIds.slice(i,i+250),result_versions:resultIds.slice(i,i+250),
+        }));
+      const overlays=await Promise.all(requests);
+      if (version !== requestVersion.current) return;
+      const readable=overlays.every(r=>!r.error);
+      const projection=overlays.flatMap(r=>!r.error&&r.data?[r.data as RosterPublicationProjection]:[]);
+      const names=projection.flatMap(p=>p.names);
+      setRosterTrackedVersions(readable ? new Set(projection.flatMap(p=>p.tracked.map(v=>v.version_id))) : null);
+      if (!startsFailed || !hasLoadedData.current) { setStartHeads(loadedHeads); setStartVersions(projectPublishedRosterNames(loadedVersions,names,'start')); }
+      if (!resultsFailed || !hasLoadedData.current) { setResultHeads(resultHeads); setResultVersions(projectPublishedRosterNames(resultVersions,names,'result')); }
       const [arenaResponse, streamResponse] = await Promise.all([
         supabase.from('competition_arenas').select('*').order('is_primary', { ascending: false }).order('name'),
         supabase.from('competition_streams').select('*'),
@@ -1347,7 +1362,7 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   return <EquestrianContext.Provider value={{
     resultHeads, resultVersions, resultsError, importResults, unpublishResults,
-    startHeads, startVersions, startListsError, importStartLists, unpublishStartList,
+    startHeads, startVersions, rosterTrackedVersions, startListsError, importStartLists, unpublishStartList,
     events, documents: namedDocuments, days, classes, arenas, streams, arenaError, saveArena, deleteArena, saveStream, dataError, scheduleError, saveClass, saveClasses, deleteClass, reorderClasses, reorderArenas,
     routeNotFound, routeLocation,
     activeYear, setActiveYear, selectedMonth, setSelectedMonth, selectedEventId, setSelectedEventId,

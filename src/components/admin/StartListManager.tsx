@@ -6,7 +6,7 @@ import { useEquestrian } from '../../context/EquestrianContext';
 import { supabase } from '../../lib/supabase';
 import { StartEntry, StartImport, StartVersion, publishedStartList, reviewStartImport, startPdf } from '../../utils/startLists';
 import { StartListRows } from '../public/StartListView';
-import { registryPages, useNumberedRegistry } from '../../hooks/useNumberedRegistry';
+import { useNumberedRegistry } from '../../hooks/useNumberedRegistry';
 import { compareRegistryFields, mainProfile, rosterNormalize, type StartRegistryLink } from '../../utils/numberedRegistry';
 import { type RegistryKind } from '../../utils/registry';
 import { RosterDialog, rosterButton } from './RosterControls';
@@ -39,8 +39,17 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
     setLinks([]);setLinksError('');
     if(!openVersion)return;
     const ctrl=new AbortController();
-    void registryPages<StartRegistryLink>('equidate_start_roster_links','position,kind,profile','position,kind',{version_id:openVersion},ctrl.signal)
-      .then(data=>{if(!ctrl.signal.aborted)setLinks(data);}).catch(e=>{if(!ctrl.signal.aborted)setLinksError(e.message);});
+    void (async()=>{
+      const links:StartRegistryLink[]=[];
+      for(let offset=0;!ctrl.signal.aborted;offset+=500) {
+        const {data,error}=await supabase.rpc('equidate_roster_start_identity',{list_version:openVersion})
+          .order('position').order('kind').range(offset,offset+499).abortSignal(ctrl.signal);
+        if(error)throw error;
+        links.push(...(data??[]));
+        if(!data||data.length<500)break;
+      }
+      if(!ctrl.signal.aborted)setLinks(links);
+    })().catch(e=>{if(!ctrl.signal.aborted)setLinksError(e.message);});
     return ()=>ctrl.abort();
   },[openVersion,epoch]);
   const linkByRow=useMemo(()=>new Map(links.map(l=>[l.position+':'+l.kind,l.profile])),[links]);

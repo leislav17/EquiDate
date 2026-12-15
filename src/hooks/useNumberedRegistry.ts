@@ -38,10 +38,20 @@ export function useNumberedRegistry(enabled=true) {
   const directory=useMemo(()=>enabled && !loadingAssociations && !associationError && !data.isLoading
     ? riderDirectory(data.events,data.classes,data.startHeads,data.startVersions,data.resultHeads,data.resultVersions,associations):[],
     [enabled,loadingAssociations,associationError,data.isLoading,data.events,data.classes,data.startHeads,data.startVersions,data.resultHeads,data.resultVersions,associations]);
+  const seedDirectory=useMemo(()=>{
+    if(!enabled || data.isLoading || data.rosterTrackedVersions===null)return [];
+    const tracked=data.rosterTrackedVersions;
+    return riderDirectory(data.events,data.classes,
+      data.startHeads.filter(h=>!h.version_id||!tracked.has(h.version_id)),data.startVersions,
+      data.resultHeads.filter(h=>!h.version_id||!tracked.has(h.version_id)),data.resultVersions,associations);
+  },[enabled,data.isLoading,data.rosterTrackedVersions,data.events,data.classes,data.startHeads,data.startVersions,data.resultHeads,data.resultVersions,associations]);
   const contests=useMemo(()=>{
     const dates=new Map(data.classes.map(c=>[c.id,c.date]));
-    return (['rider','horse'] as const).flatMap(kind=>registryCandidates(directory,kind,dates).map(c=>({kind,c})));
-  },[directory,data.classes]);
+    return (['rider','horse'] as const).flatMap(kind=>registryCandidates(seedDirectory,kind,dates).map(c=>({kind,c})));
+  },[seedDirectory,data.classes]);
+  const knownHorseFacts=useMemo(()=>new Map(registryCandidates(directory,'horse',new Map(data.classes.map(c=>[c.id,c.date]))).map(c=>[
+    'contest:horse:'+c.key,{club:c.resultClub?.value,category:c.resultCategory?.value}
+  ])),[directory,data.classes]);
   useEffect(()=>{
     if(!enabled) return;
     if(associationError || data.dataError || data.startListsError || data.resultsError) {setError(associationError || data.dataError || data.startListsError || data.resultsError || 'No pudimos leer los concursos.');setBusy(false);return;}
@@ -60,7 +70,7 @@ export function useNumberedRegistry(enabled=true) {
       ]);
       const seeds=new Map<string,Seed>();
       const labels=new Map<string,string>();
-      const facts=new Map<string,{club?:string;category?:string}>();
+      const facts=new Map(knownHorseFacts);
       for(const {kind,c} of contests) {
         const key=`contest:${kind}:${c.key}`;
         seeds.set(key,{source_key:key,kind,name:c.name,club:kind==='rider' ? c.resultClub?.value ?? null : null,category:kind==='rider' ? c.resultCategory?.value ?? null : null});
@@ -86,6 +96,6 @@ export function useNumberedRegistry(enabled=true) {
       if(!signal.aborted){setRecords(all.map(r=>!r.edited && seeds.has(r.source_key) ? {...r,...seeds.get(r.source_key)!}:r));setRejected(denied);setInfo(labels);setReference(seeds);setHorseFacts(facts);}
     })().catch(e=>{if(!signal.aborted)setError(e.message ?? 'No pudimos cargar el padrón.');}).finally(()=>{if(!signal.aborted)setBusy(false);});
     return ()=>controller.abort();
-  },[enabled,contests,epoch,loadingAssociations,associationError,data.isLoading,data.dataError,data.startListsError,data.resultsError]);
+  },[enabled,contests,knownHorseFacts,epoch,loadingAssociations,associationError,data.isLoading,data.dataError,data.startListsError,data.resultsError]);
   return {records,rejected,info,reference,horseFacts,busy:enabled&&busy,error,refresh};
 }

@@ -10,6 +10,7 @@ import { clubDirectory, knownRegistryClub, registryClub, registryClubSearch } fr
 import { matchKey } from '../../utils/feaVerification';
 import { type RegistryKind } from '../../utils/registry';
 import { RiderSearch } from '../public/RiderSearch';
+import { RosterPending } from './RosterPending';
 import { RosterDialog, rosterButton, rosterInput, rosterPrimary } from './RosterControls';
 
 const names={name:'Nombre',club:'Club',category:'Categoría'};
@@ -36,6 +37,7 @@ export function RegistryManager(){
  const [notice,setNotice]=useState('');
  const [failure,setFailure]=useState('');
  const [showLegacy,setShowLegacy]=useState(false);
+ const [showPending,setShowPending]=useState(false);
  const [showHistory,setShowHistory]=useState(false);
  const [history,setHistory]=useState<{id:number;action:string;source:number;target:number;created_at:string}[]>([]);
  const byNumber=useMemo(()=>new Map(records.map(r=>[r.number,r])),[records]);
@@ -111,12 +113,14 @@ export function RegistryManager(){
    <h1 className="font-display text-2xl font-black text-[#123E59]">Padrón</h1>
    <div className="flex flex-wrap gap-2">
     {(['rider','horse','clubs'] as const).map(k=><button type="button" key={k} aria-pressed={tab===k} className={k===tab?rosterPrimary:rosterButton} onClick={()=>{setTab(k);setPage(0);}}>{k==='rider'?'Jinetes':k==='horse'?'Caballos':'Clubes'}</button>)}
+    <button type="button" className={showPending?rosterPrimary:rosterButton} aria-expanded={showPending} onClick={()=>setShowPending(v=>!v)}>Pendientes de vincular</button>
     {tab!=='clubs'&&<>
     <button type="button" className={rosterButton} disabled={reading||!!error} onClick={()=>open(null)}><Plus size={16}/> Agregar {kind==='rider'?'jinete':'caballo'}</button>
     <button type="button" className={rosterButton} onClick={()=>void action(async()=>{const r=await supabase.from('equidate_roster_history').select('id,action,source,target,created_at').order('id',{ascending:false}).limit(50);if(r.error)throw r.error;setHistory(r.data);setShowHistory(true);})}>Historial de uniones</button>
     {kind==='rider'&&<button type="button" className={rosterButton} onClick={()=>setShowLegacy(true)}>Asociaciones anteriores</button>}
     </>}
    </div>
+   {showPending&&<RosterPending records={records} refreshRoster={refresh}/>}
    {showLegacy&&<RosterDialog title="Asociaciones anteriores de jinetes" close={()=>{setShowLegacy(false);refresh();}}><RiderSearch admin /></RosterDialog>}
    {tab==='clubs'? <label className="block font-semibold">Buscar club por nombre o sigla<input type="search" className={rosterInput} value={clubQuery} onChange={e=>setClubQuery(e.target.value)}/></label>
     :<label className="block font-semibold">Buscar por nombre, club, categoría o número<input type="search" className={rosterInput} value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>}

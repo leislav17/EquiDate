@@ -1,3 +1,5 @@
+import { ClubCatalogManager } from './ClubCatalogManager';
+import { useCompetitionLabels } from '../CompetitionLabels';
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '../../lib/supabase';
 import { behaviors, type Behavior, type CatalogItem, type CatalogKind } from '../../utils/competitionCatalog';
@@ -7,7 +9,8 @@ const empty = { id: '', code: '', name: '', aliases: '', active: true, behavior:
 const field = 'mt-1 block w-full rounded border border-neutral-300 p-2';
 
 export function CompetitionCatalogManager({ onBack }: { onBack: () => void }) {
-  const [kind, setKind] = useState<CatalogKind>('rider');
+  const [kind, setKind] = useState<CatalogKind|'club'>('rider');
+  const {refresh}=useCompetitionLabels();
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [draft, setDraft] = useState(empty);
   const [busy, setBusy] = useState(false);
@@ -22,7 +25,7 @@ export function CompetitionCatalogManager({ onBack }: { onBack: () => void }) {
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || kind==='club') return;
     setError('');
     setBusy(true);
     const payload = {
@@ -40,6 +43,7 @@ export function CompetitionCatalogManager({ onBack }: { onBack: () => void }) {
       }
       setDraft(empty);
       await load();
+      refresh();
     } finally {
       setBusy(false);
     }
@@ -48,10 +52,12 @@ export function CompetitionCatalogManager({ onBack }: { onBack: () => void }) {
     <button className="text-sm font-semibold underline" onClick={onBack}>Volver a Administración</button>
     <h1 className="font-display text-2xl font-bold text-[#123E59]">Catálogos de pruebas</h1>
     <label className="block max-w-md text-sm">Catálogo
-      <select className={field} disabled={busy} value={kind} onChange={event => { setKind(event.target.value as CatalogKind); setDraft(empty); setError(''); }}>
+      <select className={field} disabled={busy} value={kind} onChange={event => { setKind(event.target.value as CatalogKind|'club'); setDraft(empty); setError(''); }}>
+        <option value="club">Clubes</option>
         {Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
     </label>
+    {kind==='club'?<ClubCatalogManager/>:<>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     <form onSubmit={save} className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4">
       <fieldset disabled={busy} className="space-y-3">
@@ -83,5 +89,6 @@ export function CompetitionCatalogManager({ onBack }: { onBack: () => void }) {
         }}>Editar</button>
       </li>)}
     </ul>
+    </>}
   </main>;
 }

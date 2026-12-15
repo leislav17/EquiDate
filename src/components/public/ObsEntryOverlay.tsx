@@ -1,3 +1,5 @@
+import { useCompetitionLabels } from '../CompetitionLabels';
+import { compactCategoryList } from '../../utils/displayCatalog';
 import { withContestObsLogos, normalizeObsEventLogos, type ObsEventLogos } from '../../utils/obsEventLogos';
 import { liveViewReader } from '../../lib/liveViewRevision';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -62,6 +64,7 @@ function FitCopy({children,layoutKey}: {children:ReactNode;layoutKey:string}) {
 }
 
 export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:boolean}) {
+  const catalogLabels=useCompetitionLabels();
   const reducedMotion=useReducedMotion();
   const [legacyOpts]=useState(()=>readObsEntryOptions(new URLSearchParams(window.location.search)));
   const [opts,setOpts]=useState(()=>withContestObsLogos(legacyOpts,normalizeObsEventLogos(null)));
@@ -147,6 +150,7 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
     </>}
   </div>;
   const label=shown.status==='visible'?obsEntryLabels(opts,shown.name,shown.category):null;
+  const categoryText=label?compactCategoryList(label.categories,catalogLabels):'';
   const pair=shown.status==='visible'?shown.pair:null;
   const notice=shown.status==='visible'?liveTrackStateLabel(shown.trackState??'active'):'';
   return <main className={preview?'obs-entry-preview':'obs-entry-source'}>
@@ -167,7 +171,7 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
         </motion.div>}
       </AnimatePresence>
       <div className="obs-entry-band obs-entry-right">
-        <FitCopy layoutKey={label.title+'|'+label.categories}><strong title={label.title}>{label.title}</strong>{label.categories&&<small title={label.categories}>{label.categories}</small>}</FitCopy>
+        <FitCopy layoutKey={label.title+'|'+categoryText}><strong title={label.title}>{label.title}</strong>{categoryText&&<small title={categoryText}>{categoryText}</small>}</FitCopy>
         {logo('club')}
       </div>
     </div>}

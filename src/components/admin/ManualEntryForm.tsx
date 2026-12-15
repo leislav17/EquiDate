@@ -1,3 +1,4 @@
+import { useCompetitionLabels } from '../CompetitionLabels';
 import React, { useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { parseLiveEntryLabel } from '../../utils/liveEntryPosition';
@@ -18,6 +19,7 @@ export function ManualEntryForm({ eventId, classId, versionId, row, inline = fal
   done: () => void;
   cancel: () => void;
 }) {
+  const labels=useCompetitionLabels();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submitLock = useRef(false);
@@ -33,14 +35,14 @@ export function ManualEntryForm({ eventId, classId, versionId, row, inline = fal
     const values = {
       rider: String(fields.get('rider') ?? '').trim(),
       horse: String(fields.get('horse') ?? '').trim(),
-      category: String(fields.get('category') ?? '').trim(),
+      category: labels.category(String(fields.get('category') ?? '')).name.toLocaleUpperCase('es-AR'),
     };
     if (Object.values(values).some(value => !value || value.length > 160)) {
       setError('Completá jinete, caballo y categoría con hasta 160 caracteres cada uno.');
       return;
     }
 
-    const club = String(fields.get('club') ?? '').trim();
+    const club = labels.club(String(fields.get('club') ?? '')).name;
     if (club.length > 300) {
       setError('El club puede tener hasta 300 caracteres.');
       return;
@@ -88,12 +90,15 @@ export function ManualEntryForm({ eventId, classId, versionId, row, inline = fal
       ...(row ? [{ name: 'entryLabel', label: 'Orden de ingreso', value: liveEntryEditLabel(row), required: !!liveEntryEditLabel(row) }] : []),
       { name: 'rider', label: 'Nombre y apellido del jinete', value: row?.rider, required: true },
       { name: 'horse', label: 'Caballo', value: row?.horse, required: true },
-      { name: 'category', label: 'Categoría', value: row?.category, required: true },
-      ...(row ? [{ name: 'club', label: 'Club (opcional)', value: row.club, required: false }] : []),
+      { name: 'category', label: 'Categoría', value: labels.category(row?.category).name.toLocaleUpperCase('es-AR'), required: true },
+      ...(row ? [{ name: 'club', label: 'Club (opcional)', value: labels.club(row.club).name, required: false }] : []),
       ...(!row ? [{ name: 'entryLabel', label: 'Orden de ingreso (opcional)', value: '', required: false }] : []),
     ].map(field => <label key={field.name} className={inline ? `min-w-0 text-xs font-semibold text-[#123E59] ${field.name === 'entryLabel' || field.name === 'rider' ? '' : 'col-span-full'}` : "text-sm w-full sm:w-auto"}>{field.label}
       <input name={field.name} defaultValue={field.value ?? ''} required={field.required} maxLength={field.name === 'club' ? 300 : 160}
-        disabled={busy} className={inline ? "mt-1 block w-full min-w-0 rounded-lg border border-neutral-300 bg-white px-2 py-2 text-sm font-normal" : "block border rounded p-2 w-full sm:w-40 mt-1"} />
+        onBlur={event=>{
+          if(field.name==='category')event.currentTarget.value=labels.category(event.currentTarget.value).name.toLocaleUpperCase('es-AR');
+          if(field.name==='club')event.currentTarget.value=labels.club(event.currentTarget.value).name;
+        }} disabled={busy} className={inline ? "mt-1 block w-full min-w-0 rounded-lg border border-neutral-300 bg-white px-2 py-2 text-sm font-normal" : "block border rounded p-2 w-full sm:w-40 mt-1"} />
     </label>)}
     <div className={inline ? "col-span-full flex flex-wrap gap-2" : "contents"}>
     <button type="submit" disabled={busy} className="rounded bg-[#123E59] text-white px-4 py-2 min-h-10 font-bold">

@@ -1,3 +1,4 @@
+import { ClubCategoryLine, useCompetitionLabels } from '../CompetitionLabels';
 import { ClassShareButton } from './ClassShareButton';
 import { ClassViewSelector, type OpenClassView } from './ClassViewSelector';
 import { DocumentViewer } from '../viewer/DocumentViewer';
@@ -103,7 +104,7 @@ function JumpingResultRows({ entries, columns: sourceColumns, plaqueContext }: {
           const plaque = plaqueContext ? resultPlaqueData(plaqueContext, row) : null;
           return <tr key={row.position} className={`group ${index > 0 && competitionCategoryLabel(row.category).toLocaleLowerCase() !== competitionCategoryLabel(entries[index - 1].category).toLocaleLowerCase() ? 'result-category-start' : ''}`}>
           <td className={`result-place result-frozen-cell tabular-nums ${row.qualified === true ? 'text-[#A61E4D] font-bold' : 'text-neutral-500'}`} aria-label={row.qualified === true ? `Puesto ${row.rank || ''}, clasificado` : undefined}>{row.rank || ''}</td>
-          <td className="result-person result-frozen-cell"><div className="grid gap-y-0.5"><div className="relative"><p className={`uppercase font-bold text-[#123E59] [overflow-wrap:anywhere] ${plaque ? 'pr-8' : ''}`}>{row.rider}</p>{plaque && <PlaqueDownload plaque={plaque} />}</div><p className="uppercase text-neutral-700 [overflow-wrap:anywhere]">{row.horse}</p>{(row.club || row.category) && <p className="uppercase mt-0.5 text-[10px] sm:text-[11px] text-neutral-500 [overflow-wrap:anywhere]">{row.club}{row.club && row.category ? ' · ' : ''}{competitionCategoryLabel(row.category)}</p>}</div></td>
+          <td className="result-person result-frozen-cell"><div className="grid gap-y-0.5"><div className="relative"><p className={`uppercase font-bold text-[#123E59] [overflow-wrap:anywhere] ${plaque ? 'pr-8' : ''}`}>{row.rider}</p>{plaque && <PlaqueDownload plaque={plaque} />}</div><p className="uppercase text-neutral-700 [overflow-wrap:anywhere]">{row.horse}</p>{(row.club || row.category) && <p className="uppercase mt-0.5 text-[10px] sm:text-[11px] text-neutral-500 [overflow-wrap:anywhere]"><ClubCategoryLine club={row.club} category={row.category} clubFirst/></p>}</div></td>
           {columns.map(col => <td key={col.key} className="result-metric-cell tabular-nums" title={col.label}>{value(row, col.key)}</td>)}
         </tr>; })}</tbody>
       </table>
@@ -122,8 +123,9 @@ function JumpingResultRows({ entries, columns: sourceColumns, plaqueContext }: {
   </div>;
 }
 export function ResultsView({ classId, embedded = false, onOpenClassView }: { classId: string; embedded?: boolean; onOpenClassView?: OpenClassView }) {
-  const { classes, arenas, events, resultHeads, resultVersions, documents, resultsError, refreshData, setSelectedEventId } = useEquestrian();
+  const { classes, arenas, events, resultHeads, resultVersions, documents, resultsError, rosterTrackedVersions, refreshData, setSelectedEventId } = useEquestrian();
   const [search, setSearch] = useState('');
+  const labels=useCompetitionLabels();
   const canonicalNames = useCanonicalRiderNames();
   const entry = classes.find(c => c.id === classId);
   const event = events.find(item => item.id === entry?.eventId);
@@ -133,8 +135,8 @@ export function ResultsView({ classId, embedded = false, onOpenClassView }: { cl
   const resultDoc = documents.find(doc => doc.classId === classId && doc.type === 'RESULT');
   const query = search.trim().toLocaleLowerCase();
   const rows = result?.entries.flatMap(row => {
-    const rider = canonicalNames.get(`result:${result.id}:${row.position}`) ?? row.rider;
-    const matches = `${row.rider} ${rider} ${row.horse} ${row.club || ''} ${row.rank || ''} ${row.category || ''} ${competitionCategoryLabel(row.category)}`.toLocaleLowerCase().includes(query);
+    const rider = rosterTrackedVersions?.has(result.id) ? row.rider : (canonicalNames.get(`result:${result.id}:${row.position}`) ?? row.rider);
+    const matches = `${row.rider} ${rider} ${row.horse} ${row.club || ''} ${row.rank || ''} ${row.category || ''} ${labels.category(row.category).name} ${labels.category(row.category).short} ${labels.club(row.club).name} ${labels.club(row.club).short}`.toLocaleLowerCase().includes(query);
     return matches ? [{ ...row, rider }] : [];
   }) || [];
   const close = () => setSelectedEventId(entry?.eventId || null);

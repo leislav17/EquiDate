@@ -1,3 +1,4 @@
+import { useCompetitionLabels } from '../CompetitionLabels';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { useMemo, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Check, Pencil, Plus, X } from 'lucide-react';
@@ -6,7 +7,7 @@ import { supabase } from '../../lib/supabase';
 import { useNumberedRegistry } from '../../hooks/useNumberedRegistry';
 import { findProfiles, mainProfile, pairKey, profileLabel, rosterFields, rosterNormalize, type Profile, type RegistryFields } from '../../utils/numberedRegistry';
 import { nextFeaFilter, nextRosterSort, passesFeaFilter, rosterSortColumns, sortRosterTable, type FeaFilter, type RosterSort, type RosterSortColumn } from '../../utils/rosterTable';
-import { clubDirectory, knownRegistryClub, registryClub, registryClubSearch } from '../../utils/registryClubs';
+import { clubDirectory, registryClubSearch } from '../../utils/registryClubs';
 import { matchKey } from '../../utils/feaVerification';
 import { type RegistryKind } from '../../utils/registry';
 import { RiderSearch } from '../public/RiderSearch';
@@ -19,6 +20,7 @@ const headerButton='inline-flex min-h-11 items-center gap-1.5 rounded px-1 text-
 const feaLabel={all:'Todos',checked:'Con tilde',unchecked:'Sin tilde'};
 const sortColumns=Object.entries(rosterSortColumns) as [RosterSortColumn,string][];
 export function RegistryManager(){
+ const labels=useCompetitionLabels();
  const {records,rejected,info,reference,horseFacts,error,busy:reading,refresh}=useNumberedRegistry();
  const [tab,setTab]=useState<RegistryKind|'clubs'>('rider');
  const kind:RegistryKind=tab==='horse'?'horse':'rider';
@@ -67,26 +69,35 @@ export function RegistryManager(){
    for(const [k,numbers] of localKeys)if(numbers.size===1&&feaKeys.get(k)===1)for(const n of numbers)roots.add(n);
    return roots;
  },[records,info,reference,byNumber]);
- const directory=useMemo(()=>clubDirectory([...records.map(r=>r.club),...[...reference.values()].map(r=>r.club),...[...horseFacts.values()].map(f=>f.club)]),[records,reference,horseFacts]);
- const shownClubs=useMemo(()=>{const words=rosterNormalize(clubQuery).split(' ').filter(Boolean);const known=knownRegistryClub(clubQuery);return directory.filter(c=>known?c.name===known.name:words.every(w=>rosterNormalize(registryClubSearch(c.name)).includes(w)));},[directory,clubQuery]);
+ const directory=useMemo(()=>{
+   const clubs=[...labels.clubRows.map(c=>c.name),...records.map(r=>r.club),
+      ...[...reference.values()].map(r=>r.club),...[...horseFacts.values()].map(f=>f.club)];
+   const unique=new Map(clubDirectory(clubs).map(c=>{
+       const match=labels.club(c.name);
+       return [rosterNormalize(match.name),{name:match.name,abbreviation:match.short===match.name?null:match.short}];
+   }));
+   return [...unique.values()].sort((a,b)=>a.name.localeCompare(b.name,'es',{sensitivity:'base'}));
+ },[records,reference,horseFacts,labels]);
+ const shownClubs=useMemo(()=>{const words=rosterNormalize(clubQuery).split(' ').filter(Boolean);const exact=labels.club(clubQuery).name;return directory.filter(c=>rosterNormalize(c.name)===rosterNormalize(exact)||words.every(w=>rosterNormalize([c.name,c.abbreviation,registryClubSearch(c.name)].filter(Boolean).join(' ')).includes(w)));},[directory,clubQuery,labels]);
  const filtered=useMemo(()=>{
    const tokens=rosterNormalize(query).split(' ').filter(Boolean);
-   const exactClub=knownRegistryClub(query);
+   const label=labels.club(query);
+   const exactClub=label.name&&directory.some(c=>rosterNormalize(c.name)===rosterNormalize(label.name))?label:null;
    const rows=records.filter(r=>{
      if(r.kind!==kind||r.merged_into!=null||!passesFeaFilter(feaFilter,feaRoots.has(r.number)))return false;
      const linked=aliases.get(r.number)??[r];
      const fallbackClub=r.club ? undefined : horseFacts.get(r.source_key)?.club;
-     if(exactClub)return linked.some(x=>knownRegistryClub(x.club)?.name===exactClub.name)||knownRegistryClub(fallbackClub)?.name===exactClub.name;
-     const fields=linked.flatMap(x=>[x.name,registryClubSearch(x.club),x.category,competitionCategoryLabel(x.category),String(x.number)]);
-     const haystack=rosterNormalize([...fields,registryClubSearch(fallbackClub)].join(' '));
+     if(exactClub)return linked.some(x=>labels.club(x.club).name===exactClub.name)||labels.club(fallbackClub).name===exactClub.name;
+     const fields=linked.flatMap(x=>[x.name,registryClubSearch(x.club),labels.club(x.club).name,labels.club(x.club).short,x.category,labels.category(x.category).name,labels.category(x.category).short,String(x.number)]);
+     const haystack=rosterNormalize([...fields,registryClubSearch(fallbackClub),labels.club(fallbackClub).name,labels.club(fallbackClub).short].join(' '));
      return tokens.every(t=>haystack.includes(t));
    }).map(r=>{
-     const club=registryClub(r.club||horseFacts.get(r.source_key)?.club);
-     return {record:r,number:r.number,name:r.name,club:club.name,clubAbbreviation:club.abbreviation,
-       category:competitionCategoryLabel(r.category||horseFacts.get(r.source_key)?.category),origin:info.get(r.source_key)||'EquiDate'};
+     const club=labels.club(r.club||horseFacts.get(r.source_key)?.club);
+     return {record:r,number:r.number,name:r.name,club:club.name,clubAbbreviation:club.short===club.name?null:club.short,
+       category:labels.category(r.category||horseFacts.get(r.source_key)?.category).name,origin:info.get(r.source_key)||'EquiDate'};
    });
    return sortRosterTable(rows,sort);
- },[query,aliases,records,kind,feaFilter,feaRoots,horseFacts,info,sort]);
+ },[query,aliases,records,kind,feaFilter,feaRoots,horseFacts,info,sort,labels,directory]);
  const current=active ? byNumber.get(active.number) ?? active : null;
  const matches=useMemo(()=>current ? findProfiles(records,(aliases.get(current.number)??[current]).map(x=>x.name),kind,current.number,new Set(rejected.map(x=>pairKey(x.lo,x.hi)))):[],[records,current,kind,rejected,aliases]);
  function open(row:Profile|null){setActive(row);setDraft(row?{name:row.name,club:row.club,category:row.category}:{name:'',club:null,category:null});setNumber('');setFailure('');setTarget(null);setKeepOther(false);setCopyFields([]);}

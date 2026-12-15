@@ -1,3 +1,4 @@
+import { ClubCategoryLine } from '../CompetitionLabels';
 import { useEffect,useState,type FormEvent } from 'react';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { supabase } from '../../lib/supabase';
@@ -75,7 +76,7 @@ export function RosterEditorWorkspace() {
     {loading&&<p role="status">Cargando fichas…</p>}{notice&&<p role="status">{notice}</p>}
     {!loading&&!rows.length&&<p>No se encontraron fichas.</p>}
     {!loading&&<ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">{rows.map(row=><li key={row.number} className="flex flex-wrap justify-between gap-2 p-3">
-     <div><p className="font-semibold">#{row.number} · {row.name}</p><p className="text-sm text-slate-600">{[row.club,kind==='rider'?row.category:null].filter(Boolean).join(' · ')}</p></div><button type="button" aria-label={'Editar '+row.name} className={rosterButton} onClick={()=>open(row)}>Editar</button>
+     <div><p className="font-semibold">#{row.number} · {row.name}</p><p className="text-sm text-slate-600"><ClubCategoryLine club={row.club} category={kind==='rider'?row.category:null} clubFirst/></p></div><button type="button" aria-label={'Editar '+row.name} className={rosterButton} onClick={()=>open(row)}>Editar</button>
     </li>)}</ul>}
     {total>PAGE&&<nav className="flex justify-between" aria-label="Páginas de fichas"><button className={rosterButton} disabled={page===0||loading} onClick={()=>setPage(p=>p-1)}>Anterior</button><button className={rosterButton} disabled={(page+1)*PAGE>=total||loading} onClick={()=>setPage(p=>p+1)}>Siguiente</button></nav>}
    </>}

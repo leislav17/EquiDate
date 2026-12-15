@@ -1,3 +1,4 @@
+import { CompetitionLabelsProvider } from './components/CompetitionLabels';
 import React, { useEffect } from 'react';
 import { TransmissionPage } from './components/public/Transmission';
 import { EquestrianProvider, useEquestrian } from './context/EquestrianContext';
@@ -156,8 +157,8 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <EquestrianProvider>
-      <AppContent />
-    </EquestrianProvider>
+    <CompetitionLabelsProvider>
+      <EquestrianProvider><AppContent /></EquestrianProvider>
+    </CompetitionLabelsProvider>
   );
 }

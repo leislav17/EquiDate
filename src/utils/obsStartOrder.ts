@@ -1,3 +1,4 @@
+import { makeDisplayCatalog } from './displayCatalog.ts';
 import { competitionCategoryLabel } from './competitionCategories.ts';
 
 export const OBS_START_PATH = '/obs/orden/';
@@ -34,13 +35,7 @@ export function obsStartHeading(value: { number?: string | number | null; name?:
 
 
 export function obsStartCategoryShort(category:string):string {
- const label=competitionCategoryLabel(category);
- const compact:Record<string,string>={
-  'Tercera Mayor':'3MY','Tercera Menor':'3MN','Tercera':'3RA','Segunda':'2DA','Primera':'1RA',
-  'Escuela Mayor':'ESC MY','Escuela Menor':'ESC MN','Escuela':'ESC',
-  'Iniciados Mayor':'INIC MY','Iniciados Menor':'INIC MN','Iniciados':'INIC',
- };
- return (compact[label]??label).toLocaleUpperCase('es-AR');
+ return makeDisplayCatalog().category(category).short.toLocaleUpperCase('es-AR');
 }
 
 /** The art fits within a bounded box, in hundredths of the board width. */

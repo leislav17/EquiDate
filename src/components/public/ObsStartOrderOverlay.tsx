@@ -1,9 +1,10 @@
+import { useCompetitionLabels } from '../CompetitionLabels';
 import { normalizeObsEventLogos } from '../../utils/obsEventLogos';
 import { liveViewReader } from '../../lib/liveViewRevision';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { isObsEntryLogo, OBS_LOGO_BUCKET, obsUploadedLogoFilename, obsUploadedLogoName, obsUploadedLogoPath } from '../../utils/obsEntry';
-import { OBS_START_PAGE_MS, OBS_START_PAGE_SIZE, obsOrderLogoBox, obsStartCategoryShort, obsStartPage, obsStartRows, type ObsStartRow } from '../../utils/obsStartOrder';
+import { OBS_START_PAGE_MS, OBS_START_PAGE_SIZE, obsOrderLogoBox, obsStartPage, obsStartRows, type ObsStartRow } from '../../utils/obsStartOrder';
 import { useObsRotation } from './useObsRotation';
 import './obsStartOrder.css';
 
@@ -89,6 +90,7 @@ async function resolveLogo(eventId:string,choice:string,signal:AbortSignal):Prom
 }
 
 export function ObsStartOrderOverlay({ classId, preview }: { classId: string | null; preview: boolean }) {
+  const labels=useCompetitionLabels();
   const [state, setState] = useState<State>({ status: 'loading' });
   const [nextPage, setNextPage] = useState(0);
   const demo=!!classId&&preview&&import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/,'')===TEST_PROJECT&&new URLSearchParams(window.location.search).has('simular');
@@ -157,9 +159,9 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
               <svg aria-hidden="true" viewBox="0 0 100 40" preserveAspectRatio="none">
                 <polygon points="11 1 89 1 99 20 89 39 11 39 1 20" fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
               </svg>
-              <OrderText text={obsStartCategoryShort(row.category)}/>
+              <OrderText text={labels.category(row.category).short.toLocaleUpperCase('es-AR')}/>
             </>}</div>
-            <OrderText className="obs-order-club" text={row.club}/>
+            <OrderText className="obs-order-club" text={labels.club(row.club).name}/>
           </li>)}
         </ol>
       </div>

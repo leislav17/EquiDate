@@ -27,7 +27,7 @@ test('the order overlay shows only the test number and name in its subtitle', ()
 
 test('start-order output is HD and displays the compact categories without trimming the club',()=>{
   assert.deepEqual(OBS_START_SIZE,{width:1920,height:1080});
-  assert.equal(obsStartCategoryShort('TERCERA MENOR'),'3MN');
+  assert.equal(obsStartCategoryShort('TERCERA MENOR'),'3RA MN');
   assert.equal(obsStartCategoryShort('Esc. MY'),'ESC MY');
   assert.equal(obsStartCategoryShort('INIC'),'INIC');
   assert.equal(obsStartCategoryShort('Segunda'),'2DA');

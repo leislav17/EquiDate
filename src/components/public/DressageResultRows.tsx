@@ -1,4 +1,4 @@
-import { competitionCategoryLabel } from '../../utils/competitionCategories';
+import { ClubCategoryLine } from '../CompetitionLabels';
 import { ChevronDown } from 'lucide-react';
 import { displayDressagePercentage, dressageFinalKey, isJudgeScoreColumn, type ResultColumn, type ResultEntry } from '../../utils/results';
 
@@ -9,7 +9,7 @@ function Binomial({ row }: { row: ResultEntry }) {
     <span className="uppercase block font-bold text-[#123E59]">{row.rider}</span>
     <span className="uppercase block text-neutral-700">{row.horse}</span>
     {(row.club || row.category) && <span className="uppercase mt-0.5 block text-xs text-neutral-500">
-      {[row.club, competitionCategoryLabel(row.category)].filter(Boolean).join(' · ')}
+      <ClubCategoryLine club={row.club} category={row.category} clubFirst/>
     </span>}
   </span>;
 }

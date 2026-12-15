@@ -1,4 +1,4 @@
-import { competitionCategoryLabel } from '../../utils/competitionCategories';
+import { CompactLabel, useCompetitionLabels } from '../CompetitionLabels';
 import React, { useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { LiveOutcomeControl, type MarkDraft, type OutcomeChoice } from './LiveOutcomeControl';
@@ -8,6 +8,7 @@ import type { ManualEntry } from '../../utils/liveMatches';
 export function ManualLiveRow({ row, twoPhases, tableC = false, firstTimeOptional, doubleRound, jumpOff, secondEnabled, qualifierControl, onEdit, editor, removeControl, dragHandle, dragging, firstOutcome, secondOutcome, firstChoice, secondChoice, onOutcome, onResultSave, hasOutcome, current, absent, disabled, onTracking }: {
   row: ManualEntry; twoPhases: boolean; tableC?: boolean; firstTimeOptional: boolean; doubleRound:boolean; jumpOff:boolean; secondEnabled:boolean; qualifierControl:React.ReactNode; onEdit: () => void; editor?: React.ReactNode; removeControl: React.ReactNode; dragHandle: React.ReactNode; dragging:boolean; firstOutcome?:LiveOutcome; secondOutcome?:LiveOutcome; firstChoice:OutcomeChoice; secondChoice:OutcomeChoice; onOutcome:(part:1|2,value:OutcomeChoice)=>void; onResultSave:(values:MarkDraft)=>Promise<boolean>; hasOutcome:boolean; current:boolean; absent:boolean; disabled:boolean; onTracking:(action:'current'|'absent'|'restore'|'clear')=>void;
 }) {
+  const labels=useCompetitionLabels();
   const [draft, setDraft] = useState<MarkDraft | null>(null);
   const values = draft ?? {
     faults:firstOutcome ? firstOutcome.known_faults?.toString() ?? '' : row.obstacle_faults?.toString() ?? '0',
@@ -35,8 +36,8 @@ export function ManualLiveRow({ row, twoPhases, tableC = false, firstTimeOptiona
         </button>
         <div className="min-w-0 flex-1">
           {editor ?? <><span className="uppercase font-bold text-[#123E59] break-words">{row.entry_label ? `(${row.entry_label}) ` : row.position != null ? `(${row.position}) ` : ''}{row.rider}</span>
-          <span className="uppercase block text-neutral-600 break-words"><span className="font-bold italic">{row.horse}</span>{row.category ? ' · ' + competitionCategoryLabel(row.category) : ' · Sin categoría'}</span>
-      {row.club?.trim() && <span className="uppercase block text-xs text-neutral-600 break-words">{row.club.trim()}</span>}
+          <span className="uppercase block text-neutral-600 break-words"><span className="font-bold italic">{row.horse}</span>{row.category ? ' · ' + labels.category(row.category).name.toLocaleUpperCase('es-AR') : ' · Sin categoría'}</span>
+      {row.club?.trim() && <span className="uppercase block text-xs text-neutral-600 break-words"><CompactLabel label={labels.club(row.club)}/></span>}
       </>}
       <span className="block mt-1 text-xs font-bold text-[#A61E4D]">{absent?'No se presentó':row.obstacle_faults == null ? (hasOutcome?'Estado guardado':'Sin resultado') : 'Resultado cargado'}</span>
       <div className="flex flex-wrap gap-3 mt-1"><label className="inline-flex min-h-9 items-center gap-2 text-xs font-bold text-[#123E59] has-[:disabled]:opacity-50"><input type="checkbox" checked={current} disabled={disabled||busy||absent} onChange={e=>onTracking(e.target.checked?'current':'clear')} aria-label={`En pista: ${row.rider}`} className="size-4 accent-[#A61E4D]"/>En pista</label>{row.obstacle_faults==null&&!hasOutcome&&<button type="button" disabled={disabled} onClick={()=>onTracking(absent?'restore':'absent')} className="text-xs font-bold text-[#123E59] underline disabled:opacity-50 min-h-9">{absent?'Volver a pendiente':'No se presentó'}</button>}</div>{qualifierControl}</div></div>

@@ -1,3 +1,4 @@
+import { useCompetitionLabels } from '../CompetitionLabels';
 import { liveViewReader } from '../../lib/liveViewRevision';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
@@ -356,6 +357,7 @@ function ObsSecondRoundScene({ categories, participants, nextTanda, title, jumpO
 function ObsSecondRoundRoster({ participants, nextTanda, paused, title, jumpOff }: {
   participants: ReturnType<typeof obsSecondRoundParticipants>; nextTanda: number; paused: boolean; title: string; jumpOff: boolean;
 }) {
+  const labels=useCompetitionLabels();
   const pages=obsSecondRoundPages(participants,jumpOff);
   const pageCount=pages.length;
   const { list, current } = useObsRotation<HTMLDivElement>(pageCount, nextTanda, paused, OBS_JUMP_OFF_PAGE_MS);
@@ -363,7 +365,7 @@ function ObsSecondRoundRoster({ participants, nextTanda, paused, title, jumpOff 
   // Contiguous sections retain the exact entry order even if categories alternate.
   const groups: { category: string; rows: typeof participants }[] = [];
   for (const row of (pages[current]??[])) {
-    const category = row.category ?? '';
+    const category = labels.category(row.category).name.toLocaleUpperCase('es-AR');
     const last = groups.at(-1);
     if (last?.category === category) last.rows.push(row);
     else groups.push({ category, rows: [row] });
@@ -387,6 +389,7 @@ function ObsSecondRoundRoster({ participants, nextTanda, paused, title, jumpOff 
 }
 
 function ObsCategory({ label, leaders }: ReturnType<typeof obsDisplay>[number]) {
+  const labels=useCompetitionLabels();
   const list = useRef<HTMLOListElement>(null);
   const previous = useRef<Map<string, { top: number; rank: number; result: string; node: HTMLLIElement }> | null>(null);
 
@@ -463,7 +466,7 @@ function ObsCategory({ label, leaders }: ReturnType<typeof obsDisplay>[number]) 
   }, [leaders]);
 
   return <section className={`overflow-hidden ${obsSurface}`}>
-      <h2 className={`${obsCategoryColor} px-2.5 py-1 break-words`}>{label}</h2>
+      <h2 className={`${obsCategoryColor} px-2.5 py-1 break-words`}>{labels.category(label).name.toLocaleUpperCase('es-AR')}</h2>
       <ol ref={list} className="relative divide-y divide-white/15">
         {leaders.map(row => <li key={row.key} data-row-key={row.key} className={`${obsRow} grid-cols-[24px_minmax(0,1fr)_auto]`}>
           <span className={obsPill}>{row.rank}º</span>

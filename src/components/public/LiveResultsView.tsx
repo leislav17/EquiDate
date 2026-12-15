@@ -1,7 +1,7 @@
+import { ClubCategoryLine, CompactLabel, useCompetitionLabels } from '../CompetitionLabels';
 import { ClassShareButton } from './ClassShareButton';
 import { PublicListZoom } from './PublicListZoom';
 import { liveViewReader } from '../../lib/liveViewRevision';
-import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Award } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -82,13 +82,13 @@ async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecon
 }
 
 function CurrentPairCard({ pair }: { pair: StandingsEntry }) {
-  const category = competitionCategoryLabel(pair.category);
-  const club = pair.club?.trim();
+  const category=pair.category;
+  const club=pair.club;
   return <LiveTrackStatus title="En pista">
     <p className="mt-2.5 text-base leading-tight font-extrabold uppercase text-[#123E59] sm:text-lg">{pair.rider}</p>
     <p className="mt-1 text-sm leading-snug font-bold uppercase italic text-neutral-600 sm:text-base">{pair.horse}</p>
     {(category || club) && <p className="mt-1.5 text-xs leading-snug uppercase tracking-wide text-neutral-600 sm:text-sm">
-      {category}{category && club && ' · '}{club}
+      <ClubCategoryLine category={category} club={club} fullCategory/>
     </p>}
   </LiveTrackStatus>;
 }
@@ -112,6 +112,7 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly, showTot
   showTotal?: boolean;
   qualifiedKeys?: Set<string>;
 }) {
+  const catalogLabels=useCompetitionLabels();
   return <div className="mt-2 w-full min-w-0 overflow-x-auto">
     <table data-two-phases={twoPhases||undefined} className="public-live-marks w-full table-fixed border-separate border-spacing-0 text-left text-sm">
       <colgroup><col className={timeOnly ? 'w-[68%]' : twoPhases ? 'w-[42%]' : 'w-[56%]'}/><col/>{!timeOnly && <col/>}{twoPhases && <><col/><col/></>}{showTotal && <col/>}</colgroup>
@@ -145,8 +146,8 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly, showTot
             {row.rider}
           </span>
           <span className="uppercase block mt-1 font-bold italic text-neutral-600">{row.horse}</span>
-          {row.category && <span className="uppercase block mt-1 text-xs sm:text-sm text-neutral-500">{competitionCategoryLabel(row.category)}</span>}
-          {row.club?.trim() && <span className="uppercase block mt-1 text-xs sm:text-sm text-neutral-500">{row.club.trim()}</span>}
+          {row.category && <span className="uppercase block mt-1 text-xs sm:text-sm text-neutral-500">{catalogLabels.category(row.category).name.toLocaleUpperCase('es-AR')}</span>}
+          {row.club?.trim() && <span className="uppercase block mt-1 text-xs sm:text-sm text-neutral-500"><CompactLabel label={catalogLabels.club(row.club)}/></span>}
           {row.reason && row.reason !== row.category && row.reason !== 'Sin resultado' && <span className="block mt-1 text-xs font-semibold text-[#A61E4D]">{row.reason}</span>}
         </td>
         <ScoreCells score={row.first} timeOnly={timeOnly}/>

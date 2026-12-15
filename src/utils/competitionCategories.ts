@@ -5,15 +5,18 @@ const pairs: [string,string[]][] = [
   ['Tercera',['3ra','3era','3a','ter']],
   ['Iniciados',['inic','ini','iniciado']],
   ['Escuela',['esc']],
-  ['Amateur',['amat','amt']],
+  ['Amateur',['ama','amat','amt']],
   ['Pony',['poni','ponis','ponies']],
+  ['Caballos Nuevos',['cn','caballo nuevo','caballos nuevo']],
+  ['Prejunior',['pre junior','pre-junior']],
+  ['U25',['u 25','sub25']],
 ];
 for (const [label, prefixes] of [
   ['Tercera',['tercera','ter','3','3a','3ra','3era']],
   ['Escuela',['escuela','esc','e']],
   ['Iniciados',['iniciados','iniciado','inic','ini']],
 ] as [string,string[]][]) {
-  for (const [tier,suffixes] of [['Mayor',['mayor','mayores','may','my']],['Menor',['menor','menores','men','mn']]] as [string,string[]][]) {
+  for (const [tier,suffixes] of [['Mayor',['mayor','mayores','may','my']],['Menor',['menor','menores','men','mn','min']]] as [string,string[]][]) {
     pairs.push([`${label} ${tier}`,prefixes.flatMap(p=>suffixes.map(s=>p+s))]);
   }
 }

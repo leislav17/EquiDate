@@ -119,7 +119,7 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly, showTot
       <thead className="bg-[#123E59] text-white text-[9px] sm:text-xs uppercase font-semibold">
         {timeOnly ? <tr>
           <th scope="col" className="px-2 py-3 rounded-l-lg break-words">Jinete / Caballo / Categoría</th>
-          <th scope="col" className="px-2 py-3 text-center rounded-r-lg">Tiempo penalizado (s)</th>
+          <th scope="col" className="px-2 py-3 text-center rounded-r-lg">Tiempo</th>
         </tr> : <><tr>
           <th rowSpan={2} scope="col" className="px-2 py-3 rounded-l-lg break-words">Jinete / Caballo / Categoría</th>
           <th colSpan={2} scope="colgroup" className={twoPhases ? 'px-0.5 pt-3 text-center' : 'px-0.5 pt-3 text-center rounded-tr-lg'}>{labels.first}</th>

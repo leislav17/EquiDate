@@ -2,6 +2,7 @@ import { makeDisplayCatalog } from './displayCatalog.ts';
 import { parseLiveEntryLabel } from './liveEntryPosition.ts';
 import { competitionCategoryLabel } from './competitionCategories.ts';
 
+export const OBS_FULL_RESULTS_PATH = '/obs/resultados/';
 export const OBS_START_PATH = '/obs/orden/';
 export const OBS_START_SIZE = { width: 1920, height: 1080 };
 export const OBS_START_PAGE_SIZE = 10;
@@ -24,7 +25,7 @@ export function obsStartRows(value: unknown): ObsStartRow[] {
   }).sort((a, b) => a.position - b.position);
 }
 
-export function obsStartPage(rows: ObsStartRow[], page: number): ObsStartRow[] {
+export function obsStartPage<T>(rows: T[], page: number): T[] {
   const start = page * OBS_START_PAGE_SIZE;
   return rows.slice(start, start + OBS_START_PAGE_SIZE);
 }

@@ -28,7 +28,7 @@ export function obsClassId(path: string, prefix = OBS_PATH): string | null {
 export type ObsClass = {
   name: string; description?: string; catalog?: ClassCatalog | null; liveFormat?: string | null;
 };
-type Pair = { rider: string; horse: string; category?: string };
+type Pair = { rider: string; horse: string; category?: string; club?: string };
 type Mark = NonNullable<StandingsEntry['mark']>;
 export type ObsData = {
   entry: ObsClass;
@@ -50,7 +50,7 @@ export type ObsData = {
 
 type TopRow = Pair & { key: string; rank: number; faults: number; seconds: number; stage?: string; timeOnly?: boolean };
 
-function standingsEntriesForObs(data: ObsData): StandingsEntry[] {
+export function standingsEntriesForObs(data: ObsData): StandingsEntry[] {
   const { versionId, entries, marks, manual } = data;
   const qualifierKeys = new Set(data.qualifiers);
   const byPosition = new Map(marks.map(mark => [mark.position, mark]));
@@ -70,7 +70,7 @@ function standingsEntriesForObs(data: ObsData): StandingsEntry[] {
 export function obsJumpOffParticipants(data: ObsData) {
   if (!liveParts(data.entry).jumpOff) return [];
   const standings = liveStandings(data.entry, standingsEntriesForObs(data), data.outcomes, data.limits);
-  const clear = new Map<string, Pair>();
+  const clear = new Map<string, Pair & { category: string }>();
   for (const group of standings.groups) {
     if (!categoryKey(group.label) || group.label === 'Sin categoría') continue;
     const rows = [...group.ranked, ...group.waiting, ...group.initial, ...group.terminal,

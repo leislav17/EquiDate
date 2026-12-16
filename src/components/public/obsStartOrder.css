@@ -29,3 +29,6 @@
 .obs-order-category .obs-order-text>span{flex:none;transform-origin:center center;}
 .obs-order-next{position:absolute;top:8px;right:10px;z-index:2;border-radius:6px;background:#123e59;padding:7px 12px;font-weight:700;font-size:13px;}
 .obs-order-status{background:#0c2334;color:#fff;padding:12px;font-size:14px;}
+.obs-results-place{padding-inline:0 20%;}
+.obs-results-place .obs-order-text{width:100%;display:flex;justify-content:center;}
+.obs-results-place .obs-order-text>span{flex:none;transform-origin:center;}

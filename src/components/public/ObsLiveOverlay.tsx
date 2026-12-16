@@ -11,7 +11,7 @@ import { OBS_JUMP_OFF_PAGE_MS, OBS_JUMP_OFF_PAGE_SIZE, OBS_REFRESH_MS, obsClassi
 
 type View = { status: 'loading' | 'hidden' | 'error' } | { status: 'live'; data: ObsData };
 
-async function readLive(classId: string, signal: AbortSignal): Promise<View> {
+export async function readLive(classId: string, signal: AbortSignal, finishedOnly = false): Promise<View> {
   const [entry, snapshot, official, officialPdf] = await Promise.all([
     supabase.from('competition_classes').select('name,description,catalog,live_format').eq('id', classId).abortSignal(signal).maybeSingle(),
     supabase.from('live_start_snapshots').select('version_id,entries,finished_at').eq('class_id', classId).abortSignal(signal).maybeSingle(),
@@ -19,7 +19,7 @@ async function readLive(classId: string, signal: AbortSignal): Promise<View> {
     supabase.from('documents').select('id').eq('class_id', classId).eq('type', 'RESULT').limit(1).abortSignal(signal),
   ]);
   if (entry.error || snapshot.error || official.error || officialPdf.error) return { status: 'error' };
-  if (!entry.data || !snapshot.data || official.data || officialPdf.data?.length) return { status: 'hidden' };
+  if (!entry.data || !snapshot.data || (finishedOnly && !snapshot.data.finished_at) || official.data || officialPdf.data?.length) return { status: 'hidden' };
 
   const versionId = snapshot.data.version_id;
   const obsEntry = { ...entry.data, liveFormat: entry.data.live_format };
@@ -27,7 +27,7 @@ async function readLive(classId: string, signal: AbortSignal): Promise<View> {
   const [marks, tracking, manual, manualTracking, qualifiers, limits, outcomes, order, secondOrder, qualificationLimits] = await Promise.all([
     versionId ? supabase.from('provisional_live_results').select('position,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id', classId).eq('start_version_id', versionId).abortSignal(signal) : { data: [], error: null },
     versionId ? supabase.from('live_tracking').select('no_shows,live_order').eq('class_id', classId).eq('start_version_id', versionId).abortSignal(signal).maybeSingle() : { data: null, error: null },
-    supabase.from('manual_live_entries').select('id,rider,horse,category,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id', classId).order('created_at').abortSignal(signal),
+    supabase.from('manual_live_entries').select('id,rider,horse,category,club,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id', classId).order('created_at').abortSignal(signal),
     supabase.from('manual_live_tracking').select('no_shows').eq('class_id', classId).abortSignal(signal).maybeSingle(),
     supabase.from('live_second_round_qualifiers').select('entry_key').eq('class_id', classId).abortSignal(signal),
     supabase.from('live_time_limits').select('settings').eq('class_id', classId).abortSignal(signal).maybeSingle(),

@@ -5,12 +5,16 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { isObsEntryLogo, OBS_LOGO_BUCKET, obsUploadedLogoFilename, obsUploadedLogoName, obsUploadedLogoPath } from '../../utils/obsEntry';
 import { OBS_START_PAGE_MS, OBS_START_PAGE_SIZE, obsOrderLogoBox, obsStartPage, obsStartRows, type ObsStartRow } from '../../utils/obsStartOrder';
+import { obsFinishedLiveRows, obsOfficialRows, obsResultPlace, type ObsFullRow } from '../../utils/obsFullResults';
+import { projectPublishedRosterNames, type RosterPublicationProjection } from '../../utils/rosterPublication';
+import type { ResultEntry } from '../../utils/results';
+import { readLive } from './ObsLiveOverlay';
 import { useObsRotation } from './useObsRotation';
 import './obsStartOrder.css';
 
 type OrderLogo={url:string;name:string};
 type State = { status: 'loading' | 'hidden' | 'error' } | {
-  status: 'ready'; entries: ObsStartRow[]; title: string; eventName: string; logo:OrderLogo|null;
+  status: 'ready'; entries: (ObsStartRow | ObsFullRow)[]; heading: string; title: string; eventName: string; logo:OrderLogo|null;
 };
 const demoEntries=obsStartRows(Array.from({length:12},(_,i)=>({
   position:i+1,
@@ -43,7 +47,7 @@ function OrderText({text,className=''}:{text:string;className?:string}) {
   </span>;
 }
 
-function OrderHeading({eventName,title,logo,demo}:{eventName:string;title:string;logo:OrderLogo|null;demo:boolean}) {
+function OrderHeading({eventName,title,headingText,logo,demo}:{eventName:string;title:string;headingText:string;logo:OrderLogo|null;demo:boolean}) {
   const heading=useRef<HTMLElement>(null);
   const [logoSize,setLogoSize]=useState<{url:string;aspect:number}|null>(null);
   const box=obsOrderLogoBox(logoSize && logoSize.url===logo?.url ? logoSize.aspect : 1.25);
@@ -65,7 +69,7 @@ function OrderHeading({eventName,title,logo,demo}:{eventName:string;title:string
     for(const line of lines){observer.observe(line);observer.observe(line.parentElement!);}
     fit();
     return ()=>observer.disconnect();
-  },[eventName,title]);
+  },[eventName,title,headingText]);
   return <header ref={heading} className="obs-order-heading" style={style}>
     <div className="obs-order-event">
       <div className="obs-order-heading-slot"><span className="obs-order-heading-copy">{eventName}</span></div>
@@ -76,7 +80,7 @@ function OrderHeading({eventName,title,logo,demo}:{eventName:string;title:string
         if(currentTarget.naturalHeight) setLogoSize({url:logo.url,aspect:currentTarget.naturalWidth/currentTarget.naturalHeight});
       }}/>:<span>LOGO</span>}
     </div>}
-    <h1 className="obs-order-heading-slot"><span className="obs-order-heading-copy">ORDEN DE INGRESO</span></h1>
+    <h1 className="obs-order-heading-slot"><span className="obs-order-heading-copy">{headingText}</span></h1>
   </header>;
 }
 
@@ -89,7 +93,26 @@ async function resolveLogo(eventId:string,choice:string,signal:AbortSignal):Prom
   return data&&isObsEntryLogo(data)?{url:data.image_url,name:data.name}:null;
 }
 
-export function ObsStartOrderOverlay({ classId, preview }: { classId: string | null; preview: boolean }) {
+async function readFullResults(classId: string, signal: AbortSignal): Promise<{ entries: ObsFullRow[]; heading: string } | null> {
+  const official = await supabase.from('result_lists').select('version:result_list_versions!result_lists_class_id_version_id_fkey(id,entries)')
+    .eq('class_id', classId).abortSignal(signal).maybeSingle();
+  if (official.error) throw official.error;
+  const joined = official.data?.version;
+  const version = (Array.isArray(joined) ? joined[0] : joined) as {id: string; entries: ResultEntry[]} | undefined;
+  if (version) {
+    const projection = await supabase.rpc('equidate_roster_display_names', {
+      start_versions: [], result_versions: [version.id],
+    }).abortSignal(signal);
+    const names = !projection.error ? (projection.data as RosterPublicationProjection | null)?.names ?? [] : [];
+    const [display] = projectPublishedRosterNames([version], names, 'result');
+    return { entries: obsOfficialRows(display.entries), heading: 'Resultados oficiales' };
+  }
+  const live = await readLive(classId, signal, true);
+  if (live.status === 'error') throw new Error('No se pudieron consultar los resultados.');
+  return live.status === 'live' ? { entries: obsFinishedLiveRows(live.data), heading: 'Resultados provisorios' } : null;
+}
+
+export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: { classId: string | null; preview: boolean; fullResults?: boolean }) {
   const labels=useCompetitionLabels();
   const [state, setState] = useState<State>({ status: 'loading' });
   const [nextPage, setNextPage] = useState(0);
@@ -106,15 +129,20 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
       const timeout=setTimeout(()=>controller.abort(),8000);
       try {
         const value=await readChanged(signal, async():Promise<State>=>{
-          const [result,cls,settings]=await Promise.all([
-            supabase.from('start_lists').select('version:start_list_versions!start_lists_class_id_version_id_fkey(entries)').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+          const loadEntries = async () => {
+            if (fullResults) return readFullResults(classId, signal);
+            const result = await supabase.from('start_lists').select('version:start_list_versions!start_lists_class_id_version_id_fkey(entries)').eq('class_id',classId).abortSignal(signal).maybeSingle();
+            if (result.error) throw result.error;
+            const joined = result.data?.version;
+            return { entries: obsStartRows((Array.isArray(joined) ? joined[0] : joined)?.entries), heading: 'Orden de ingreso' };
+          };
+          const [listData,cls,settings]=await Promise.all([
+            loadEntries(),
             supabase.from('competition_classes').select('name,event_id').eq('id',classId).abortSignal(signal).maybeSingle(),
             supabase.from('obs_start_order_settings').select('class_title,event_title').eq('class_id',classId).abortSignal(signal).maybeSingle(),
           ]);
-          if(result.error||cls.error||settings.error)return {status:'error'};
-          const joined=result.data?.version;
-          const entries=obsStartRows((Array.isArray(joined)?joined[0]:joined)?.entries);
-          if(!entries.length||!cls.data)return {status:'hidden'};
+          if(cls.error||settings.error)return {status:'error'};
+          if(!listData?.entries.length||!cls.data)return {status:'hidden'};
           const eventId=cls.data.event_id;
           const [event,defaults]=await Promise.all([
             supabase.from('events').select('name').eq('id',eventId).eq('status','published').abortSignal(signal).maybeSingle(),
@@ -123,7 +151,7 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
           if(defaults.error)return {status:'error'};
           const choice=normalizeObsEventLogos(defaults.data).start_order;
           const logo=choice?await resolveLogo(eventId,choice,signal):null;
-          return event.data?{status:'ready',entries,title:settings.data?.class_title || cls.data.name?.trim() || '',eventName:settings.data?.event_title || event.data.name,logo}
+          return event.data?{status:'ready',...listData,title:settings.data?.class_title || cls.data.name?.trim() || '',eventName:settings.data?.event_title || event.data.name,logo}
             :{status:event.error?'error':'hidden'};
         });
         if(active&&value)setState(value);
@@ -132,25 +160,29 @@ export function ObsStartOrderOverlay({ classId, preview }: { classId: string | n
     };
     void refresh();
     return ()=>{active=false;controller?.abort();clearTimeout(timer);};
-  },[classId,demo]);
+  },[classId,demo,fullResults]);
 
-  const shown:State=demo?{status:'ready',entries:demoEntries,title:'1,00 m · 1D · FINAL',eventName:'COPA CAE',logo:null}:state;
+  const shown:State=demo?{status:'ready',entries:fullResults ? demoEntries.map(row=>({...row,place:obsResultPlace(row.position)})) : demoEntries,heading:fullResults?'Resultados provisorios':'Orden de ingreso',title:'1,00 m · 1D · FINAL',eventName:'COPA CAE',logo:null}:state;
   const entries=shown.status==='ready'?shown.entries:[];
   const pageCount=Math.ceil(entries.length/OBS_START_PAGE_SIZE);
   const {list,current}=useObsRotation<HTMLOListElement>(pageCount,nextPage,false,OBS_START_PAGE_MS);
   if(shown.status!=='ready')return preview?<p className="obs-order-status" role="status">
-    {!classId?'Enlace de prueba inválido.':!isSupabaseConfigured()||shown.status==='error'?'No pudimos consultar el orden de ingreso.'
-      :shown.status==='loading'?'Consultando el orden de ingreso…':'Todavía no hay un orden de ingreso publicado para esta prueba.'}
+    {!classId?'Enlace de prueba inválido.':!isSupabaseConfigured()||shown.status==='error'
+      ? fullResults?'No pudimos consultar los resultados.':'No pudimos consultar el orden de ingreso.'
+      :shown.status==='loading' ? fullResults?'Consultando los resultados…':'Consultando el orden de ingreso…'
+      : fullResults?'Los resultados se muestran cuando termina la prueba y están publicados.':'Todavía no hay un orden de ingreso publicado para esta prueba.'}
   </p>:null;
 
   return <div className={`obs-order-stage ${preview?'obs-order-preview':''}`}>
     {preview&&pageCount>1&&<button type="button" onClick={()=>setNextPage(page=>page+1)} className="obs-order-next">Siguientes {OBS_START_PAGE_SIZE}</button>}
-    <main aria-label="Orden de ingreso" className="obs-order-board" style={pageLayout}>
-      <OrderHeading eventName={shown.eventName} title={shown.title} logo={shown.logo} demo={demo}/>
+    <main aria-label={shown.heading} className="obs-order-board" style={pageLayout}>
+      <OrderHeading eventName={shown.eventName} title={shown.title} headingText={shown.heading} logo={shown.logo} demo={demo}/>
       <div className="obs-order-clip">
         <ol ref={list} className="obs-order-list">
           {obsStartPage(entries,current).map(row=><li key={row.position} className="obs-order-row">
-            <span className="obs-order-number">{row.entry_label ?? row.position}</span>
+            {'place' in row
+              ? <span className="obs-order-number obs-results-place"><OrderText text={row.place}/></span>
+              : <span className="obs-order-number">{row.entry_label ?? row.position}</span>}
             <div className="obs-order-pair">
               <OrderText className="obs-order-rider" text={row.rider}/>
               <OrderText className="obs-order-horse" text={row.horse}/>

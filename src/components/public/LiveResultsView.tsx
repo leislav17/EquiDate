@@ -1,5 +1,5 @@
 import { PUBLIC_REFRESH_EVENT } from '../../utils/publicRefresh';
-import { LiveMetricHeading } from '../LiveMetricHeading';
+import { LiveMetricHeading, LiveStageHeading } from '../LiveMetricHeading';
 import { ClubCategoryLine, CompactLabel, useCompetitionLabels } from '../CompetitionLabels';
 import { ClassShareButton } from './ClassShareButton';
 import { PublicListZoom } from './PublicListZoom';
@@ -135,8 +135,8 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly, showTot
           <th scope="col" className="px-2 py-3 text-center rounded-r-lg"><LiveMetricHeading metric="time" /></th>
         </tr> : <><tr>
           <th rowSpan={2} scope="col" className="px-2 py-3 rounded-l-lg break-words">Jinete / Caballo / Categoría</th>
-          <th colSpan={2} scope="colgroup" className={twoPhases ? 'px-0.5 pt-3 text-center' : 'px-0.5 pt-3 text-center rounded-tr-lg'}>{labels.first}</th>
-          {twoPhases && <th colSpan={2} scope="colgroup" className={`px-0.5 pt-3 text-center ${showTotal ? '' : 'rounded-tr-lg'}`}>{labels.second}</th>}
+          <th colSpan={2} scope="colgroup" className={twoPhases ? 'px-0.5 pt-3 text-center' : 'px-0.5 pt-3 text-center rounded-tr-lg'}><LiveStageHeading label={labels.first} /></th>
+          {twoPhases && <th colSpan={2} scope="colgroup" className={`px-0.5 pt-3 text-center ${showTotal ? '' : 'rounded-tr-lg'}`}><LiveStageHeading label={labels.second} /></th>}
           {showTotal && <th rowSpan={2} scope="col" className="px-0.5 text-center rounded-r-lg"><LiveMetricHeading metric="total" /></th>}
         </tr>
         <tr>

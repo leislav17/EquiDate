@@ -1,4 +1,4 @@
-import { LiveMetricHeading } from '../LiveMetricHeading';
+import { LiveMetricHeading, LiveStageHeading } from '../LiveMetricHeading';
 import { CompactLabel, useCompetitionLabels } from '../CompetitionLabels';
 import { DoubleRoundCut } from './DoubleRoundCut';
 import { obsEntryCategoryHint } from '../../utils/obsEntry';
@@ -489,7 +489,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
           onPointerCancel={()=>{drag.current=null;setDragging(null);setPreviewOrder(null);}} ref={tableRegion}>
           <table className="block w-full md:table md:min-w-[780px] text-sm text-left md:border-separate md:border-spacing-0">
             <thead className="hidden md:table-header-group md:sticky md:top-0 md:z-10 bg-[#123E59] text-white">
-              <tr><th rowSpan={2} scope="col" className="p-3">Orden / binomio</th><th colSpan={2} scope="colgroup" className="p-2 text-center border-l border-white/20">{jumpOff?'Recorrido':isDouble?'Recorrido 1':twoPhases?'Fase 1':'Resultado'}</th>{inlineSecond && <th colSpan={2} scope="colgroup" className="p-2 text-center border-l border-white/20">{jumpOff?'Desempate':isDouble?'Recorrido 2':'Fase 2'}</th>}<th rowSpan={2} scope="col" className="p-3">Acción</th></tr>
+              <tr><th rowSpan={2} scope="col" className="p-3">Orden / binomio</th><th colSpan={2} scope="colgroup" className="p-2 text-center border-l border-white/20"><LiveStageHeading label={jumpOff?'Recorrido':isDouble?'Recorrido 1':twoPhases?'Fase 1':'Resultado'} /></th>{inlineSecond && <th colSpan={2} scope="colgroup" className="p-2 text-center border-l border-white/20"><LiveStageHeading label={jumpOff?'Desempate':isDouble?'Recorrido 2':'Fase 2'} /></th>}<th rowSpan={2} scope="col" className="p-3">Acción</th></tr>
               <tr><th scope="col" className="px-3 pb-2 border-l border-white/20">{tableC ? 'Derribos' : <LiveMetricHeading metric="faults" />}</th><th scope="col" className="px-3 pb-2"><LiveMetricHeading metric="time" /></th>{inlineSecond&&<><th scope="col" className="px-3 pb-2 border-l border-white/20"><LiveMetricHeading metric="faults" /></th><th scope="col" className="px-3 pb-2"><LiveMetricHeading metric="time" /></th></>}</tr>
             </thead>
             <tbody className="block divide-y divide-neutral-200 md:table-row-group md:divide-y-0">{visibleKeys.map((key,index)=>{

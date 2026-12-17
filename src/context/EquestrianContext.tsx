@@ -123,6 +123,7 @@ interface EquestrianContextType {
 
 
 const EquestrianContext = createContext<EquestrianContextType | undefined>(undefined);
+const contestsUnavailableMessage = 'Lo sentimos, no podemos mostrarte la información de los concursos en este momento. Intentá de nuevo más tarde.';
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String((error as { message?: string })?.message || 'No se pudo completar la operación.');
 
 export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -296,7 +297,10 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     supabase.auth.getSession().then(({ data, error }) => {
       if (active) {
         setSession(data.session);
-        if (error) setDataError(error.message);
+        if (error) {
+          console.error('No se pudo recuperar la sesión:', errorMessage(error));
+          setDataError(contestsUnavailableMessage);
+        }
         setIsAuthLoading(false);
       }
     });
@@ -586,11 +590,12 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       hasLoadedData.current = true;
     } catch (error) {
       if (version !== requestVersion.current) return;
+      console.error('No se pudieron cargar los concursos:', errorMessage(error));
       if (hasLoadedData.current) {
-        setRefreshError('No pudimos actualizar los concursos. Se mantiene la información cargada. ' + errorMessage(error));
+        setRefreshError('No pudimos actualizar los concursos en este momento. Seguís viendo la última información cargada. Intentá de nuevo más tarde.');
       } else {
         setEvents([]); setDocuments([]); setDays([]); setClasses([]); setArenas([]); setStreams([]); setSponsors([]); setSponsorCategories([]);
-        setDataError('No pudimos cargar los concursos. ' + errorMessage(error));
+        setDataError(contestsUnavailableMessage);
         setStartHeads([]); setStartVersions([]); setResultHeads([]); setResultVersions([]);
       }
     } finally {

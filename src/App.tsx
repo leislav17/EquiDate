@@ -102,7 +102,16 @@ const AppContent: React.FC = () => {
 
       {/* Main Content Router */}
       <main className={`flex-1 w-full min-w-0 ${transmissionId ? 'lg:flex lg:min-h-0 lg:flex-col' : ''}`}>
-        {(dataError || refreshError) && <div className="equidate-container pt-4"><div role="alert" className="p-4 bg-red-50 rounded-xl text-sm text-red-800">{dataError || refreshError}<button onClick={() => void refreshData()} className="ml-3 underline min-h-11">Reintentar</button></div></div>}
+        {(dataError || refreshError) && (
+          <div className="equidate-container pt-4">
+            <div role="alert" className="p-4 bg-red-50 rounded-xl text-sm text-red-800">
+              <p>{dataError || refreshError}</p>
+              <button type="button" onClick={() => void refreshData()} className="mt-1 underline min-h-11">
+                Reintentar
+              </button>
+            </div>
+          </div>
+        )}
         {usefulInfo ? <UsefulInfo /> : sponsorsPage ? <SponsorsPage /> : riderSearch ? <RiderSearch /> : liveResultsId ? (
           isLoading ? <p role="status" className="p-8 text-center">Cargando resultados…</p> : dataError ? null : <LiveResultsView key={liveResultsId} classId={liveResultsId} />
         ) : resultsId ? (

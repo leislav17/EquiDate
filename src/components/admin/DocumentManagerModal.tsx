@@ -19,8 +19,13 @@ import {
   Image as ImageIcon,
   Edit2,
   Check,
-  Eye
+  Eye,
+  RefreshCw,
 } from 'lucide-react';
+
+const rowAction = 'inline-flex h-11 w-[1.875rem] shrink-0 items-center justify-center rounded-lg text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#123E59] disabled:opacity-40 disabled:cursor-not-allowed min-[390px]:w-9 sm:w-11';
+const blueRowAction = rowAction + ' bg-[#123E59] hover:bg-[#0d324a] focus-visible:outline-[#123E59]';
+const deleteRowAction = rowAction + ' bg-[#A61E4D] hover:bg-[#85163c] focus-visible:outline-[#A61E4D]';
 
 interface DocumentManagerModalProps {
   isOpen: boolean;
@@ -673,7 +678,7 @@ export const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({
                 Aún no hay documentos cargados para este concurso.
               </p>
             ) : (
-              documents.map((doc, idx) => {
+              documents.map(doc => {
                 const isEditing = editingDocId === doc.id;
                 const typeLabel = documentTypeLabel(doc.type);
                 const isDocPdf =
@@ -689,114 +694,112 @@ export const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({
                 return (
                   <div
                     key={doc.id}
-                    className="p-3 bg-white border border-neutral-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs"
+                    className="p-1.5 sm:p-3 bg-white border border-neutral-200 rounded-xl shadow-2xs"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      {/* Document thumbnail */}
-                      <button
-                        type="button"
-                        onClick={() => setViewingDocumentId(doc.id)}
-                        className="w-10 h-12 rounded border border-neutral-200 overflow-hidden bg-neutral-100 flex items-center justify-center shrink-0 hover:opacity-80 transition-opacity cursor-pointer"
-                        title="Ver en visor dedicado"
-                      >
-                        {isDocPdf ? (
-                          <div className="w-full h-full bg-red-50 text-red-600 flex flex-col items-center justify-center p-1">
-                            <FileText className="w-5 h-5 text-red-500" />
-                            <span className="text-[9px] font-black tracking-tighter uppercase">PDF</span>
-                          </div>
-                        ) : doc.fileUrl ? (
-                          <img
-                            src={doc.fileUrl}
-                            alt=""
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <FileText className="w-5 h-5 text-neutral-400" />
-                        )}
-                      </button>
-
-                      {/* Details / Edit inputs */}
-                      <div className="min-w-0 flex-1">
-                        {isEditing ? (
-                          <DocumentAssignment doc={doc} onSaved={() => setEditingDocId(null)} />
-                        ) : (
-                          <>
-                            <h4 className="text-xs sm:text-sm font-bold text-neutral-900 truncate">
-                              {doc.name}
-                            </h4>
-                            <div className="flex items-center gap-1.5 text-[11px] text-neutral-500 font-medium">
-                              <span className="font-semibold text-neutral-700">
-                                {typeLabel}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span>{dayLabel}</span>
+                    <div className="flex min-w-0 items-center justify-between gap-1.5 sm:gap-3">
+                      <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
+                        {/* Document thumbnail */}
+                        <button
+                          type="button"
+                          onClick={() => setViewingDocumentId(doc.id)}
+                          className="w-6 h-9 sm:w-10 sm:h-12 rounded border border-neutral-200 overflow-hidden bg-neutral-100 flex items-center justify-center shrink-0 hover:opacity-80 transition-opacity cursor-pointer"
+                          title="Ver en visor dedicado"
+                        >
+                          {isDocPdf ? (
+                            <div className="w-full h-full bg-red-50 text-red-600 flex flex-col items-center justify-center p-1">
+                              <FileText className="w-5 h-5 text-red-500" />
+                              <span className="text-[9px] font-black tracking-tighter uppercase">PDF</span>
                             </div>
-                          </>
-                        )}
+                          ) : doc.fileUrl ? (
+                            <img
+                              src={doc.fileUrl}
+                              alt=""
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <FileText className="w-5 h-5 text-neutral-400" />
+                          )}
+                        </button>
+
+                        {/* Details / Edit inputs */}
+                        <div className="min-w-0 flex-1">
+                              <h4 title={doc.name} className="text-xs sm:text-sm font-bold text-neutral-900 wrap-anywhere sm:truncate">
+                                {doc.name}
+                              </h4>
+                              <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-neutral-500 font-medium">
+                                <span className="font-semibold text-neutral-700">
+                                  {typeLabel}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span>{dayLabel}</span>
+                              </div>
+                        </div>
+                      </div>
+
+                      <div role="group" aria-label={`Acciones de ${doc.name}`} className="flex max-w-full shrink-0 flex-nowrap items-center gap-0.5 overflow-x-auto sm:gap-1">
+                        {isDocPdf && <label title="Reemplazar PDF" className={blueRowAction + ` relative ${saving ? 'opacity-40' : ''}`}>
+                          <RefreshCw aria-hidden="true" className="size-5" />
+                          <input type="file" accept=".pdf,application/pdf" aria-label={`Reemplazar PDF ${doc.name}`} disabled={saving} className="absolute inset-0 size-full opacity-0 cursor-pointer disabled:cursor-not-allowed" onChange={e => {
+                            const file = e.target.files?.[0]; e.target.value = '';
+                            if (!file) return;
+                            if ((!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') || !file.size || file.size > 25 * 1024 * 1024) { setFormError('Seleccioná un PDF con contenido de hasta 25 MB.'); return; }
+                            if (!window.confirm(`¿Reemplazar el PDF ${doc.name}? Los datos estructurados no se modifican.`)) return;
+                            setSaving(true); setFormError('');
+                            void updateDocument(doc.id, { mimeType: 'application/pdf' }, file).catch(error => setFormError(error.message)).finally(() => setSaving(false));
+                          }} />
+                        </label>}
+                        <button
+                          type="button"
+                          onClick={() => runAction(reorderDocument(doc.id, 'up'))}
+                          aria-label={`Subir orden ${doc.name}`} title="Subir orden"
+                          className={blueRowAction}
+                        >
+                          <ArrowUp aria-hidden="true" className="size-5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => runAction(reorderDocument(doc.id, 'down'))}
+                          aria-label={`Bajar orden ${doc.name}`} title="Bajar orden"
+                          className={blueRowAction}
+                        >
+                          <ArrowDown aria-hidden="true" className="size-5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setViewingDocumentId(doc.id)}
+                          aria-label={`Ver documento ${doc.name}`} title="Ver documento"
+                          className={blueRowAction}
+                        >
+                          <Eye aria-hidden="true" className="size-5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingDocId(isEditing ? null : doc.id)
+                          }
+                          aria-label={`Editar datos ${doc.name}`} aria-pressed={isEditing} title="Editar datos"
+                          className={blueRowAction}
+                        >
+                          <Edit2 aria-hidden="true" className="size-5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isDeleting}
+                          onClick={() => {
+                            setDocumentToDelete(doc);
+                            setDeleteError('');
+                            setStorageWarning('');
+                          }}
+                          aria-label={`Eliminar documento ${doc.name}`} title="Eliminar documento"
+                          className={deleteRowAction}
+                        >
+                          <Trash2 aria-hidden="true" className="size-5" />
+                        </button>
                       </div>
                     </div>
-
-                    {/* Actions: Reorder, Edit, View, Delete */}
-                    <div className="flex flex-wrap items-center gap-1 self-end sm:self-center">
-                      {isDocPdf && <label className="relative min-h-11 px-2 inline-flex items-center text-xs text-[#123E59] underline cursor-pointer">
-                        Reemplazar PDF
-                        <input type="file" accept=".pdf,application/pdf" aria-label={`Reemplazar PDF ${doc.name}`} disabled={saving} className="absolute inset-0 opacity-0 w-full cursor-pointer" onChange={e => {
-                          const file = e.target.files?.[0]; e.target.value = '';
-                          if (!file) return;
-                          if ((!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') || !file.size || file.size > 25 * 1024 * 1024) { setFormError('Seleccioná un PDF con contenido de hasta 25 MB.'); return; }
-                          if (!window.confirm(`¿Reemplazar el PDF ${doc.name}? Los datos estructurados no se modifican.`)) return;
-                          setSaving(true); setFormError('');
-                          void updateDocument(doc.id, { mimeType: 'application/pdf' }, file).catch(error => setFormError(error.message)).finally(() => setSaving(false));
-                        }} />
-                      </label>}
-                      <button
-                        type="button"
-                        onClick={() => runAction(reorderDocument(doc.id, 'up'))}
-                        aria-label={`Subir orden ${doc.name}`} title="Subir orden"
-                        className="min-h-11 min-w-11 flex items-center justify-center p-1.5 text-neutral-500 hover:text-neutral-900 rounded hover:bg-neutral-100 transition-colors cursor-pointer"
-                      >
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => runAction(reorderDocument(doc.id, 'down'))}
-                        aria-label={`Bajar orden ${doc.name}`} title="Bajar orden"
-                        className="min-h-11 min-w-11 flex items-center justify-center p-1.5 text-neutral-500 hover:text-neutral-900 rounded hover:bg-neutral-100 transition-colors cursor-pointer"
-                      >
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewingDocumentId(doc.id)}
-                        title="Ver documento en visor dedicado"
-                        className="min-h-11 min-w-11 flex items-center justify-center p-1.5 text-neutral-500 hover:text-neutral-900 rounded hover:bg-neutral-100 transition-colors cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEditingDocId(isEditing ? null : doc.id)
-                        }
-                        aria-label={`Editar datos ${doc.name}`} title="Editar datos"
-                        className="min-h-11 min-w-11 flex items-center justify-center p-1.5 text-neutral-500 hover:text-neutral-900 rounded hover:bg-neutral-100 transition-colors cursor-pointer"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isDeleting}
-                        onClick={() => {
-                          setDocumentToDelete(doc);
-                          setDeleteError('');
-                          setStorageWarning('');
-                        }}
-                        aria-label={`Eliminar documento ${doc.name}`} title="Eliminar documento"
-                        className="min-h-11 min-w-11 flex items-center justify-center p-1.5 text-red-500 hover:text-red-700 rounded hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    {isEditing && <div className="mt-3 border-t border-neutral-200 pt-3">
+                      <DocumentAssignment doc={doc} onSaved={() => setEditingDocId(null)} />
+                    </div>}
                   </div>
                 );
               })

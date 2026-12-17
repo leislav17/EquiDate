@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import { EquestrianEvent } from '../../types/equestrian';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { formatDateRange } from '../../utils/dateUtils';
@@ -12,8 +12,6 @@ import { EventSponsorsSection } from './sections/EventSponsorsSection';
 import {
   ArrowLeft,
   ExternalLink,
-  Eye,
-  EyeOff,
   AlertCircle
 } from 'lucide-react';
 
@@ -32,7 +30,7 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
 }) => {
   const {
     getEventById,
-    toggleEventStatus,
+    updateEvent,
     deleteEvent,
     setSelectedEventId,
     setActiveView,
@@ -60,7 +58,7 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
   const [isWorking, setIsWorking] = useState(false);
   const [showUnsavedPrompt, setShowUnsavedPrompt] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
-  const [toggleStatusBusy, setToggleStatusBusy] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
 
   // Set active tab with URL sync
   const setActiveTab = useCallback(
@@ -100,15 +98,15 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
     setActiveView('public');
   };
 
-  const handleTogglePublish = async () => {
-    if (!event) return;
-    setToggleStatusBusy(true);
+  const handlePublicationChange = async (status: EquestrianEvent['status']) => {
+    if (!event || status === event.status || isDirty || isWorking || statusBusy) return;
+    setStatusBusy(true);
     try {
-      await toggleEventStatus(event.id);
+      await updateEvent(event.id, { status });
     } catch (err) {
       window.alert((err as Error).message || 'No se pudo cambiar el estado.');
     } finally {
-      setToggleStatusBusy(false);
+      setStatusBusy(false);
     }
   };
 
@@ -179,7 +177,7 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  disabled={isWorking || toggleStatusBusy || isDirty} onClick={handlePreviewPublic}
+                  disabled={isWorking || statusBusy || isDirty} onClick={handlePreviewPublic}
                   className="inline-flex items-center gap-1.5 px-3 min-h-11 text-xs font-bold text-neutral-700 hover:text-neutral-900 bg-neutral-100 hover:bg-neutral-200 rounded-xl transition-colors cursor-pointer"
                   title="Ver en la vista pública"
                 >
@@ -187,45 +185,34 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
                   <span>Ver público</span>
                 </button>
 
-                <button
-                  type="button"
-                  disabled={toggleStatusBusy || isDirty || isWorking}
-                  onClick={handleTogglePublish}
-                  className={`inline-flex items-center gap-1.5 px-3 min-h-11 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
+                <select
+                  aria-label="Estado de publicación"
+                  value={isPublished ? 'published' : 'draft'}
+                  disabled={statusBusy || isDirty || isWorking}
+                  onChange={(e) => {
+                    const status = e.currentTarget.value;
+                    if (status === 'published' || status === 'draft') void handlePublicationChange(status);
+                  }}
+                  className={`min-h-11 rounded-xl border py-2 pl-3 pr-2 text-xs font-bold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
                     isPublished
-                      ? 'text-neutral-700 border-neutral-300 hover:bg-neutral-100'
-                      : 'text-emerald-700 border-emerald-300 bg-emerald-50 hover:bg-emerald-100'
+                      ? 'text-emerald-800 border-emerald-300 bg-emerald-50'
+                      : 'text-neutral-700 border-neutral-300 bg-neutral-50'
                   }`}
-                  title={isDirty ? 'Guardá los cambios antes de cambiar la publicación' : isPublished ? 'Pasar a borrador' : 'Publicar concurso'}
+                  title={isDirty ? 'Guardá los cambios antes de cambiar la publicación' : 'Estado de publicación'}
                 >
-                  {isPublished ? (
-                    <>
-                      <EyeOff className="w-3.5 h-3.5" />
-                      <span>Despublicar</span>
-                    </>
-                  ) : (
-                    <>
-                      <Eye className="w-3.5 h-3.5" />
-                      <span>Publicar concurso</span>
-                    </>
-                  )}
-                </button>
+                  <option value="published">Publicado</option>
+                  <option value="draft">Borrador</option>
+                </select>
               </div>
             )}
           </div>
 
           <div>
-            <div className="flex items-center gap-2.5 mb-1">
-              <span
-                className={`text-[10px] font-black uppercase px-2 py-0.5 rounded tracking-wider ${
-                  isPublished
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : 'bg-neutral-200 text-neutral-700'
-                }`}
-              >
-                {isNew ? 'NUEVO' : isPublished ? 'PUBLICADO' : 'BORRADOR'}
+            {isNew && (
+              <span className="inline-block mb-1 text-[10px] font-black uppercase px-2 py-0.5 rounded tracking-wider bg-neutral-200 text-neutral-700">
+                NUEVO
               </span>
-            </div>
+            )}
 
             <h1 className="font-display text-xl sm:text-2xl font-black text-neutral-900 tracking-tight leading-tight break-words">
               {event ? event.name : 'Crear Nuevo Concurso'}

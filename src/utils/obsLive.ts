@@ -128,6 +128,15 @@ export function obsSecondRoundParticipants(data: ObsData) {
     category && categoryKey(category) ? [{ key, rider, horse, category }] : []);
 }
 
+/** Select the OBS roster that precedes the actual Top 3. */
+export function obsPreTopThreeRoster(data: ObsData) {
+  const { jumpOff } = liveParts(data.entry);
+  const confirmed = obsSecondRoundParticipants(data);
+  if (jumpOff) return { title: 'Participantes del desempate', participants: confirmed, byCategory: true };
+  if (confirmed.length) return { title: 'Participantes del segundo recorrido', participants: confirmed, byCategory: false };
+  return { title: 'SIN FALTAS 1° RECORRIDO', participants: obsDoubleRoundFirstClears(data), byCategory: true };
+}
+
 export function obsDisplay(data: ObsData) {
   const { entry } = data;
   const { jumpOff: isJumpOff, qualifiedSecond, regularPhases, specialPhases } = liveParts(entry);

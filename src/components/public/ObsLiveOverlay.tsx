@@ -7,7 +7,7 @@ import { readLive, type ObsLiveView as View } from '../../lib/obsLiveData';
 import { ObsHeader, ObsInlinePairNames, ObsPairNames, obsCategoryColor, obsFrame, obsFrameWidth, obsPill, obsRow, obsSurface } from './ObsPresentation';
 import { useObsRotation } from './useObsRotation';
 import { liveParts } from '../../utils/livePhases';
-import { OBS_JUMP_OFF_PAGE_MS, OBS_JUMP_OFF_PAGE_SIZE, OBS_REFRESH_MS, obsClassificationPages, obsDisplay, obsDoubleRoundFirstClears, obsJumpOffCategoryPages, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../../utils/obsLive';
+import { OBS_JUMP_OFF_PAGE_MS, OBS_JUMP_OFF_PAGE_SIZE, OBS_REFRESH_MS, obsClassificationPages, obsDisplay, obsJumpOffCategoryPages, obsPreTopThreeRoster, obsSecondRoundPages, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../../utils/obsLive';
 
 type DemoPlace = 0 | 1 | 2 | 3;
 type DemoMode = 'changes' | 'build' | 'jump' | 'final';
@@ -216,10 +216,9 @@ function ObsScoreboard({ view, classId, preview, nextTanda = 0 }: { view: View; 
       : null;
   }
   const categories = obsDisplay(view.data);
-  const { jumpOff, qualifiedSecond } = liveParts(view.data.entry);
+  const { qualifiedSecond } = liveParts(view.data.entry);
   if (qualifiedSecond) return <ObsSecondRoundScene key={classId} categories={categories}
-    participants={categories.length ? [] : jumpOff ? obsSecondRoundParticipants(view.data) : obsDoubleRoundFirstClears(view.data)}
-    nextTanda={nextTanda} title={jumpOff ? 'Participantes del desempate' : 'SIN FALTAS 1° RECORRIDO'} />;
+    roster={categories.length ? null : obsPreTopThreeRoster(view.data)} nextTanda={nextTanda} />;
   return categories.length ? <ObsTopThree key={classId} categories={categories} nextTanda={nextTanda} /> : null;
 }
 
@@ -268,21 +267,22 @@ function ObsClassification({ pages, nextTanda }: { pages: ReturnType<typeof obsC
   </main>;
 }
 
-function ObsSecondRoundScene({ categories, participants, nextTanda, title }: {
+type ObsRoundRoster = ReturnType<typeof obsPreTopThreeRoster>;
+
+function ObsSecondRoundScene({ categories, roster, nextTanda }: {
   categories: ReturnType<typeof obsDisplay>;
-  participants: ReturnType<typeof obsSecondRoundParticipants>;
+  roster: ObsRoundRoster | null;
   nextTanda: number;
-  title: string;
 }) {
   const hasRankings = categories.length > 0;
   const [showRankings, setShowRankings] = useState(hasRankings);
   const wrapper = useRef<HTMLDivElement>(null);
-  const lastRoster = useRef(participants);
+  const lastRoster = useRef(roster);
   const playEntrance = useRef(false);
 
   useLayoutEffect(() => {
-    if (!hasRankings) lastRoster.current = participants;
-  }, [hasRankings, participants]);
+    if (roster) lastRoster.current = roster;
+  }, [roster]);
 
   useLayoutEffect(() => {
     if (!hasRankings) {
@@ -291,7 +291,7 @@ function ObsSecondRoundScene({ categories, participants, nextTanda, title }: {
     }
     if (showRankings) return;
     const scene = wrapper.current?.querySelector('main');
-    if (!scene?.animate || !lastRoster.current.length || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!scene?.animate || !lastRoster.current?.participants.length || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setShowRankings(true);
       return;
     }
@@ -322,18 +322,18 @@ function ObsSecondRoundScene({ categories, participants, nextTanda, title }: {
     return () => { header?.cancel(); tables.forEach(table => table.cancel()); };
   }, [showRankings]);
 
+  const shownRoster = hasRankings ? lastRoster.current : roster;
   return <div className="overflow-hidden" ref={wrapper}>
     {hasRankings && showRankings ? <ObsTopThree categories={categories} nextTanda={nextTanda} />
-      : <ObsSecondRoundRoster participants={hasRankings ? lastRoster.current : participants} nextTanda={nextTanda}
-          paused={hasRankings} title={title} />}
+      : shownRoster && <ObsSecondRoundRoster {...shownRoster} nextTanda={nextTanda} paused={hasRankings} />}
   </div>;
 }
 
-function ObsSecondRoundRoster({ participants, nextTanda, paused, title }: {
-  participants: ReturnType<typeof obsSecondRoundParticipants>; nextTanda: number; paused: boolean; title: string;
+function ObsSecondRoundRoster({ participants, nextTanda, paused, title, byCategory }: ObsRoundRoster & {
+  nextTanda: number; paused: boolean;
 }) {
   const labels=useCompetitionLabels();
-  const pages=obsJumpOffCategoryPages(participants);
+  const pages=byCategory ? obsJumpOffCategoryPages(participants) : obsSecondRoundPages(participants,false);
   const pageCount=pages.length;
   const { list, current } = useObsRotation<HTMLDivElement>(pageCount, nextTanda, paused, OBS_JUMP_OFF_PAGE_MS);
   if (!pageCount) return null;

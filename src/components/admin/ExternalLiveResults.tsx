@@ -298,6 +298,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
   const { jumpOff, qualifiedSecond: isDouble, twoPhases, tableC, firstTimeOptional } = liveParts(chosen ?? {});
   const inlineSecond = twoPhases && !isDouble;
   const [orderTimeLimits, setOrderTimeLimits] = useState<{ classId: string; limits: LiveTimeLimits } | null>(null);
+  const faultsOnlyRound= !jumpOff && isDouble && orderTimeLimits?.classId===classId && orderTimeLimits?.limits.doubleRoundMode==='faults_only';
   const onLimitsChange=useCallback((id:string,limits:LiveTimeLimits)=>setOrderTimeLimits({classId:id,limits}),[]);
   const [manualRoundOrder, setManualRoundOrder] = useState<{ classId:string; version:string; entries:string[]; revision:number }|null>(null);
   const roundOrderClass=isDouble&&!jumpOff&&started ? classId : '';
@@ -360,7 +361,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     setBusy(-1);setError('');setMessage('');
     try {
       const {data,error}=await supabase.rpc('equidate_confirm_double_round_cut',{
-        ...args,expected_revision:savedRoundOrder.revision,new_entries:entries,
+        ...args,expected_revision:savedRoundOrder.revision,new_entries:faultsOnlyRound ? ordered.filter(key=>entries.includes(key)) : entries,
       });
       if(error || !Array.isArray(data?.entries) || !Number.isInteger(data?.revision)){
         const fresh=await supabase.rpc('equidate_double_round_order',args);
@@ -463,6 +464,9 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
           {currentTrackStatus && currentTrackStatus.state!=='active' && <p role="status" className="text-sm font-semibold text-[#A61E4D]">{liveTrackStateLabel(currentTrackStatus.state)}</p>}
         </div>
         <LiveTimeLimitsForm key={chosen.id} eventId={eventId} classId={chosen.id} tableC={tableC} onLimitsChange={onLimitsChange}
+          doubleRound={!jumpOff && isDouble} doubleRoundLocked={busy!==null || confirmedKeys.size>0
+            || [...chosen.marks,...(chosen.manual??[])].some(mark=>mark.phase2_faults!=null || mark.phase2_seconds!=null)
+            || outcomes.some(o=>o.part===2)}
           height={chosen.catalog?.heightCm ?? liveClassHeight(chosen.name, chosen.description)}
           secondHeight={chosen.catalog?.secondHeightCm ?? undefined}
           categories={[...chosen.entries, ...(chosen.manual ?? [])].map(row => liveTimingCategory(chosen.catalog, row.category))}
@@ -523,13 +527,13 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
             })}</tbody>
           </table>
         </div>
-        {roundStandings && <DoubleRoundCut key={chosen.id + ':double-round-cut'} rows={roundStandings.doubleRoundCandidates} savedCount={confirmedKeys.size} savedOrder={shownRoundRows.map(row=>row.key)} firstRoundOrder={ordered}
+        {roundStandings && <DoubleRoundCut key={chosen.id + ':double-round-cut'} rows={roundStandings.doubleRoundCandidates} savedCount={confirmedKeys.size} savedOrder={shownRoundRows.map(row=>row.key)} firstRoundOrder={ordered} faultsOnly={faultsOnlyRound}
           locked={[...chosen.marks,...(chosen.manual??[])].some(mark=>mark.phase2_faults!=null || mark.phase2_seconds!=null)
             || outcomes.some(o=>o.part===2)}
           pendingCount={roundStandings.pending.filter(row=>row.first.faults==null || row.first.seconds==null).length}
           busy={busy!==null || !savedRoundOrder || outcomeState?.classId!==classId || orderTimeLimits?.classId!==classId} onConfirm={confirmRoundCut}/>}
         {isDouble && <LiveJumpOffPanel key={chosen.id + ':second-round-results'} rows={shownRoundRows} doubleRound={!jumpOff} firstScores={secondStageStandings?.firstScores}
-          onReorder={!jumpOff && savedRoundOrder ? saveRoundOrder : undefined}
+          onReorder={!jumpOff && !faultsOnlyRound && savedRoundOrder ? saveRoundOrder : undefined}
           busy={busy!==null || outcomeState?.classId!==classId}
           currentKey={chosen.manualTracking?.current_manual_id ? 'm:'+chosen.manualTracking.current_manual_id
             : chosen.tracking?.current_position != null ? 'p:'+chosen.tracking.current_position : null}

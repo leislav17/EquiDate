@@ -40,6 +40,8 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   const { jumpOff, qualifiedSecond, twoPhases, specialPhases: isSpecialPhases,
     regularPhases: isRegularPhases, tableC, firstTimeOptional } = liveParts(rules);
   const doubleRound = qualifiedSecond && !jumpOff;
+  const faultsOnly = doubleRound && limits.doubleRoundMode === 'faults_only';
+  const compareFirst = (a: Row, b: Row) => a.first.faults! - b.first.faults! || (faultsOnly ? 0 : a.first.seconds! - b.first.seconds!);
   const publicDoubleRound = doubleRound && rankDoubleRound;
   const behavior = rules.catalog?.definition.behavior;
   const knockdownSeconds = tableC ? tableCKnockdownSeconds(limits) : null;
@@ -164,8 +166,11 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     const first = firstScores.get(entry.key)!;
     if (!complete(first)) return [];
     return [{ ...entry, category: category(entry), first, second: score(entry, 2) }];
-  }).sort((a, b) => b.first.faults! - a.first.faults! || b.first.seconds! - a.first.seconds!) : [];
-  const secondRoundOrder=mergeSecondRoundOrder(doubleRoundCandidates.filter(row=>row.qualified),doubleRoundOrder);
+  }).sort((a, b) => compareFirst(b, a)) : [];
+  const entryOrder = new Map(entries.map((entry,index)=>[entry.key,index]));
+  const qualifiers = doubleRoundCandidates.filter(row=>row.qualified);
+  if (faultsOnly) qualifiers.sort((a,b)=>entryOrder.get(a.key)!-entryOrder.get(b.key)!);
+  const secondRoundOrder=mergeSecondRoundOrder(qualifiers,doubleRoundOrder);
   const hasSecondResult = (row: Row) => complete(row.second) || row.second.status === 'retired' || row.second.status === 'eliminated';
   const secondRoundPublished = firstRoundComplete && secondRoundOrder.length > 0;
   const secondRoundStarted = publicDoubleRound && secondRoundPublished && secondRoundOrder.some(hasSecondResult);
@@ -180,14 +185,15 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
       const terminalRows = lastRows(eligible.length).map(row=>({...row,rank:undefined}));
       if (!secondRoundStarted) {
         const firstOnly = eligible.filter(row=>!secondRoundPublished || !row.qualified);
-        const ranked = [...firstOnly].sort((a,b)=>a.first.faults!-b.first.faults! || a.first.seconds!-b.first.seconds!);
+        const ranked = [...firstOnly].sort(compareFirst);
         return { label: label || 'Sin categoría', jumping: false, ranked,
           waiting: [], initial: [], terminal: terminalRows };
       }
       const finalists = secondRoundOrder.filter(row=>categoryKey(row.category ?? '')===key);
-      const ranked = label ? rankBy(finalists.filter(row=>complete(row.second)), compareSpecialPhases) : [];
+      const ranked = label ? rankBy(finalists.filter(row=>complete(row.second)), faultsOnly
+        ? (a,b)=>(a.first.faults!+a.second.faults!)-(b.first.faults!+b.second.faults!) : compareSpecialPhases) : [];
       // Reserve all qualifying places even before every finalist has a second result.
-      const initial = sortAndRank(eligible.filter(row=>!row.qualified), 'first', selected.length);
+      const initial = rankBy(eligible.filter(row=>!row.qualified), compareFirst, selected.length);
       return { label: label || 'Sin categoría', jumping: false, ranked, waiting: [], initial, terminal: terminalRows };
     }
     if (jumpOff) {

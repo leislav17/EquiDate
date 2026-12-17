@@ -5,7 +5,7 @@ import { obsUploadImageTypes, uploadObsEventLogo } from '../../lib/obsLogoUpload
 import { OBS_LOGO_BUCKET, obsCatalogLogoChoice, obsUploadedLogoFilename, obsUploadedLogoName, obsUploadedLogoPath } from '../../utils/obsEntry';
 import { OBS_EVENT_LOGO_FIELDS, normalizeObsEventLogos } from '../../utils/obsEventLogos';
 
-const slots = [['start_order', 'Orden de ingreso'], ['lower_left', 'Zócalo izquierdo'], ['lower_right', 'Zócalo derecho']] as const;
+const slots = [['start_order', 'Orden de ingreso'], ['full_results', 'Resultados completos'], ['lower_left', 'Zócalo izquierdo'], ['lower_right', 'Zócalo derecho']] as const;
 type Slot = typeof slots[number][0];
 type Choice = { id: string; name: string; image_url?: string };
 const outline = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#123E59] px-3 text-sm font-bold text-[#123E59] disabled:opacity-50';

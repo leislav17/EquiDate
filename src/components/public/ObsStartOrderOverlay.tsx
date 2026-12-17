@@ -1,5 +1,5 @@
 import { useCompetitionLabels } from '../CompetitionLabels';
-import { normalizeObsEventLogos } from '../../utils/obsEventLogos';
+import { normalizeObsEventLogos, obsTableLogoSlot } from '../../utils/obsEventLogos';
 import { liveViewReader } from '../../lib/liveViewRevision';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
@@ -129,12 +129,13 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
           if(cls.error||settings.error)return {status:'error'};
           if(!listData?.entries.length||!cls.data)return {status:'hidden'};
           const eventId=cls.data.event_id;
+          const logoSlot=obsTableLogoSlot(fullResults);
           const [event,defaults]=await Promise.all([
             supabase.from('events').select('name').eq('id',eventId).eq('status','published').abortSignal(signal).maybeSingle(),
-            supabase.from('obs_event_logo_defaults').select('start_order').eq('event_id',eventId).abortSignal(signal).maybeSingle(),
+            supabase.from('obs_event_logo_defaults').select(logoSlot).eq('event_id',eventId).abortSignal(signal).maybeSingle(),
           ]);
           if(defaults.error)return {status:'error'};
-          const choice=normalizeObsEventLogos(defaults.data).start_order;
+          const choice=normalizeObsEventLogos(defaults.data)[logoSlot];
           const logo=choice?await resolveLogo(eventId,choice,signal):null;
           return event.data?{status:'ready',...listData,title:settings.data?.class_title || cls.data.name?.trim() || '',eventName:settings.data?.event_title || event.data.name,logo}
             :{status:event.error?'error':'hidden'};

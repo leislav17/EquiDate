@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEquestrian } from '../context/EquestrianContext';
 import { supabase } from '../lib/supabase';
 import { useRiderAssociations } from './useRiderAssociations';
@@ -23,6 +23,19 @@ export async function registryPages<T>(table:string, columns:string, order:strin
 }
 type FeaSeed=FeaEntry & {kind:RegistryKind;snapshot_id:string};
 const fields='number,kind,source_key,name,club,category,merged_into,revision,edited';
+function loadRegistrySources(signal: AbortSignal) {
+  const official=(async()=>{
+    const {data,error}=await supabase.from('fea_registry_snapshots').select('id').eq('active',true).abortSignal(signal).maybeSingle();
+    if(error) throw error;
+    return data ? registryPages<FeaSeed>('fea_registry_entries','ordinal,name,club,category,kind,discipline,snapshot_id','ordinal',{snapshot_id:data.id},signal) : [];
+  })();
+  return Promise.all([
+    registryPages<RegistryRecord>('equidate_registry','id,kind,name,club,category,equidate_key,revision','id',{},signal),
+    official,
+    registryPages<Profile>('equidate_roster_profiles',fields,'number',{},signal),
+    registryPages<RejectedPair>('equidate_roster_rejected','lo,hi','lo,hi',{},signal),
+  ]);
+}
 export function useNumberedRegistry(enabled=true) {
   const data=useEquestrian();
   const {associations,loading:loadingAssociations,error:associationError}=useRiderAssociations(enabled?'admin-numbered-registry':'disabled-numbered-registry');
@@ -35,6 +48,17 @@ export function useNumberedRegistry(enabled=true) {
   const [error,setError]=useState('');
   const [epoch,bump]=useState(0);
   const refresh=useCallback(()=>bump(n=>n+1),[]);
+  const sourceRead=useRef<{controller:AbortController;promise:ReturnType<typeof loadRegistrySources>}|null>(null);
+  useEffect(()=>{
+    if(!enabled) return;
+    const controller=new AbortController();
+    const promise=loadRegistrySources(controller.signal);
+    // The consumer waits for contest data; handle early rejections until it attaches.
+    void promise.catch(()=>{});
+    sourceRead.current={controller,promise};
+    return ()=>{controller.abort();sourceRead.current=null;};
+  },[enabled,epoch]);
+
   const directory=useMemo(()=>enabled && !loadingAssociations && !associationError && !data.isLoading
     ? riderDirectory(data.events,data.classes,data.startHeads,data.startVersions,data.resultHeads,data.resultVersions,associations):[],
     [enabled,loadingAssociations,associationError,data.isLoading,data.events,data.classes,data.startHeads,data.startVersions,data.resultHeads,data.resultVersions,associations]);
@@ -60,14 +84,10 @@ export function useNumberedRegistry(enabled=true) {
     const signal=controller.signal;
     setBusy(true);setError('');
     void (async()=>{
-      const snap=await supabase.from('fea_registry_snapshots').select('id').eq('active',true).abortSignal(signal).maybeSingle();
-      if(snap.error) throw snap.error;
-      const [old,fea,current,denied]=await Promise.all([
-        registryPages<RegistryRecord>('equidate_registry','id,kind,name,club,category,equidate_key,revision','id',{},signal),
-        snap.data ? registryPages<FeaSeed>('fea_registry_entries','ordinal,name,club,category,kind,discipline,snapshot_id','ordinal',{snapshot_id:snap.data.id},signal) : [],
-        registryPages<Profile>('equidate_roster_profiles',fields,'number',{},signal),
-        registryPages<RejectedPair>('equidate_roster_rejected','lo,hi','lo,hi',{},signal),
-      ]);
+      const snapshot=sourceRead.current;
+      sourceRead.current=null; // Use the overlap once; subsequent reloads must read fresh data.
+      const [old,fea,current,denied]=await (snapshot?.promise ?? loadRegistrySources(signal));
+      if(signal.aborted || snapshot?.controller.signal.aborted) return;
       const seeds=new Map<string,Seed>();
       const labels=new Map<string,string>();
       const facts=new Map(knownHorseFacts);

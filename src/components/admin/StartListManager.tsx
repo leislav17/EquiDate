@@ -1,18 +1,19 @@
-import { competitionCategoryLabel } from '../../utils/competitionCategories';
+import { CompactLabel, useCompetitionLabels } from '../CompetitionLabels';
 import { Pencil } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { eventDiscipline } from '../../utils/disciplines';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { supabase } from '../../lib/supabase';
-import { StartEntry, StartImport, StartVersion, publishedStartList, reviewStartImport, startPdf } from '../../utils/startLists';
+import { StartEntry, StartImport, StartVersion, publishedStartList, reviewStartImport, startEntryLabel, startPdf } from '../../utils/startLists';
 import { StartListRows } from '../public/StartListView';
-import { registryPages, useNumberedRegistry } from '../../hooks/useNumberedRegistry';
+import { useNumberedRegistry } from '../../hooks/useNumberedRegistry';
 import { compareRegistryFields, mainProfile, rosterNormalize, type StartRegistryLink } from '../../utils/numberedRegistry';
 import { type RegistryKind } from '../../utils/registry';
 import { RosterDialog, rosterButton } from './RosterControls';
 import { StartRosterDialog, type LinkRequest } from './StartRosterDialog';
 
 export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange, onBusyChange }: { eventId: string; classId?: string; mode?: 'all' | 'import' | 'manage'; onDirtyChange?: (dirty: boolean) => void; onBusyChange?: (busy: boolean) => void }) {
+  const labels=useCompetitionLabels();
   const { events, classes, arenas, documents, addDocument, updateDocument, setViewingDocumentId, startHeads, startVersions, startListsError, importStartLists, unpublishStartList, refreshData } = useEquestrian();
   const [text, setText] = useState('');
   const [preview, setPreview] = useState<StartImport[] | null>(null);
@@ -39,8 +40,17 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
     setLinks([]);setLinksError('');
     if(!openVersion)return;
     const ctrl=new AbortController();
-    void registryPages<StartRegistryLink>('equidate_start_roster_links','position,kind,profile','position,kind',{version_id:openVersion},ctrl.signal)
-      .then(data=>{if(!ctrl.signal.aborted)setLinks(data);}).catch(e=>{if(!ctrl.signal.aborted)setLinksError(e.message);});
+    void (async()=>{
+      const links:StartRegistryLink[]=[];
+      for(let offset=0;!ctrl.signal.aborted;offset+=500) {
+        const {data,error}=await supabase.rpc('equidate_roster_start_identity',{list_version:openVersion})
+          .order('position').order('kind').range(offset,offset+499).abortSignal(ctrl.signal);
+        if(error)throw error;
+        links.push(...(data??[]));
+        if(!data||data.length<500)break;
+      }
+      if(!ctrl.signal.aborted)setLinks(links);
+    })().catch(e=>{if(!ctrl.signal.aborted)setLinksError(e.message);});
     return ()=>ctrl.abort();
   },[openVersion,epoch]);
   const linkByRow=useMemo(()=>new Map(links.map(l=>[l.position+':'+l.kind,l.profile])),[links]);
@@ -93,12 +103,12 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
     });
   }
   function editButton(entry:StartEntry,revision:string,withText=false) {
-    return <button type="button" aria-label={`Editar binomio ${entry.position}`} className={rosterButton} disabled={busy||!!editing||!!matching} onClick={()=>{setEditing({entry:{...entry},revision});setMessage('');}}><Pencil size={16} aria-hidden="true"/>{withText&&'Editar binomio'}</button>;
+    return <button type="button" aria-label={`Editar binomio ${startEntryLabel(entry)}`} className={rosterButton} disabled={busy||!!editing||!!matching} onClick={()=>{setEditing({entry:{...entry},revision});setMessage('');}}><Pencil size={16} aria-hidden="true"/>{withText&&'Editar binomio'}</button>;
   }
   function exportTemplate() {
     const template = targets.map(c => ({ id: crypto.randomUUID(), classId: c.id, eventId, date: c.date, arenaId: c.arenaId, number: c.number,
       expectedRevision: startHeads.find(h => h.class_id === c.id)?.revision ?? null,
-      sourceName: '', reviewed: false, uncertainties: [dressage ? 'Conservar position y copiar la hora del binomio en scheduledTime (HH:mm). Omitirla si no figura. Revisar contra el original.' : 'Completar y revisar contra el PDF original'], entries: [] }));
+      sourceName: '', reviewed: false, uncertainties: [dressage ? 'Conservar position y copiar la hora del binomio en scheduledTime (HH:mm). Omitirla si no figura. Revisar contra el original.' : 'Copiar el orden impreso: position numérico (1, 2) o texto con letra o bis (A, B, 1 bis). No inventar números. Revisar contra el PDF original.'], entries: [] }));
     const url = URL.createObjectURL(new Blob([JSON.stringify(template, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a'); link.href = url; link.download = `pruebas-${eventId}.json`; link.click(); URL.revokeObjectURL(url);
   }
@@ -146,17 +156,17 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
         {list && head && editingClass === c.id && <div className="w-full min-w-0 order-4 space-y-3 rounded-lg border border-neutral-200 p-2 sm:p-3">
           <p className="text-sm text-neutral-600">La corrección genera una nueva versión del orden y actualiza el vivo si ya se inició. No cambia el PDF ni los resultados oficiales.</p>
           <ul aria-label="Participantes del orden de ingreso" className="space-y-3 lg:hidden">
-            {list.entries.map(entry=><li key={entry.position} className="min-w-0 rounded-xl border border-neutral-200 bg-white p-3">
+            {list.entries.map(entry=><li key={startEntryLabel(entry)} className="min-w-0 rounded-xl border border-neutral-200 bg-white p-3">
               <div className="flex min-w-0 items-start gap-3">
-                <span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 font-semibold tabular-nums text-[#123E59]">#{entry.position}</span>
+                <span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 font-semibold tabular-nums text-[#123E59]">#{startEntryLabel(entry)}</span>
                 <div className="min-w-0 flex-1 break-words">
                   <p className="uppercase font-bold text-[#123E59]">{entry.rider}</p>
                   {entry.horse&&<p className="uppercase">{entry.horse}</p>}
                 </div>
               </div>
               {(entry.category||entry.club||entry.scheduledTime)&&<dl className="mt-3 grid grid-cols-1 gap-2 text-sm min-[420px]:grid-cols-2">
-                {entry.category&&<div className="min-w-0 break-words"><dt className="text-xs font-medium text-neutral-600">Categoría</dt><dd className="uppercase">{competitionCategoryLabel(entry.category)}</dd></div>}
-                {entry.club&&<div className="min-w-0 break-words"><dt className="text-xs font-medium text-neutral-600">Club</dt><dd className="uppercase">{entry.club}</dd></div>}
+                {entry.category&&<div className="min-w-0 break-words"><dt className="text-xs font-medium text-neutral-600">Categoría</dt><dd className="uppercase"><CompactLabel label={labels.category(entry.category)}/></dd></div>}
+                {entry.club&&<div className="min-w-0 break-words"><dt className="text-xs font-medium text-neutral-600">Club</dt><dd className="uppercase"><CompactLabel label={labels.club(entry.club)}/></dd></div>}
                 {entry.scheduledTime&&<div><dt className="text-xs font-medium text-neutral-600">Horario</dt><dd>{entry.scheduledTime}</dd></div>}
               </dl>}
               <div className="mt-3 grid gap-2 border-t border-neutral-100 pt-3">{rosterActions(entry,head.revision)}{editButton(entry,head.revision,true)}</div>
@@ -167,10 +177,10 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
               <thead className="sticky top-0 bg-[#123E59] text-white"><tr>
                 {['N.º', 'Jinete y caballo', 'Categoría', 'Club', 'Padrón', 'Editar'].map(name => <th key={name} scope="col" className="px-3 py-2">{name}</th>)}
               </tr></thead>
-              <tbody className="divide-y divide-neutral-200">{list.entries.map(entry => <tr key={entry.position}>
-                <td className="px-3 py-2 tabular-nums">{entry.position}</td>
+              <tbody className="divide-y divide-neutral-200">{list.entries.map(entry => <tr key={startEntryLabel(entry)}>
+                <td className="px-3 py-2 tabular-nums">{startEntryLabel(entry)}</td>
                 <td className="uppercase px-3 py-2"><span className="block font-semibold text-[#123E59]">{entry.rider}</span>{entry.horse}</td>
-                <td className="uppercase px-3 py-2">{competitionCategoryLabel(entry.category)}</td><td className="uppercase px-3 py-2">{entry.club}</td>
+                <td className="uppercase px-3 py-2">{labels.category(entry.category).name}</td><td className="uppercase px-3 py-2">{labels.club(entry.club).name}</td>
                 <td className="min-w-44 px-3 py-2"><div className="flex flex-wrap gap-1">{rosterActions(entry,head.revision)}</div></td>
                 <td className="px-3 py-2">{editButton(entry,head.revision)}</td>
               </tr>)}</tbody>
@@ -179,7 +189,7 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
           {!list.entries.length && <p>El orden está vacío.</p>}
           {(roster.error||linksError)&&<p role="alert" className="text-red-700">{roster.error||linksError} <button className={rosterButton} onClick={()=>{setEpoch(n=>n+1);roster.refresh();}}>Reintentar</button></p>}
           {matching && <StartRosterDialog key={matching.entry.position+':'+matching.kind} entry={matching.entry} kind={matching.kind} records={roster.records} linked={linked(matching.entry,matching.kind)} busy={busy} error={message} close={()=>{setMatching(null);setMessage('');}} save={(entry,request)=>void run(()=>saveEntry(c.id,{entry,revision:matching.revision},request))}/>}
-          {editing && <RosterDialog title={`Editar binomio ${editing.entry.position}`} close={()=>{setEditing(null);setMessage('');}} busy={busy}>
+          {editing && <RosterDialog title={`Editar binomio ${startEntryLabel(editing.entry)}`} close={()=>{setEditing(null);setMessage('');}} busy={busy}>
             <div className="grid gap-3 sm:grid-cols-2">
               {([{ key: 'rider', label: 'Jinete' }, { key: 'horse', label: 'Caballo' }, { key: 'category', label: 'Categoría' }, { key: 'club', label: 'Club' }] as const).map(({ key, label }) => <label key={key} className="text-sm font-semibold text-[#123E59]">{label}
                 <input className="mt-1 block min-h-11 w-full rounded-lg border border-neutral-300 px-3 text-neutral-900" maxLength={key === 'category' ? 100 : 300} disabled={busy}
@@ -197,6 +207,7 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
       {history.map(v => <div key={v.id} className="flex flex-wrap gap-2 justify-between text-sm"><span>{new Date(v.created_at).toLocaleString('es-AR')} · {v.entries.length} participantes · {v.source_name}</span><button disabled={busy} className="underline min-h-11 text-[#123E59]" onClick={() => { const c = targets.find(c => c.id === v.class_id)!; changeText(JSON.stringify([{ id: crypto.randomUUID(), classId: c.id, eventId, date: c.date, arenaId: c.arenaId, number: c.number, expectedRevision: startHeads.find(h => h.class_id === c.id)?.revision ?? null, sourceName: v.source_name, reviewed: true, uncertainties: [], entries: v.entries }], null, 2)); }}>Preparar restauración</button></div>)}
     </div>}
     {(mode !== 'manage' || Boolean(text)) && <>
+    <p className="text-sm text-neutral-600">El orden admite números, letras y bises. Por ejemplo: A, B, 1, 1 bis, 2.</p>
     {dressage && <p className="text-sm text-neutral-600">En Adiestramiento, cada fila conserva su orden y admite un horario del binomio. En el JSON usá <code>scheduledTime</code> con formato HH:mm cuando figure en el original.</p>}
     <button className="min-h-11 underline text-[#123E59] font-semibold" onClick={exportTemplate} disabled={!targets.length || busy}>Descargar plantilla de pruebas para ChatGPT</button>
     <label className="block text-sm font-semibold">Lote revisado (JSON)<textarea className="block w-full min-h-48 mt-2 rounded-lg border border-neutral-300 p-3 text-xs font-mono" value={text} disabled={busy} onChange={e => changeText(e.target.value)} placeholder="Pegá el lote extraído y revisado con ChatGPT" /></label>

@@ -25,3 +25,10 @@ export function sortRosterTable<T extends SortableRosterRow>(rows:readonly T[], 
     return (sort.direction==='ascending'?compare(x,y):compare(y,x))||baseline(a,b);
   });
 }
+
+// The editor fetches one page at a time, so order in the database before ranging.
+export function rosterEditorOrder(sort:RosterSort,kind:'rider'|'horse') {
+  const column = !sort || sort.column==='origin' || (kind==='horse' && sort.column==='category') ? 'number' : sort.column;
+  return [{column, ascending:column!==sort?.column || sort.direction==='ascending', nullsFirst:false},
+    ...(column==='number' ? [] : [{column:'number' as const,ascending:true,nullsFirst:false}])];
+}

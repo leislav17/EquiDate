@@ -1,11 +1,14 @@
+import { makeDisplayCatalog } from './displayCatalog.ts';
+import { parseLiveEntryLabel } from './liveEntryPosition.ts';
 import { competitionCategoryLabel } from './competitionCategories.ts';
 
+export const OBS_FULL_RESULTS_PATH = '/obs/resultados/';
 export const OBS_START_PATH = '/obs/orden/';
 export const OBS_START_SIZE = { width: 1920, height: 1080 };
 export const OBS_START_PAGE_SIZE = 10;
 export const OBS_START_PAGE_MS = 12000;
 
-export type ObsStartRow = { position: number; rider: string; horse: string; category: string; club: string };
+export type ObsStartRow = { position: number; entry_label?: string; rider: string; horse: string; category: string; club: string };
 
 export function obsStartRows(value: unknown): ObsStartRow[] {
   if (!Array.isArray(value)) return [];
@@ -13,14 +16,16 @@ export function obsStartRows(value: unknown): ObsStartRow[] {
   const clean = (field: unknown) => typeof field === 'string' ? field.trim() : '';
   return value.flatMap<ObsStartRow>(row => {
     if (!row || typeof row !== 'object') return [];
-    const { position, rider, horse, category, club } = row;
+    const { position, rider, horse, category, club, entry_label } = row;
     if (!Number.isSafeInteger(position) || position < 1 || !clean(rider) || seen.has(position)) return [];
     seen.add(position);
-    return [{ position, rider: clean(rider), horse: clean(horse), category: competitionCategoryLabel(clean(category)), club: clean(club) }];
+    let label:string|null=null;
+    try { if(typeof entry_label==='string')label=parseLiveEntryLabel(entry_label); } catch { /* Legacy data still has its internal position. */ }
+    return [{ position, ...(label?{entry_label:label}:{}), rider: clean(rider), horse: clean(horse), category: competitionCategoryLabel(clean(category)), club: clean(club) }];
   }).sort((a, b) => a.position - b.position);
 }
 
-export function obsStartPage(rows: ObsStartRow[], page: number): ObsStartRow[] {
+export function obsStartPage<T>(rows: T[], page: number): T[] {
   const start = page * OBS_START_PAGE_SIZE;
   return rows.slice(start, start + OBS_START_PAGE_SIZE);
 }
@@ -34,13 +39,7 @@ export function obsStartHeading(value: { number?: string | number | null; name?:
 
 
 export function obsStartCategoryShort(category:string):string {
- const label=competitionCategoryLabel(category);
- const compact:Record<string,string>={
-  'Tercera Mayor':'3MY','Tercera Menor':'3MN','Tercera':'3RA','Segunda':'2DA','Primera':'1RA',
-  'Escuela Mayor':'ESC MY','Escuela Menor':'ESC MN','Escuela':'ESC',
-  'Iniciados Mayor':'INIC MY','Iniciados Menor':'INIC MN','Iniciados':'INIC',
- };
- return (compact[label]??label).toLocaleUpperCase('es-AR');
+ return makeDisplayCatalog().category(category).short.toLocaleUpperCase('es-AR');
 }
 
 /** The art fits within a bounded box, in hundredths of the board width. */

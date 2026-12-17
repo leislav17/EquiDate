@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { transformSync } from 'esbuild';
 import { PGlite } from '@electric-sql/pglite';
-const source = readFileSync('supabase/functions/external-assignments/index.ts', 'utf8').replace(/^import .*\n/, '');
+const source = readFileSync('supabase/functions/external-assignments/index.ts', 'utf8').replace(/^import .*\n/gm, '');
 const js = transformSync(source, { loader: 'ts', target: 'es2022' }).code;
 const context = { Deno: { serve: () => {} }, Intl, Date, Response };
 const valid = vm.runInNewContext(`${js}\nisCurrent`, context) as (end: string, now: Date) => boolean;

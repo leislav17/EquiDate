@@ -1,3 +1,4 @@
+import { CompactLabel, useCompetitionLabels } from '../CompetitionLabels';
 import { entryFeeLabel } from '../../utils/competitionCatalog';
 import { Bell, Award } from 'lucide-react';
 import { useEquestrian } from '../../context/EquestrianContext';
@@ -20,6 +21,7 @@ export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStar
   showResults?: boolean;
   showLiveResults?: boolean;
 }) {
+  const labels=useCompetitionLabels();
   const { classes, arenas, streams, events, documents, setViewingDocumentId, startHeads, startVersions, resultHeads, resultVersions } = useEquestrian();
   const [liveClasses, setLiveClasses] = useState(new Map<string, 'live' | 'finished'>());
   const allDayClasses = classes.filter(entry => entry.eventId === eventId && entry.date === date);
@@ -115,7 +117,7 @@ export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStar
               <p className="text-xs uppercase font-bold tracking-wider text-[#A61E4D] break-words">{identLabel}</p>
               <h3 className="font-display font-bold text-lg text-[#123E59] break-words">{entry.name}</h3>
               {entry.catalog && <div className="mt-1 space-y-0.5 text-sm text-neutral-600">
-                <p>Categorías: {entry.catalog.categories.map(category => category.name).join(', ')}</p>
+                <p>Categorías: {entry.catalog.categories.map((category,index)=><span className="uppercase" key={category.id}>{index>0?', ':''}<CompactLabel label={labels.category(category.name)}/></span>)}</p>
                 {entry.catalog.entryFee != null && <p>Costo de inscripción: {entryFeeLabel(entry.catalog.entryFee)}</p>}
               </div>}
               {entry.description && <p className="text-sm text-neutral-500 mt-1 break-words">{entry.description}</p>}

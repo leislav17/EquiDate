@@ -1,59 +1,14 @@
+import { frontendEnvironment } from '../../lib/frontendEnvironment';
+import { useCompetitionLabels } from '../CompetitionLabels';
 import { liveViewReader } from '../../lib/liveViewRevision';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { isSupabaseConfigured, supabase } from '../../lib/supabase';
-import type { LiveOutcome } from '../../utils/liveStandings';
+import { isSupabaseConfigured } from '../../lib/supabase';
+import { readLive, type ObsLiveView as View } from '../../lib/obsLiveData';
 import { ObsHeader, ObsInlinePairNames, ObsPairNames, obsCategoryColor, obsFrame, obsFrameWidth, obsPill, obsRow, obsSurface } from './ObsPresentation';
 import { useObsRotation } from './useObsRotation';
-import { readQualificationLimits } from '../../utils/liveQualificationLimits';
 import { liveParts } from '../../utils/livePhases';
-import { OBS_JUMP_OFF_PAGE_MS, OBS_JUMP_OFF_PAGE_SIZE, OBS_REFRESH_MS, obsClassificationPages, obsDisplay, obsSecondRoundPages, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../../utils/obsLive';
+import { OBS_JUMP_OFF_PAGE_MS, OBS_JUMP_OFF_PAGE_SIZE, OBS_REFRESH_MS, obsClassificationPages, obsDisplay, obsJumpOffCategoryPages, obsSecondRoundPages, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../../utils/obsLive';
 
-type View = { status: 'loading' | 'hidden' | 'error' } | { status: 'live'; data: ObsData };
-
-async function readLive(classId: string, signal: AbortSignal): Promise<View> {
-  const [entry, snapshot, official, officialPdf] = await Promise.all([
-    supabase.from('competition_classes').select('name,description,catalog,live_format').eq('id', classId).abortSignal(signal).maybeSingle(),
-    supabase.from('live_start_snapshots').select('version_id,entries,finished_at').eq('class_id', classId).abortSignal(signal).maybeSingle(),
-    supabase.from('result_lists').select('version_id').eq('class_id', classId).abortSignal(signal).maybeSingle(),
-    supabase.from('documents').select('id').eq('class_id', classId).eq('type', 'RESULT').limit(1).abortSignal(signal),
-  ]);
-  if (entry.error || snapshot.error || official.error || officialPdf.error) return { status: 'error' };
-  if (!entry.data || !snapshot.data || official.data || officialPdf.data?.length) return { status: 'hidden' };
-
-  const versionId = snapshot.data.version_id;
-  const obsEntry = { ...entry.data, liveFormat: entry.data.live_format };
-  const { jumpOff, qualifiedSecond } = liveParts(obsEntry);
-  const [marks, tracking, manual, manualTracking, qualifiers, limits, outcomes, order, secondOrder, qualificationLimits] = await Promise.all([
-    versionId ? supabase.from('provisional_live_results').select('position,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id', classId).eq('start_version_id', versionId).abortSignal(signal) : { data: [], error: null },
-    versionId ? supabase.from('live_tracking').select('no_shows,live_order').eq('class_id', classId).eq('start_version_id', versionId).abortSignal(signal).maybeSingle() : { data: null, error: null },
-    supabase.from('manual_live_entries').select('id,rider,horse,category,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id', classId).order('created_at').abortSignal(signal),
-    supabase.from('manual_live_tracking').select('no_shows').eq('class_id', classId).abortSignal(signal).maybeSingle(),
-    supabase.from('live_second_round_qualifiers').select('entry_key').eq('class_id', classId).abortSignal(signal),
-    supabase.from('live_time_limits').select('settings').eq('class_id', classId).abortSignal(signal).maybeSingle(),
-    supabase.from('live_result_outcomes').select('entry_key,part,status,known_faults,recorded_order').eq('class_id', classId).abortSignal(signal),
-    jumpOff ? versionId
-      ? supabase.from('live_combined_order').select('entries').eq('class_id', classId).eq('start_version_id', versionId).abortSignal(signal).maybeSingle()
-      : supabase.from('live_manual_only_order').select('entries').eq('class_id', classId).abortSignal(signal).maybeSingle()
-      : { data: null, error: null },
-    qualifiedSecond && !jumpOff
-      ? supabase.from('live_double_round_order').select('entries').eq('class_id', classId).abortSignal(signal).maybeSingle()
-      : { data: null, error: null },
-    snapshot.data.finished_at
-      ? supabase.from('live_qualification_limits').select('limits').eq('class_id', classId).abortSignal(signal).maybeSingle()
-      : { data: null, error: null },
-  ]);
-  if ([marks, tracking, manual, manualTracking, qualifiers, limits, outcomes, order, secondOrder, qualificationLimits].some(row => row.error)) return { status: 'error' };
-  return { status: 'live', data: {
-    entry: obsEntry,
-    entries: snapshot.data.entries, finishedAt: snapshot.data.finished_at,
-    qualificationLimits: readQualificationLimits(qualificationLimits.data?.limits), versionId, marks: marks.data ?? [], manual: manual.data ?? [],
-    liveOrder: tracking.data?.live_order, combinedOrder: order.data?.entries, doubleRoundOrder: secondOrder.data?.entries,
-    noShows: tracking.data?.no_shows ?? [], manualNoShows: manualTracking.data?.no_shows ?? [],
-    qualifiers: (qualifiers.data ?? []).map(row => row.entry_key), limits: limits.data?.settings ?? {}, outcomes: (outcomes.data ?? []) as LiveOutcome[],
-  } };
-}
-
-const testOrigin = 'https://slophgtrynlfesjonbzf.supabase.co';
 type DemoPlace = 0 | 1 | 2 | 3;
 type DemoMode = 'changes' | 'build' | 'jump' | 'final';
 const nextDemoPlace = [1, 2, 3, 3] as const;
@@ -129,7 +84,7 @@ function classificationDemoData(finished: boolean): ObsData {
 
 const card = 'rounded-xl bg-[#0c2334]/95 p-3.5 shadow-sm';
 export function ObsLiveOverlay({ classId, preview = false }: { classId: string | null; preview?: boolean }) {
-  const canSimulate = preview && !!classId && import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, '') === testOrigin;
+  const canSimulate = preview && !!classId && frontendEnvironment() === 'test';
   const [demoPlace, setDemoPlace] = useState<DemoPlace | null>(() =>
     canSimulate && new URLSearchParams(window.location.search).has('simular') ? 0 : null
   );
@@ -180,6 +135,8 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
       : demoMode === 'build' ? progressiveDemoData(demoPlace)
       : demoMode === 'final' ? classificationDemoData(demoFinalFinished) : demoData(demoPlace) }
     : liveView;
+  const canAdvanceCategory = isSimulating && view.status === 'live'
+    && !obsShowsClassification(view.data) && obsDisplay(view.data).length > 1;
   if (!canSimulate) return <ObsScoreboard view={view} classId={classId} preview={preview} />;
 
   const button = 'rounded-md bg-[#123e59] px-2.5 py-1.5 text-xs font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f9bad3]';
@@ -198,7 +155,7 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
             <div className="flex flex-wrap gap-1">
               {!demoJumpFinished && demoPlace <= 1 && <button type="button" className={button}
                 onClick={() => setDemoPlace(nextDemoPlace[demoPlace])}>Agregar 5 participantes</button>}
-              {!demoJumpFinished && demoPlace > 0 && <button type="button" className={button}
+              {!demoJumpFinished && view.status === 'live' && obsJumpOffCategoryPages(obsSecondRoundParticipants(view.data)).length > 1 && <button type="button" className={button}
                 onClick={() => setNextTanda(value => value + 1)}>Siguiente tanda</button>}
               {!demoJumpFinished && <button type="button" className={button}
                 onClick={() => setDemoJumpFinished(true)}>Simular primer resultado</button>}
@@ -231,6 +188,8 @@ export function ObsLiveOverlay({ classId, preview = false }: { classId: string |
             {demoMode !== 'jump' && demoMode !== 'final' && <button type="button" className={button} onClick={() => startDemo(demoMode === 'build' ? 'changes' : 'build')}>
               {demoMode === 'build' ? 'Simular cambio de TOP 3' : 'Completar el TOP 3'}
             </button>}
+            {canAdvanceCategory && <button type="button" className={button}
+              onClick={() => setNextTanda(value => value + 1)}>Siguiente categoría</button>}
             <button type="button" className={button} onClick={() => setDemoPlace(null)}>Volver al vivo</button>
           </div>
         </>}
@@ -261,32 +220,50 @@ function ObsScoreboard({ view, classId, preview, nextTanda = 0 }: { view: View; 
   if (qualifiedSecond) return <ObsSecondRoundScene key={classId} categories={categories}
     participants={categories.length ? [] : obsSecondRoundParticipants(view.data)} nextTanda={nextTanda} jumpOff={jumpOff}
     title={jumpOff ? 'Participantes del desempate' : 'Participantes del segundo recorrido'} />;
-  return categories.length ? <ObsTopThree categories={categories} /> : null;
+  return categories.length ? <ObsTopThree key={classId} categories={categories} nextTanda={nextTanda} /> : null;
 }
 
-function ObsResultsCta() {
-  return <aside data-obs-cta className={`${obsSurface} px-3 py-2 text-center text-[13px] leading-[14px] text-[#d6e3eb]`}>
+function ObsResultsCta({ qr = false }: { qr?: boolean }) {
+  return <aside data-obs-cta className={`${obsSurface} px-3 text-center text-[13px] leading-[14px] text-[#d6e3eb] ${qr ? 'flex items-center justify-between gap-2' : 'py-2'}`}>
+    {qr && <div className="flex shrink-0 items-center gap-1.5" role="img" aria-label="EquiDate">
+      <svg viewBox="630 761 4075 3618" className="h-7 w-7 shrink-0" aria-hidden="true">
+        <image href="/equidate-symbol.png" width="5225" height="5225" />
+      </svg>
+      <svg viewBox="153 1806 4787 1596" className="h-7 w-14 shrink-0 max-[380px]:hidden" aria-hidden="true">
+        <image href="/equidate-wordmark.png" width="5225" height="5225" />
+      </svg>
+    </div>}
+    <div className={qr ? 'min-w-0 flex-1 break-words py-2' : undefined}>
       Ingresá a <strong className="font-extrabold text-[#f9bad3]">www.equidate.com.ar</strong>
       <br />para ver los resultados completos de la prueba.
-    </aside>;
+    </div>
+    {qr && <img src="/equidate-qr-bordo.svg" width={74} height={74}
+      alt="Código QR para ingresar a equidate.com.ar" className="size-[74px] shrink-0 rounded-sm" />}
+  </aside>;
 }
 
-function ObsTopThree({ categories }: { categories: ReturnType<typeof obsDisplay> }) {
-  return <main aria-label="TOP 3 de EquiDate" className={obsFrame}>
-    <ObsResultsCta />
+function ObsTopThree({ categories, nextTanda }: { categories: ReturnType<typeof obsDisplay>; nextTanda: number }) {
+  const { list, current } = useObsRotation<HTMLDivElement>(categories.length, nextTanda, false, OBS_JUMP_OFF_PAGE_MS);
+  const category = categories[current];
+  if (!category) return null;
+  return <main aria-label="TOP 3 de EquiDate" className={obsFrame+' !py-1'}>
+    <ObsResultsCta qr />
     <ObsHeader title="TOP 3" />
-    {categories.map(category => <ObsCategory key={category.label} {...category} />)}
+    <div className="overflow-hidden"><div ref={list}><ObsCategory key={category.label} {...category} /></div></div>
   </main>;
 }
 
 function ObsClassification({ pages, nextTanda }: { pages: ReturnType<typeof obsClassificationPages>; nextTanda: number }) {
   const { list, current } = useObsRotation<HTMLDivElement>(pages.length, nextTanda, false, OBS_JUMP_OFF_PAGE_MS);
   const page = pages[current];
-  return <main aria-label="Clasificación de EquiDate" className={obsFrame}>
-    <ObsResultsCta />
+  if (!page) return null;
+  return <main aria-label="Clasificación de EquiDate" className={obsFrame+' !py-1'}>
+    <ObsResultsCta qr />
     <ObsHeader title="Clasificación" />
-    <div className="overflow-hidden" ref={list}>
-      <ObsCategory key={current + ':' + page.label} {...page} />
+    <div className="overflow-hidden">
+      <div ref={list} className="space-y-1">
+        {page.map(group => <ObsCategory key={current + ':' + group.label} {...group} />)}
+      </div>
     </div>
   </main>;
 }
@@ -347,7 +324,7 @@ function ObsSecondRoundScene({ categories, participants, nextTanda, title, jumpO
   }, [showRankings]);
 
   return <div className="overflow-hidden" ref={wrapper}>
-    {hasRankings && showRankings ? <ObsTopThree categories={categories} />
+    {hasRankings && showRankings ? <ObsTopThree categories={categories} nextTanda={nextTanda} />
       : <ObsSecondRoundRoster participants={hasRankings ? lastRoster.current : participants} nextTanda={nextTanda}
           paused={hasRankings} title={title} jumpOff={jumpOff} />}
   </div>;
@@ -356,21 +333,22 @@ function ObsSecondRoundScene({ categories, participants, nextTanda, title, jumpO
 function ObsSecondRoundRoster({ participants, nextTanda, paused, title, jumpOff }: {
   participants: ReturnType<typeof obsSecondRoundParticipants>; nextTanda: number; paused: boolean; title: string; jumpOff: boolean;
 }) {
-  const pages=obsSecondRoundPages(participants,jumpOff);
+  const labels=useCompetitionLabels();
+  const pages=jumpOff ? obsJumpOffCategoryPages(participants) : obsSecondRoundPages(participants,false);
   const pageCount=pages.length;
   const { list, current } = useObsRotation<HTMLDivElement>(pageCount, nextTanda, paused, OBS_JUMP_OFF_PAGE_MS);
   if (!pageCount) return null;
-  // Contiguous sections retain the exact entry order even if categories alternate.
+  // The jump-off keeps one category per page; double round keeps overall entry order.
   const groups: { category: string; rows: typeof participants }[] = [];
   for (const row of (pages[current]??[])) {
-    const category = row.category ?? '';
+    const category = labels.category(row.category).name.toLocaleUpperCase('es-AR');
     const last = groups.at(-1);
     if (last?.category === category) last.rows.push(row);
     else groups.push({ category, rows: [row] });
   }
   return <main aria-label={title} className={obsFrame}>
-    <ObsResultsCta />
-    <ObsHeader title={title} total={participants.length} dark />
+    <ObsResultsCta qr={jumpOff} />
+    <ObsHeader title={title} total={participants.length} dark={!jumpOff} />
     <div className="overflow-hidden rounded-lg">
       <div ref={list} className="space-y-1.5">
         {groups.map(({ category, rows }) => <section key={rows[0].key} className={`overflow-hidden ${obsSurface}`}>
@@ -387,6 +365,7 @@ function ObsSecondRoundRoster({ participants, nextTanda, paused, title, jumpOff 
 }
 
 function ObsCategory({ label, leaders }: ReturnType<typeof obsDisplay>[number]) {
+  const labels=useCompetitionLabels();
   const list = useRef<HTMLOListElement>(null);
   const previous = useRef<Map<string, { top: number; rank: number; result: string; node: HTMLLIElement }> | null>(null);
 
@@ -463,7 +442,7 @@ function ObsCategory({ label, leaders }: ReturnType<typeof obsDisplay>[number]) 
   }, [leaders]);
 
   return <section className={`overflow-hidden ${obsSurface}`}>
-      <h2 className={`${obsCategoryColor} px-2.5 py-1 break-words`}>{label}</h2>
+      <h2 className={`${obsCategoryColor} px-2.5 py-1 break-words`}>{labels.category(label).name.toLocaleUpperCase('es-AR')}</h2>
       <ol ref={list} className="relative divide-y divide-white/15">
         {leaders.map(row => <li key={row.key} data-row-key={row.key} className={`${obsRow} grid-cols-[24px_minmax(0,1fr)_auto]`}>
           <span className={obsPill}>{row.rank}º</span>

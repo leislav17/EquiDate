@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {nextFeaFilter,nextRosterSort,passesFeaFilter,sortRosterTable,type RosterSortColumn} from '../src/utils/rosterTable.ts';
+import {rosterEditorOrder,nextFeaFilter,nextRosterSort,passesFeaFilter,sortRosterTable,type RosterSortColumn} from '../src/utils/rosterTable.ts';
 
 const fixtures=[
  {number:20,name:'Álvaro',club:'Club Z',category:'Tercera Mayor',origin:'FEA · Salto',verified:true},
@@ -29,4 +29,15 @@ test('FEA cycles checked, unchecked and everyone independently of sorting',()=>{
  assert.deepEqual(ids(visible(checked)),[20]);
  assert.deepEqual(ids(visible(unchecked)),[81,3]);
  assert.deepEqual(ids(visible(all)),[81,20,3]);
+});
+
+test('editor sorts all filtered rows before pagination, with a safe default and stable ties',()=>{
+ assert.deepEqual(rosterEditorOrder(null,'rider'),[{column:'number',ascending:true,nullsFirst:false}]);
+ assert.deepEqual(rosterEditorOrder({column:'name',direction:'descending'},'rider'),[
+   {column:'name',ascending:false,nullsFirst:false},{column:'number',ascending:true,nullsFirst:false},
+ ]);
+ assert.deepEqual(rosterEditorOrder({column:'number',direction:'descending'},'horse'),[
+   {column:'number',ascending:false,nullsFirst:false},
+ ]);
+ assert.deepEqual(rosterEditorOrder({column:'category',direction:'ascending'},'horse'),rosterEditorOrder(null,'horse'));
 });

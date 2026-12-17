@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { OBS_SIZE, OBS_JUMP_OFF_SIZE, obsClassId, obsClassificationPages, obsDisplay, obsJumpOffParticipants, obsSecondRoundPages, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../src/utils/obsLive.ts';
+import { OBS_SIZE, OBS_JUMP_OFF_SIZE, obsClassId, obsClassificationPages, obsDisplay, obsJumpOffCategoryPages, obsJumpOffParticipants, obsSecondRoundPages, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../src/utils/obsLive.ts';
 
 const row = (position: number, category = '3MY') => ({position, rider: 'Jinete ' + position, horse: 'Caballo ' + position, category});
 const mark = (position: number, time_seconds: number | null, obstacle_faults = 0, phase2_seconds: number | null = null, phase2_faults: number | null = null) =>
@@ -172,12 +172,14 @@ test('OBS switches to awards only for a completed test with a positive category 
   assert.equal(obsShowsClassification({...data, finishedAt: 'done', qualificationLimits}), true);
 });
 
-test('OBS paginates awards in sets of five per category preserving actual tied places and category cuts', () => {
+test('OBS paginates awards in sets of four overall across categories preserving actual tied places and category cuts', () => {
   const entries = Array.from({length: 11}, (_,i) => row(i+1, i<8?'3MY':'3MN'));
   const pages = obsClassificationPages({...data, entries, marks: [51,52,53,54,55,56,56,58,59,60,61].map((seconds,i)=>mark(i+1,seconds)),
     finishedAt: 'done', qualificationLimits: {terceramayor:6, terceramenor:2}});
-  assert.deepEqual(pages.map(p => [p.label, p.leaders.map(r => r.rank)]), [
-    ['Tercera Mayor',[1,2,3,4,5]], ['Tercera Mayor',[6,6]], ['Tercera Menor',[1,2]],
+  assert.deepEqual(pages.map(page => page.map(p => [p.label, p.leaders.map(r => r.rank)])), [
+    [['Tercera Mayor',[1,2,3,4]]],
+    [['Tercera Mayor',[5,6,6]], ['Tercera Menor',[1]]],
+    [['Tercera Menor',[2]]],
   ]);
 });
 
@@ -186,14 +188,14 @@ test('finished jump-off OBS can award a round-one placing and never includes ret
     qualificationLimits:{terceramayor:6}, entries:[1,2,3,4,5,6].map(p=>row(p)),
     qualifiers:['p:version:1','p:version:2'], marks:[mark(1,65,0,35,0),mark(2,60,0,37,4),mark(3,60,4),mark(4,62),mark(5,60,4)],
     outcomes:[{entry_key:'p:4',part:1,status:'eliminated',known_faults:null},{entry_key:'p:5',part:1,status:'retired',known_faults:null}]});
-  assert.deepEqual(pages[0].leaders.map(r=>[r.key,r.rank,r.seconds]), [['p:1',1,35],['p:2',2,37],['p:3',3,60]]);
+  assert.deepEqual(pages[0][0].leaders.map(r=>[r.key,r.rank,r.seconds]), [['p:1',1,35],['p:2',2,37],['p:3',3,60]]);
 });
 
 test('finished TOD awards require the optimal time before displaying ranks', () => {
   const input = {...data, entry:{name:'0,90 m · TOD'}, finishedAt:'done', entries:[row(1),row(2)],
     qualificationLimits:{terceramayor:1}, marks:[mark(1,48),mark(2,59)]};
   assert.deepEqual(obsClassificationPages(input), []);
-  assert.deepEqual(obsClassificationPages({...input,limits:{1:{sharedOptimal:60}}})[0].leaders.map(r=>r.key),['p:2']);
+  assert.deepEqual(obsClassificationPages({...input,limits:{1:{sharedOptimal:60}}})[0][0].leaders.map(r=>r.key),['p:2']);
 });
 
 test('jump-off OBS rotates in groups of fifteen including short last groups; double round stays unchanged', () => {
@@ -204,4 +206,13 @@ test('jump-off OBS rotates in groups of fifteen including short last groups; dou
   assert.deepEqual(obsSecondRoundPages([],true),[]);
   assert.deepEqual(obsSecondRoundPages(ids.slice(0,6),false),[ids.slice(0,5),[6]]);
   assert.equal(OBS_JUMP_OFF_SIZE.width,OBS_SIZE.width);
+});
+
+test('jump-off category pages never mix categories and retain order inside groups', () => {
+ const rows=Array.from({length:35},(_,i)=>({n:i+1, category:i%2 ? '3MN' : i%4 ? 'Tercera Mayor' : '3MY'}));
+ const pages=obsJumpOffCategoryPages(rows);
+ assert.deepEqual(pages.map(p=>p.length),[15,3,15,2]);
+ assert.deepEqual(pages.slice(0,2).flat().map(r=>r.n),rows.filter((_,i)=>i%2===0).map(r=>r.n));
+ assert.deepEqual(pages.slice(2).flat().map(r=>r.n),rows.filter((_,i)=>i%2===1).map(r=>r.n));
+ assert.deepEqual(obsJumpOffCategoryPages([]),[]);
 });

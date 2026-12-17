@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Image as ImageIcon, Plus, Save, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { obsUploadImageTypes, uploadObsEventLogo } from '../../lib/obsLogoUpload';
-import { OBS_LOGO_BUCKET, obsUploadedLogoChoice, obsUploadedLogoName, obsUploadedLogoPath } from '../../utils/obsEntry';
+import { OBS_LOGO_BUCKET, obsCatalogLogoChoice, obsUploadedLogoFilename, obsUploadedLogoName, obsUploadedLogoPath } from '../../utils/obsEntry';
 import { OBS_EVENT_LOGO_FIELDS, normalizeObsEventLogos } from '../../utils/obsEventLogos';
 
-const slots = [['start_order', 'Orden de ingreso'], ['lower_left', 'Zócalo izquierdo'], ['lower_right', 'Zócalo derecho']] as const;
+const slots = [['start_order', 'Orden de ingreso'], ['full_results', 'Resultados completos'], ['lower_left', 'Zócalo izquierdo'], ['lower_right', 'Zócalo derecho']] as const;
 type Slot = typeof slots[number][0];
 type Choice = { id: string; name: string; image_url?: string };
 const outline = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#123E59] px-3 text-sm font-bold text-[#123E59] disabled:opacity-50';
@@ -19,16 +19,19 @@ function uploadedChoice(eventId: string, logo: { id: string; name: string }): Ch
 async function loadUploads(eventId: string, signal: AbortSignal) {
   const choices: Choice[] = [];
   const limit = 100;
-  for (let offset = 0; !signal.aborted; offset += limit) {
-    const { data, error } = await supabase.storage.from(OBS_LOGO_BUCKET).list(eventId, {
-      limit, offset, sortBy: { column: 'name', order: 'asc' },
-    });
+  let afterName: string | null = null;
+  while (!signal.aborted) {
+    const { data, error } = await supabase.rpc('equidate_obs_logo_catalog', {
+      target_event: eventId, after_name: afterName,
+    }).abortSignal(signal);
     if (error) return { choices, error: true };
-    for (const { name } of data ?? []) {
-      const id = obsUploadedLogoChoice(name);
-      if (id) choices.push(uploadedChoice(eventId, { id, name: obsUploadedLogoName(name) }));
+    const rows = (data ?? []) as { object_name: string }[];
+    for (const { object_name } of rows) {
+      const id = obsCatalogLogoChoice(eventId, object_name);
+      if (id) choices.push(uploadedChoice(eventId, { id, name: obsUploadedLogoName(obsUploadedLogoFilename(id)) }));
     }
-    if (!data || data.length < limit) break;
+    if (rows.length < limit) break;
+    afterName = rows[rows.length - 1].object_name;
   }
   return { choices, error: false };
 }
@@ -87,7 +90,7 @@ export function ObsEventLogoControls({ eventId }: { eventId: string }) {
   for (const [slot] of slots) {
     const id = saved[slot];
     if (id && obsUploadedLogoPath(eventId, id) && !available.has(id)) {
-      gallery.push({ id, name: 'Logo guardado' });
+      gallery.push(uploadedChoice(eventId, { id, name: obsUploadedLogoName(obsUploadedLogoFilename(id)) || 'Logo guardado' }));
       available.add(id);
     }
   }
@@ -140,7 +143,7 @@ export function ObsEventLogoControls({ eventId }: { eventId: string }) {
 
   const busy = uploading || saving;
   return <div className="space-y-4 rounded-xl border border-neutral-200 bg-white p-4 sm:p-5">
-    <p className="text-sm text-neutral-600">Subí los logos de este concurso y elegí dónde aparece cada uno. La selección se aplica a todas sus pruebas.</p>
+    <p className="text-sm text-neutral-600">Los logos de esta galería se pueden usar en cualquier concurso. Elegí dónde aparece cada uno en este concurso; la selección se aplica a todas sus pruebas.</p>
     <input type="file" hidden accept={obsUploadImageTypes.join(',')} ref={fileInput} onChange={e => {
       const file = e.currentTarget.files?.[0];
       e.currentTarget.value = '';

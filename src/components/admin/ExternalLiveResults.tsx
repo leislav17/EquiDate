@@ -1,3 +1,4 @@
+import { CompactLabel, useCompetitionLabels } from '../CompetitionLabels';
 import { DoubleRoundCut } from './DoubleRoundCut';
 import { obsEntryCategoryHint } from '../../utils/obsEntry';
 import { isLiveTrackState, liveTrackStateLabel, type LiveTrackState } from '../../utils/liveTrackState';
@@ -5,7 +6,6 @@ import { ObsEventLogoControls } from './ObsEventLogoControls';
 import { ObsEntryControls } from './ObsEntryControls';
 import { LiveJumpOffPanel } from './LiveJumpOffPanel';
 import { liveJumpOffEntries } from '../../utils/liveJumpOffEntry';
-import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { LiveOutcomeControl, phaseWrite, type PhaseWrite, type MarkDraft, type OutcomeChoice } from './LiveOutcomeControl';
 import { liveStandings, type LiveOutcome, type StandingsEntry } from '../../utils/liveStandings';
 import { LiveQualificationForm } from './LiveQualificationForm';
@@ -21,6 +21,7 @@ import { LiveFinishControl } from './LiveFinishControl';
 import { supabase } from '../../lib/supabase';
 import { liveParts } from '../../utils/livePhases';
 import { liveTimingCategory, type ClassCatalog } from '../../utils/competitionCatalog';
+import { OBS_FULL_RESULTS_PATH, OBS_START_SIZE } from '../../utils/obsStartOrder';
 import { OBS_JUMP_OFF_SIZE, OBS_PATH, OBS_SIZE } from '../../utils/obsLive';
 import { liveEntryMatches } from '../../utils/liveEntryPosition';
 import { combinedLiveKeys, mergeSecondRoundOrder, moveLivePosition, orderLiveEntries } from '../../utils/liveOrder';
@@ -29,6 +30,7 @@ type Participant = {position:number; entry_label?:string|null; rider:string; hor
 type Mark = {position:number; obstacle_faults:number; time_seconds:number|null; phase2_faults:number|null; phase2_seconds:number|null};
 type LiveClass = {catalog?: ClassCatalog | null; started:boolean;publicVisible:boolean;liveFormat:'double_round'|null;roundQualifiers:string[];manual?:ManualEntry[];manualTracking:{current_manual_id:string|null;no_shows:string[]}|null;combined:{entries:string[];revision:number}|null;id:string; number:string; name:string; description:string; event_date:string; versionId:string; entries:Participant[]; marks:Mark[]; tracking:{current_position:number|null; no_shows:number[]; live_order:number[]|null}|null};
 export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; onBack:()=>void}> = ({eventId,eventName,onBack}) => {
+  const labels=useCompetitionLabels();
   const [classes,setClasses]=useState<LiveClass[]>([]);
   const [obsLogoScreen,setObsLogoScreen]=useState(false);
   const [obsLogoVisited,setObsLogoVisited]=useState(false);
@@ -395,22 +397,24 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     <button onClick={onBack} className="inline-flex items-center gap-2 text-sm font-semibold text-[#123E59] min-h-11"><ArrowLeft size={18}/>Volver al concurso</button>
     <h1 className="text-2xl font-display font-black text-[#123E59]">Resultados en vivo</h1>
     <p className="text-sm text-neutral-600 break-words">{eventName} · Las marcas se publican como provisorias.</p>
-    <button type="button" ref={obsLogoButton} onClick={()=>{liveScroll.current=window.scrollY;setObsLogoVisited(true);setObsLogoScreen(true);}}
-      className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#123E59] px-3 text-sm font-bold text-white hover:bg-[#0d324a]">
-      <ImageIcon size={17} aria-hidden="true"/>Logos para OBS
-    </button>
     {loading ? <p>Cargando pruebas…</p> : <>
       <label className="block text-sm font-bold max-w-xl">Prueba<select className={input+' mt-1 max-w-full'} value={classId} disabled={trackBusy} onChange={e=>changeClass(e.target.value)}><option value="">Elegí una prueba</option>{classes.map(c=><option key={c.id} value={c.id}>{c.event_date.split('-').reverse().join('/')} · Prueba {c.number} — {c.name}</option>)}</select></label>
-      {chosen && <details key={chosen.id + ':obs'} className="group/obs-panel rounded-xl border border-neutral-200 bg-white">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2 font-bold text-[#123E59] [&::-webkit-details-marker]:hidden">
+      <details className="group/obs-panel rounded-xl border border-neutral-200 bg-white">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2 font-bold text-[#A61E4D] [&::-webkit-details-marker]:hidden">
           Transmisión para OBS
           <ChevronDown size={18} aria-hidden="true" className="shrink-0 transition-transform group-open/obs-panel:rotate-180" />
         </summary>
         <div className="grid gap-3 border-t border-neutral-200 p-3">
+          <button type="button" ref={obsLogoButton} onClick={()=>{liveScroll.current=window.scrollY;setObsLogoVisited(true);setObsLogoScreen(true);}}
+            className="inline-flex w-fit min-h-11 items-center gap-2 rounded-lg bg-[#123E59] px-3 text-sm font-bold text-white hover:bg-[#0d324a]">
+            <ImageIcon size={17} aria-hidden="true"/>Logos para OBS
+          </button>
+          {chosen ? <>
           <ObsEntryControls key={chosen.id+':start'} classId={chosen.id} className={chosen.name} eventName={eventName} startOrder />
           <ObsEntryControls key={chosen.id} classId={chosen.id} className={chosen.name} eventName={eventName} categoryHint={obsEntryCategoryHint([...chosen.entries,...(chosen.manual??[])].map(row=>row.category))} />
           {[
             { title:'Resultados en vivo', path:OBS_PATH, size:jumpOff?OBS_JUMP_OFF_SIZE:OBS_SIZE, preview:'Ver marcador', hint:'Se muestra mientras el vivo está compartido. Aumentá la altura si hay más categorías.' },
+            { title:'Resultados completos', path:OBS_FULL_RESULTS_PATH, size:OBS_START_SIZE, preview:'Ver resultados', hint:'Vista aparte, de ancho completo. Muestra las marcas cargadas en vivo al marcar la prueba como terminada, siempre que el vivo esté compartido.' },
           ].map(({title,path,size,preview,hint}) => {
             const url = new URL(path + chosen.id, window.location.origin);
             return <section key={path} aria-label={title} className="rounded-lg border border-neutral-200 p-3">
@@ -434,8 +438,9 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
               <p className="mt-2 text-xs text-neutral-600">Fuente de navegador: {size.width} × {size.height} px. {hint}</p>
             </section>;
           })}
+          </> : <p className="text-sm text-neutral-600">Elegí una prueba para ver sus fuentes de OBS.</p>}
         </div>
-      </details>}
+      </details>
       {!classes.length && <p className="text-sm text-neutral-600">No hay pruebas con orden de ingreso publicado.</p>}
       {chosen && !chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs"><button type="button" disabled={starting} onClick={()=>void startLive()} className="inline-flex items-center gap-2 bg-[#A61E4D] text-white px-4 min-h-11 rounded-lg font-bold disabled:opacity-50"><Play size={18}/>{starting?'Iniciando…':'Iniciar carga de resultados en vivo'}</button></div>}
       {chosen && chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs min-w-0">
@@ -506,7 +511,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
                     className="min-h-11 min-w-11 inline-flex items-center justify-center text-[#123E59] disabled:opacity-50">
                     <Pencil size={17}/>
                   </button>
-                  <div className="min-w-0 flex-1">{entryEditor(key) ?? <><span className="uppercase font-bold text-[#123E59] break-words">({row.entry_label ?? row.position}) {row.rider}</span><span className="uppercase block text-neutral-600 break-words"><span className="font-bold italic">{row.horse}</span>{row.category?' · '+competitionCategoryLabel(row.category):' · Sin categoría'}</span>{row.club?.trim() && <span className="uppercase block text-xs text-neutral-600 break-words">{row.club.trim()}</span>}</>}<span className="block mt-1 text-xs font-bold text-[#A61E4D]">{isAbsent?'No se presentó':mark?'Resultado cargado':outcomes.some(o=>o.entry_key===key&&o.part===1)?'Estado guardado':'Sin resultado'}</span><div className="flex flex-wrap gap-3 mt-1"><label className="inline-flex min-h-9 items-center gap-2 text-xs font-bold text-[#123E59] has-[:disabled]:opacity-50"><input type="checkbox" checked={isCurrent} disabled={busy!==null||!!isAbsent} onChange={e=>void setTracking(row.position,e.target.checked?'current':'clear')} aria-label={`En pista: ${row.rider}`} className="size-4 accent-[#A61E4D]"/>En pista</label>{!mark&&!outcomes.some(o=>o.entry_key===key&&o.part===1)&&<button disabled={busy!==null} onClick={()=>void setTracking(row.position,isAbsent?'restore':'absent')} className="text-xs font-bold text-[#123E59] underline disabled:opacity-50 min-h-9">{isAbsent?'Volver a pendiente':'No se presentó'}</button>}</div>{jumpOff&&qualifierBox(key,qualified,row.rider)}</div>
+                  <div className="min-w-0 flex-1">{entryEditor(key) ?? <><span className="uppercase font-bold text-[#123E59] break-words">({row.entry_label ?? row.position}) {row.rider}</span><span className="uppercase block text-neutral-600 break-words"><span className="font-bold italic">{row.horse}</span>{row.category?' · '+labels.category(row.category).name.toLocaleUpperCase('es-AR'):' · Sin categoría'}</span>{row.club?.trim() && <span className="uppercase block text-xs text-neutral-600 break-words"><CompactLabel label={labels.club(row.club)}/></span>}</>}<span className="block mt-1 text-xs font-bold text-[#A61E4D]">{isAbsent?'No se presentó':mark?'Resultado cargado':outcomes.some(o=>o.entry_key===key&&o.part===1)?'Estado guardado':'Sin resultado'}</span><div className="flex flex-wrap gap-3 mt-1"><label className="inline-flex min-h-9 items-center gap-2 text-xs font-bold text-[#123E59] has-[:disabled]:opacity-50"><input type="checkbox" checked={isCurrent} disabled={busy!==null||!!isAbsent} onChange={e=>void setTracking(row.position,e.target.checked?'current':'clear')} aria-label={`En pista: ${row.rider}`} className="size-4 accent-[#A61E4D]"/>En pista</label>{!mark&&!outcomes.some(o=>o.entry_key===key&&o.part===1)&&<button disabled={busy!==null} onClick={()=>void setTracking(row.position,isAbsent?'restore':'absent')} className="text-xs font-bold text-[#123E59] underline disabled:opacity-50 min-h-9">{isAbsent?'Volver a pendiente':'No se presentó'}</button>}</div>{jumpOff&&qualifierBox(key,qualified,row.rider)}</div>
                 </div></td>
                 <td className="block p-0 md:table-cell md:align-top md:p-2 md:border-t md:border-neutral-200 md:min-w-24 min-w-0"><span aria-hidden="true" className="block text-xs font-bold text-neutral-700 mb-1 md:hidden">{tableC?'Derribos':jumpOff?'Recorrido · Faltas':isDouble?'Recorrido 1 · Faltas':twoPhases?'Fase 1 · Faltas':'Faltas'}</span><input aria-label={`${tableC?'Derribos':'Faltas'} ${twoPhases?'fase 1 ':''}de ${row.rider}`} className={input} disabled={outcomeDisabled||!!isAbsent||firstChoice==='retired'||firstChoice==='eliminated'} inputMode="numeric" value={draft.faults} onChange={e=>change(row.position,'faults',e.target.value,draft)}/></td>
                 <td className="block p-0 md:table-cell md:align-top md:p-2 md:border-t md:border-neutral-200 md:min-w-28 min-w-0"><span aria-hidden="true" className="block text-xs font-bold text-neutral-700 mb-1 md:hidden">{jumpOff?'Recorrido · Tiempo (seg.)':isDouble?'Recorrido 1 · Tiempo (seg.)':twoPhases?'Fase 1 · Tiempo (seg.)':'Tiempo (seg.)'}</span><input aria-label={`Tiempo ${twoPhases?'fase 1 ':''}de ${row.rider}`} className={input} disabled={outcomeDisabled||!!isAbsent||!!firstChoice} inputMode="decimal" placeholder={firstTimeOptional ? 'Opcional' : undefined} value={draft.seconds} onChange={e=>change(row.position,'seconds',e.target.value,draft)}/><LiveOutcomeControl label={`Estado del recorrido inicial: ${row.rider}`} value={firstChoice} disabled={outcomeDisabled||!!isAbsent} onChange={choice=>{chooseOutcome(key,1,choice);if(choice==='pending'&&!mark&&!drafts[row.position]&&!savedFirst)change(row.position,'faults','',draft);}}/></td>

@@ -1,7 +1,7 @@
+import { ClubCategoryLine } from '../CompetitionLabels';
 import { useId, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { LiveScore, StandingsEntry } from '../../utils/liveStandings';
-import { competitionCategoryLabel } from '../../utils/competitionCategories';
 
 type Candidate = StandingsEntry & { first: LiveScore };
 const button = 'inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-bold disabled:opacity-50';
@@ -67,7 +67,7 @@ export function DoubleRoundCut({ rows, savedCount, busy, locked, pendingCount, s
             <thead className="bg-[#123E59] text-white"><tr><th scope="col" className="p-2">Binomio</th><th scope="col" className="p-2 text-right">Faltas</th><th scope="col" className="p-2 text-right">Tiempo</th><th scope="col"><span className="sr-only">Corte</span></th></tr></thead>
             <tbody>{rows.map((row,i)=><tr key={row.key} className={`border-t ${i===index ? 'border-t-2 border-[#A61E4D]' : 'border-neutral-200'} ${(index < 0 ? row.qualified : i>=index) ? 'bg-rose-50' : ''}`}>
               <td className="p-2 uppercase break-words text-[#123E59]"><strong className="block">{row.rider}</strong><span className="block font-bold italic text-neutral-600">{row.horse}</span>
-                {row.category && <span className="text-xs text-neutral-600">{competitionCategoryLabel(row.category)}</span>}</td>
+                {row.category && <span className="text-xs text-neutral-600"><ClubCategoryLine category={row.category} fullCategory/></span>}</td>
               <td className="p-2 text-right tabular-nums">{row.first.faults}</td>
               <td className="p-2 text-right tabular-nums">{row.first.seconds == null ? '' : fmt.format(row.first.seconds)}</td>
               <td className="p-2 text-right"><button type="button" disabled={busy} aria-pressed={i===index}

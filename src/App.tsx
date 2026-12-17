@@ -1,3 +1,4 @@
+import { CompetitionLabelsProvider } from './components/CompetitionLabels';
 import React, { useEffect } from 'react';
 import { TransmissionPage } from './components/public/Transmission';
 import { EquestrianProvider, useEquestrian } from './context/EquestrianContext';
@@ -13,6 +14,7 @@ import { ResultsView } from './components/public/ResultsView';
 import { LiveResultsView } from './components/public/LiveResultsView';
 import { UsefulInfo } from './components/public/UsefulInfo';
 import { RiderSearch } from './components/public/RiderSearch';
+import { RosterEditorWorkspace } from './components/admin/RosterEditorWorkspace';
 import { RegistryManager } from './components/admin/RegistryManager';
 import { SponsorsPage } from './components/public/SponsorsPage';
 import { useNavigationScroll } from './hooks/useNavigationSession';
@@ -100,7 +102,16 @@ const AppContent: React.FC = () => {
 
       {/* Main Content Router */}
       <main className={`flex-1 w-full min-w-0 ${transmissionId ? 'lg:flex lg:min-h-0 lg:flex-col' : ''}`}>
-        {(dataError || refreshError) && <div className="equidate-container pt-4"><div role="alert" className="p-4 bg-red-50 rounded-xl text-sm text-red-800">{dataError || refreshError}<button onClick={() => void refreshData()} className="ml-3 underline min-h-11">Reintentar</button></div></div>}
+        {(dataError || refreshError) && (
+          <div className="equidate-container pt-4">
+            <div role="alert" className="p-4 bg-red-50 rounded-xl text-sm text-red-800">
+              <p>{dataError || refreshError}</p>
+              <button type="button" onClick={() => void refreshData()} className="mt-1 underline min-h-11">
+                Reintentar
+              </button>
+            </div>
+          </div>
+        )}
         {usefulInfo ? <UsefulInfo /> : sponsorsPage ? <SponsorsPage /> : riderSearch ? <RiderSearch /> : liveResultsId ? (
           isLoading ? <p role="status" className="p-8 text-center">Cargando resultados…</p> : dataError ? null : <LiveResultsView key={liveResultsId} classId={liveResultsId} />
         ) : resultsId ? (
@@ -119,6 +130,8 @@ const AppContent: React.FC = () => {
               <div className="w-5 h-5 border-2 border-[#123E59] border-t-transparent rounded-full animate-spin mr-3" />
               <span>Verificando acceso…</span>
             </div>
+          ) : session?.user?.app_metadata?.equidate_roster_editor === true && !isAdmin ? (
+            <RosterEditorWorkspace key={session.user.id} />
           ) : isAdmin ? (
             usefulAdmin ? <UsefulInfo admin /> : riderAdmin ? <RegistryManager /> : <AdminDashboard />
           ) : (
@@ -153,8 +166,8 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <EquestrianProvider>
-      <AppContent />
-    </EquestrianProvider>
+    <CompetitionLabelsProvider>
+      <EquestrianProvider><AppContent /></EquestrianProvider>
+    </CompetitionLabelsProvider>
   );
 }

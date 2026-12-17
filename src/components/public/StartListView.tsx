@@ -1,13 +1,13 @@
+import { ClubCategoryLine, useCompetitionLabels } from '../CompetitionLabels';
 import { ClassShareButton } from './ClassShareButton';
 import { ClassViewSelector, type OpenClassView } from './ClassViewSelector';
 import { DocumentViewer } from '../viewer/DocumentViewer';
 import { PublicListZoom } from './PublicListZoom';
-import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { useState } from 'react';
 import { ArrowLeft, Bell, Download, Search } from 'lucide-react';
 import { useCanonicalRiderNames } from '../../hooks/useCanonicalRiderNames';
 import { useEquestrian } from '../../context/EquestrianContext';
-import { publishedStartList, startPdf, StartEntry } from '../../utils/startLists';
+import { publishedStartList, startEntryLabel, startPdf, StartEntry } from '../../utils/startLists';
 import { SponsorSection } from './SponsorSection';
 
 const startGrid = (showTime: boolean) => showTime
@@ -15,23 +15,25 @@ const startGrid = (showTime: boolean) => showTime
   : 'grid-cols-[2.5rem_minmax(0,1fr)] @min-[36rem]:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.7fr)_minmax(0,0.6fr)]';
 
 export function StartListRows({ entries, showTime = entries.some(row => row.scheduledTime) }: { entries: StartEntry[]; showTime?: boolean }) {
+  const labels=useCompetitionLabels();
   return <ol className="divide-y divide-neutral-200" aria-label="Orden de ingreso">
     {entries.map(row => <li key={row.position} className={`grid ${startGrid(showTime)} gap-x-3 gap-y-1 py-5`}>
       <span className="row-span-3 @min-[36rem]:row-span-1 text-neutral-500 tabular-nums">
-        {row.position}.
+        {startEntryLabel(row)}.
         {showTime && row.scheduledTime && <time dateTime={row.scheduledTime} className="block text-sm font-semibold text-[#123E59]">{row.scheduledTime}</time>}
       </span>
       <span className="uppercase col-start-2 row-start-1 font-bold text-[#123E59] break-words [overflow-wrap:anywhere]">{row.rider}</span>
       <span className="uppercase col-start-2 row-start-2 @min-[36rem]:col-start-3 @min-[36rem]:row-start-1 font-bold italic text-neutral-600 break-words [overflow-wrap:anywhere]">{row.horse}</span>
-      {(row.category || row.club) && <span className="uppercase col-start-2 row-start-3 @min-[36rem]:hidden text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{[competitionCategoryLabel(row.category), row.club].filter(Boolean).join(' · ')}</span>}
-      <span className="uppercase hidden @min-[36rem]:block col-start-4 row-start-1 text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{competitionCategoryLabel(row.category)}</span>
-      <span className="uppercase hidden @min-[36rem]:block col-start-5 row-start-1 text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{row.club}</span>
+      {(row.category || row.club) && <span className="uppercase col-start-2 row-start-3 @min-[36rem]:hidden text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{<ClubCategoryLine category={row.category} club={row.club} container/>}</span>}
+      <span className="uppercase hidden @min-[36rem]:block col-start-4 row-start-1 text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{labels.category(row.category).name}</span>
+      <span className="uppercase hidden @min-[36rem]:block col-start-5 row-start-1 text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{labels.club(row.club).name}</span>
     </li>)}
   </ol>;
 }
 export function StartListView({ classId, onBack, embedded = false, hideBack = false, onOpenClassView }: { classId: string; onBack?: () => void; embedded?: boolean; hideBack?: boolean; onOpenClassView?: OpenClassView }) {
-  const { classes, arenas, events, startHeads, startVersions, documents, startListsError, refreshData, setSelectedEventId } = useEquestrian();
+  const { classes, arenas, events, startHeads, startVersions, documents, startListsError, rosterTrackedVersions, refreshData, setSelectedEventId } = useEquestrian();
   const [search, setSearch] = useState('');
+  const labels=useCompetitionLabels();
   const canonicalNames = useCanonicalRiderNames();
   const entry = classes.find(c => c.id === classId);
   const event = events.find(item => item.id === entry?.eventId);
@@ -43,8 +45,8 @@ export function StartListView({ classId, onBack, embedded = false, hideBack = fa
   const Heading = embedded ? 'h3' : 'h1';
   const query = search.trim().toLocaleLowerCase();
   const rows = list?.entries.flatMap(row => {
-    const rider = canonicalNames.get(`start:${list.id}:${row.position}`) ?? row.rider;
-    const matches = `${row.horse} ${row.rider} ${rider} ${row.category || ''} ${competitionCategoryLabel(row.category)} ${row.club || ''} ${row.position} ${row.scheduledTime || ''}`.toLocaleLowerCase().includes(query);
+    const rider = rosterTrackedVersions?.has(list.id) ? row.rider : (canonicalNames.get(`start:${list.id}:${row.position}`) ?? row.rider);
+    const matches = `${row.horse} ${row.rider} ${rider} ${row.category || ''} ${labels.category(row.category).name} ${labels.category(row.category).short} ${row.club || ''} ${labels.club(row.club).name} ${labels.club(row.club).short} ${startEntryLabel(row)} ${row.scheduledTime || ''}`.toLocaleLowerCase().includes(query);
     return matches ? [{ ...row, rider }] : [];
   }) || [];
   const downloadUrl = pdf ? `${pdf.fileUrl}${pdf.fileUrl.includes('?') ? '&' : '?'}download=${encodeURIComponent(`Listado-${entry?.number || classId}.pdf`)}` : '';

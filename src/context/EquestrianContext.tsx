@@ -1,3 +1,4 @@
+import { projectPublishedRosterNames, type RosterPublicationProjection } from '../utils/rosterPublication';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { EquestrianEvent, DocumentItem, DocumentPage, EventStatus, CompetitionDay, CompetitionClass, CompetitionArena, CompetitionStream, SponsorItem, SponsorCategory } from '../types/equestrian';
 import { supabase, isSupabaseConfigured, BUCKET_NAME, getStorageFileUrl } from '../lib/supabase';
@@ -29,6 +30,7 @@ interface EquestrianContextType {
   unpublishResults: (classId: string, revision: string) => Promise<void>;
   startHeads: StartHead[];
   startVersions: StartVersion[];
+  rosterTrackedVersions: ReadonlySet<string> | null;
   startListsError: string | null;
   importStartLists: (batch: StartImport[]) => Promise<void>;
   unpublishStartList: (classId: string, revision: string) => Promise<void>;
@@ -62,7 +64,7 @@ interface EquestrianContextType {
   session: Session | null;
   isAdmin: boolean;
   loginAdmin: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  logoutAdmin: () => Promise<void>;
+  logoutAdmin: (destination?: 'public' | 'admin') => Promise<void>;
 
   // Loading & sync state
   isLoading: boolean;
@@ -121,6 +123,7 @@ interface EquestrianContextType {
 
 
 const EquestrianContext = createContext<EquestrianContextType | undefined>(undefined);
+const contestsUnavailableMessage = 'Lo sentimos, no podemos mostrarte la información de los concursos en este momento. Intentá de nuevo más tarde.';
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String((error as { message?: string })?.message || 'No se pudo completar la operación.');
 
 export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -129,6 +132,7 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [resultsError, setResultsError] = useState<string | null>(null);
   const [startHeads, setStartHeads] = useState<StartHead[]>([]);
   const [startVersions, setStartVersions] = useState<StartVersion[]>([]);
+  const [rosterTrackedVersions, setRosterTrackedVersions] = useState<ReadonlySet<string>|null>(null);
   const [startListsError, setStartListsError] = useState<string | null>(null);
   const [events, setEvents] = useState<EquestrianEvent[]>([]);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
@@ -293,7 +297,10 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     supabase.auth.getSession().then(({ data, error }) => {
       if (active) {
         setSession(data.session);
-        if (error) setDataError(error.message);
+        if (error) {
+          console.error('No se pudo recuperar la sesión:', errorMessage(error));
+          setDataError(contestsUnavailableMessage);
+        }
         setIsAuthLoading(false);
       }
     });
@@ -458,7 +465,6 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
         if ((response.data?.length || 0) < 500) break;
       }
-      if (!startsFailed || !hasLoadedData.current) { setStartHeads(loadedHeads); setStartVersions(loadedVersions); }
       const resultHeads: StartHead[] = [], resultVersions: ResultVersion[] = [];
       for (let offset = 0; ; offset += 500) {
         const response = await supabase.from('result_lists')
@@ -478,7 +484,20 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
         if ((response.data?.length || 0) < 500) break;
       }
-      if (!resultsFailed || !hasLoadedData.current) { setResultHeads(resultHeads); setResultVersions(resultVersions); }
+      const startIds=loadedVersions.map(v=>v.id), resultIds=resultVersions.map(v=>v.id);
+      const requests=[];
+      for(let i=0;i<Math.max(startIds.length,resultIds.length);i+=250)
+        requests.push(supabase.rpc('equidate_roster_display_names',{
+          start_versions:startIds.slice(i,i+250),result_versions:resultIds.slice(i,i+250),
+        }));
+      const overlays=await Promise.all(requests);
+      if (version !== requestVersion.current) return;
+      const readable=overlays.every(r=>!r.error);
+      const projection=overlays.flatMap(r=>!r.error&&r.data?[r.data as RosterPublicationProjection]:[]);
+      const names=projection.flatMap(p=>p.names);
+      setRosterTrackedVersions(readable ? new Set(projection.flatMap(p=>p.tracked.map(v=>v.version_id))) : null);
+      if (!startsFailed || !hasLoadedData.current) { setStartHeads(loadedHeads); setStartVersions(projectPublishedRosterNames(loadedVersions,names,'start')); }
+      if (!resultsFailed || !hasLoadedData.current) { setResultHeads(resultHeads); setResultVersions(projectPublishedRosterNames(resultVersions,names,'result')); }
       const [arenaResponse, streamResponse] = await Promise.all([
         supabase.from('competition_arenas').select('*').order('is_primary', { ascending: false }).order('name'),
         supabase.from('competition_streams').select('*'),
@@ -571,11 +590,12 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       hasLoadedData.current = true;
     } catch (error) {
       if (version !== requestVersion.current) return;
+      console.error('No se pudieron cargar los concursos:', errorMessage(error));
       if (hasLoadedData.current) {
-        setRefreshError('No pudimos actualizar los concursos. Se mantiene la información cargada. ' + errorMessage(error));
+        setRefreshError('No pudimos actualizar los concursos en este momento. Seguís viendo la última información cargada. Intentá de nuevo más tarde.');
       } else {
         setEvents([]); setDocuments([]); setDays([]); setClasses([]); setArenas([]); setStreams([]); setSponsors([]); setSponsorCategories([]);
-        setDataError('No pudimos cargar los concursos. ' + errorMessage(error));
+        setDataError(contestsUnavailableMessage);
         setStartHeads([]); setStartVersions([]); setResultHeads([]); setResultVersions([]);
       }
     } finally {
@@ -592,7 +612,9 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
       const permission = await supabase.rpc('equidate_is_admin');
-      if (permission.error || (permission.data !== true && data.user?.app_metadata?.equidate_external !== true)) {
+      const editor = data.user?.app_metadata?.equidate_roster_editor === true
+        ? await supabase.rpc('equidate_can_edit_roster') : null;
+      if (permission.error || (permission.data !== true && data.user?.app_metadata?.equidate_external !== true && editor?.data !== true)) {
         await supabase.auth.signOut();
         return { success: false, error: 'Esta cuenta no tiene permisos de administración.' };
       }
@@ -600,10 +622,12 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return { success: true };
     } catch (error) { return { success: false, error: errorMessage(error) }; }
   };
-  const logoutAdmin = async () => {
+  const logoutAdmin = async (destination: 'public' | 'admin' = 'public') => {
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
-    setSession(null); setActiveView('public');
+    setSession(null);
+    if (destination === 'admin') navigate('/admin', true);
+    setActiveView(destination);
   };
   const eventPayload = (entry: Partial<EquestrianEvent>) => {
     const payload: Record<string, unknown> = {};
@@ -1347,7 +1371,7 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   return <EquestrianContext.Provider value={{
     resultHeads, resultVersions, resultsError, importResults, unpublishResults,
-    startHeads, startVersions, startListsError, importStartLists, unpublishStartList,
+    startHeads, startVersions, rosterTrackedVersions, startListsError, importStartLists, unpublishStartList,
     events, documents: namedDocuments, days, classes, arenas, streams, arenaError, saveArena, deleteArena, saveStream, dataError, scheduleError, saveClass, saveClasses, deleteClass, reorderClasses, reorderArenas,
     routeNotFound, routeLocation,
     activeYear, setActiveYear, selectedMonth, setSelectedMonth, selectedEventId, setSelectedEventId,

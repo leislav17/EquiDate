@@ -17,16 +17,29 @@ const id = (x: unknown) => typeof x==='string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){
 
 const uploadPrefix = 'archivo:';
 const filenamePattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}--[a-z0-9-]{1,48}\.png$/;
+function parseObsLogoObject(path: string) {
+  const [folder, file, extra] = path.split('/');
+  return folder && id(folder) === folder && file && filenamePattern.test(file) && extra === undefined
+    ? { folder, file } : null;
+}
 export function obsUploadedLogoFilename(choice: string): string {
-  const value=choice.startsWith(uploadPrefix)?choice.slice(uploadPrefix.length):'';
-  return filenamePattern.test(value)?value:'';
+  const value = choice.startsWith(uploadPrefix) ? choice.slice(uploadPrefix.length) : '';
+  return filenamePattern.test(value) ? value : parseObsLogoObject(value)?.file ?? '';
 }
 export function obsUploadedLogoChoice(filename: string): string {
   return filenamePattern.test(filename)?uploadPrefix+filename:'';
 }
+export function obsCatalogLogoChoice(eventId: string, objectPath: string): string {
+  const item = parseObsLogoObject(objectPath);
+  if (!item || !id(eventId)) return '';
+  return item.folder === id(eventId) ? obsUploadedLogoChoice(item.file) : uploadPrefix + objectPath;
+}
 export function obsUploadedLogoPath(eventId: string, choice: string): string {
-  const file=obsUploadedLogoFilename(choice);
-  return id(eventId)&&file?id(eventId)+'/'+file:'';
+  const folder = id(eventId);
+  const value = choice.startsWith(uploadPrefix) ? choice.slice(uploadPrefix.length) : '';
+  if (!folder) return '';
+  if (filenamePattern.test(value)) return folder + '/' + value;
+  return parseObsLogoObject(value) ? value : '';
 }
 export function obsLogoFilename(fileName: string, nonce: string): string {
   const stem=fileName.replace(/\.[^.]+$/,'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')

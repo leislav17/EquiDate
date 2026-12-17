@@ -38,13 +38,14 @@ export function DocumentWorkspace({ event, onDirtyChange, onBusyChange }: { even
   const rows = [...files.map(file => ({ file, structured: null })), ...structured.map(item => ({ file: null, structured: item }))].slice((currentPage - 1) * 12, currentPage * 12);
   const pageFiles = rows.flatMap(row => row.file ? [row.file] : []);
   const pageStructured = rows.flatMap(row => row.structured ? [row.structured] : []);
+  const card = 'bg-white border border-neutral-200/90 rounded-2xl p-4 sm:p-5 shadow-xs';
   const control = 'block w-full min-w-0 min-h-11 mt-1 px-3 border border-neutral-300 rounded-lg bg-white text-sm';
   const label = (id: string) => {
     const entry = eventClasses.find(c => c.id === id);
     return entry ? `${entry.date} · Prueba ${entry.number} · ${entry.name} · ${arenas.find(a => a.id === entry.arenaId)?.name || 'Pista'}` : id;
   };
   if (action) return <div className="space-y-3 min-w-0">
-    <button className="min-h-11 px-3 border rounded-lg text-sm font-semibold text-[#123E59]" disabled={busy} onClick={closeAction}>Volver a documentos</button>
+    <button className="min-h-11 px-3 border border-neutral-300 rounded-lg text-sm font-semibold text-[#123E59]" disabled={busy} onClick={closeAction}>Volver a documentos</button>
     {dirty && <p className="text-xs text-neutral-500">Terminá o descartá el JSON antes de volver.</p>}
     {action.type === 'START_LIST' ? <StartListManager key={`${action.mode}:${action.classId || ''}`} eventId={event.id} mode={action.mode} classId={action.classId} onDirtyChange={dirtyChanged} onBusyChange={setBusy} />
       : <ResultsManager key={`${action.mode}:${action.classId || ''}`} eventId={event.id} mode={action.mode} classId={action.classId} onDirtyChange={dirtyChanged} onBusyChange={setBusy} />}
@@ -55,12 +56,12 @@ export function DocumentWorkspace({ event, onDirtyChange, onBusyChange }: { even
       <div className="flex flex-wrap gap-2">
         <button className="min-h-11 px-3 rounded-lg bg-[#123E59] text-white text-sm font-semibold" onClick={() => setUpload(true)}>Cargar archivo</button>
         <label className="sr-only" htmlFor="import-json-type">Importar JSON</label>
-        <select id="import-json-type" aria-label="Importar JSON" className="min-h-11 max-w-full px-3 border rounded-lg bg-white text-sm font-semibold text-[#123E59]" value="" onChange={e => { if (e.target.value) setAction({ type: e.target.value as 'START_LIST' | 'RESULT', mode: 'import' }); }}>
+        <select id="import-json-type" aria-label="Importar JSON" className="min-h-11 max-w-full px-3 border border-neutral-300 rounded-lg bg-white text-sm font-semibold text-[#123E59]" value="" onChange={e => { if (e.target.value) setAction({ type: e.target.value as 'START_LIST' | 'RESULT', mode: 'import' }); }}>
           <option value="" disabled>Importar JSON…</option><option value="START_LIST">Órdenes de ingreso</option><option value="RESULT">Resultados</option>
         </select>
       </div>
     </div>
-    <div className="bg-white border rounded-xl p-3 grid sm:grid-cols-2 gap-3">
+    <div className={card + ' grid sm:grid-cols-2 gap-3'}>
       <label className="text-xs font-semibold sm:col-span-2">Buscar documentos
         <input type="search" value={search} onChange={e => setSearch(e.target.value)} className={control} placeholder="Nombre, jornada o prueba" />
       </label>
@@ -82,21 +83,21 @@ export function DocumentWorkspace({ event, onDirtyChange, onBusyChange }: { even
       {(search || type || date || classId) && <button className="min-h-11 text-sm text-[#123E59] underline sm:col-span-2" onClick={() => { setSearch(''); setType(''); setDate(''); setClassId(''); }}>Restablecer filtros</button>}
     </div>
     {(startListsError || resultsError) && <p role="alert" className="text-sm text-red-700">{startListsError || resultsError}</p>}
-    <div className="bg-white border rounded-xl p-3 min-w-0">
+    <div className={card + ' min-w-0'}>
       {!!pageFiles.length && <DocumentManagerModal isOpen embedded event={event} onClose={() => {}} visibleIds={pageFiles.map(d => d.id)} />}
-      {!!pageStructured.length && <div className="mt-3 border-t pt-3">
+      {!!pageStructured.length && <div className="mt-3 border-t border-neutral-200 pt-3">
         <h3 className="text-xs font-bold uppercase text-neutral-500 mb-2">Datos estructurados e historial ({structured.length})</h3>
-        <ul className="divide-y">{pageStructured.map(item => <li key={`${item.type}:${item.classId}`} className="py-3 flex flex-wrap items-center justify-between gap-2">
+        <ul className="divide-y divide-neutral-200">{pageStructured.map(item => <li key={`${item.type}:${item.classId}`} className="py-3 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 flex-1"><p className="text-sm font-bold text-[#123E59]">{item.type === 'START_LIST' ? 'Orden de ingreso' : 'Resultados'}</p><p className="text-xs break-words">{label(item.classId)}</p><p className="text-xs text-neutral-500">{item.published ? 'Publicado' : 'Sin publicación · historial conservado'}</p></div>
-          <button className="min-h-11 px-3 border rounded-lg text-sm font-semibold text-[#123E59]" onClick={() => setAction({ type: item.type, classId: item.classId, mode: 'manage' })}>Administrar</button>
+          <button className="min-h-11 px-3 border border-neutral-300 rounded-lg text-sm font-semibold text-[#123E59]" onClick={() => setAction({ type: item.type, classId: item.classId, mode: 'manage' })}>Administrar</button>
         </li>)}</ul>
       </div>}
       {!files.length && !structured.length && <p className="text-sm text-neutral-500 py-3">No hay documentos para estos filtros. Podés cargar un archivo o importar JSON.</p>}
     </div>
     {pages > 1 && <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
       <span>Página {currentPage} de {pages} · {total} documentos</span><div className="flex gap-2">
-        <button disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} className="min-h-11 px-3 border rounded-lg disabled:opacity-40">Anterior</button>
-        <button disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)} className="min-h-11 px-3 border rounded-lg disabled:opacity-40">Siguiente</button>
+        <button disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} className="min-h-11 px-3 border border-neutral-300 rounded-lg disabled:opacity-40">Anterior</button>
+        <button disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)} className="min-h-11 px-3 border border-neutral-300 rounded-lg disabled:opacity-40">Siguiente</button>
       </div></div>}
     {upload && <DocumentManagerModal isOpen uploadOnly event={event} initialDate={date} initialClassId={classId} onClose={() => setUpload(false)} />}
   </section>;

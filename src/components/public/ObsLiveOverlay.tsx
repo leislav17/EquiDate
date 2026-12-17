@@ -219,17 +219,21 @@ function ObsScoreboard({ view, classId, preview, nextTanda = 0 }: { view: View; 
   return categories.length ? <ObsTopThree categories={categories} /> : null;
 }
 
-function ObsResultsCta() {
-  return <aside data-obs-cta className={`${obsSurface} px-3 py-2 text-center text-[13px] leading-[14px] text-[#d6e3eb]`}>
+function ObsResultsCta({ qr = false }: { qr?: boolean }) {
+  return <aside data-obs-cta className={`${obsSurface} px-3 text-center text-[13px] leading-[14px] text-[#d6e3eb] ${qr ? 'flex items-center justify-between gap-2' : 'py-2'}`}>
+    <div className={qr ? 'min-w-0 flex-1 py-2' : undefined}>
       Ingresá a <strong className="font-extrabold text-[#f9bad3]">www.equidate.com.ar</strong>
       <br />para ver los resultados completos de la prueba.
-    </aside>;
+    </div>
+    {qr && <img src="/equidate-qr-bordo.svg" width={74} height={74}
+      alt="Código QR para ingresar a equidate.com.ar" className="size-[74px] shrink-0 rounded-sm" />}
+  </aside>;
 }
 
 function ObsTopThree({ categories }: { categories: ReturnType<typeof obsDisplay> }) {
-  return <main aria-label="TOP 3 de EquiDate" className={obsFrame}>
-    <ObsResultsCta />
-    <ObsHeader title="TOP 3" />
+  return <main aria-label="TOP 3 de EquiDate" className={obsFrame+' !py-1'}>
+    <ObsResultsCta qr />
+    <ObsHeader title="TOP 3" equidateLogo />
     {categories.map(category => <ObsCategory key={category.label} {...category} />)}
   </main>;
 }

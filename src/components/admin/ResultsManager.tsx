@@ -3,8 +3,47 @@ import { LiveFinishControl } from './LiveFinishControl';
 import { eventDiscipline } from '../../utils/disciplines';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { supabase } from '../../lib/supabase';
-import { ResultImport, ResultVersion, ResultFormat, publishedResults, reviewResultImport, resultPdf, resultColumnsForFormat } from '../../utils/results';
+import { ResultImport, ResultVersion, ResultFormat, type ResultEntry, type ResultColumn, publishedResults, reviewResultImport, resultPdf, resultColumnsForFormat } from '../../utils/results';
 import { ResultRows, ResultDetailsPanel } from '../public/ResultsView';
+
+function InlineResultEditor({ row, columns, busy, error, onSave, onCancel }: {
+  row: ResultEntry; columns: ResultColumn[]; busy: boolean; error: string; onSave: (updated: ResultEntry) => void; onCancel: () => void;
+}) {
+  const input = 'block w-full min-w-0 rounded border border-neutral-300 px-2 py-1.5 text-sm';
+  return <form aria-label={`Editar resultado de ${row.rider}`} className="grid max-w-xl gap-2 rounded-lg bg-neutral-50 p-2 text-sm" onSubmit={event => {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const next = { ...row };
+    for (const key of ['rank', 'rider', 'horse', 'club', 'category'] as const) {
+      const value = String(fields.get(key) ?? '').trim();
+      if (value !== (row[key] ?? '')) next[key] = value;
+    }
+    const values = { ...row.values };
+    for (const column of columns) {
+      const value = String(fields.get('metric.' + column.key) ?? '');
+      if (value !== (row.values?.[column.key] ?? '')) values[column.key] = value.trim();
+    }
+    next.values = values;
+    const qualified = fields.has('qualified');
+    if (qualified !== !!row.qualified) next.qualified = qualified;
+    onSave(next);
+  }}>
+    <fieldset disabled={busy} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      {([['rank', 'Puesto', 60], ['rider', 'Jinete', 160], ['horse', 'Caballo', 160], ['club', 'Club', 160], ['category', 'Categoría', 100]] as const).map(([key, label, maxLength]) =>
+        <label key={key} className="min-w-0">{label}<input name={key} className={input} defaultValue={row[key] ?? ''} required={key === 'rider'} maxLength={maxLength} /></label>)}
+      {columns.map(col => <label key={col.key} className="min-w-0">{[col.group, col.label].filter(Boolean).join(' · ')}
+        <input name={'metric.' + col.key} className={input} defaultValue={row.values?.[col.key] ?? ''} maxLength={300} />
+      </label>)}
+      <label className="flex items-center gap-1"><input name="qualified" type="checkbox" defaultChecked={!!row.qualified} /> Clasificado</label>
+    </fieldset>
+    <p className="text-xs text-neutral-600">Guardar crea una nueva versión. Los vínculos al padrón elegidos manualmente sin guardar la variante pueden quedar pendientes de nuevo.</p>
+    {error && <p role="alert" className="break-words text-red-700">{error}</p>}
+    <div className="flex flex-wrap gap-2">
+      <button type="submit" disabled={busy} className="min-h-10 rounded-lg bg-[#123E59] px-3 font-semibold text-white disabled:opacity-50">{busy ? 'Guardando…' : 'Guardar resultado'}</button>
+      <button type="button" disabled={busy} className="min-h-10 rounded-lg border px-3" onClick={onCancel}>Cancelar</button>
+    </div>
+  </form>;
+}
 
 export function ResultsManager({ eventId, classId, mode = 'all', onDirtyChange, onBusyChange }: { eventId: string; classId?: string; mode?: 'all' | 'import' | 'manage'; onDirtyChange?: (dirty: boolean) => void; onBusyChange?: (busy: boolean) => void }) {
   const { events, classes, arenas, documents, addDocument, updateDocument, setViewingDocumentId, resultHeads, resultVersions, resultsError, importResults, unpublishResults } = useEquestrian();
@@ -18,7 +57,9 @@ export function ResultsManager({ eventId, classId, mode = 'all', onDirtyChange, 
   const [history, setHistory] = useState<ResultVersion[]>([]);
   const [historyClass, setHistoryClass] = useState('');
   const [liveClass, setLiveClass] = useState('');
-  useEffect(() => { onDirtyChange?.(Boolean(text.trim())); }, [text, onDirtyChange]);
+  const [editError, setEditError] = useState('');
+  const [editing, setEditing] = useState<{ classId: string; position: number; revision: string; version: ResultVersion } | null>(null);
+  useEffect(() => { onDirtyChange?.(Boolean(text.trim()) || !!editing); }, [text, editing, onDirtyChange]);
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   const discipline = eventDiscipline(events.find(event => event.id === eventId));
   const dressage = discipline === 'dressage';
@@ -68,9 +109,31 @@ export function ResultsManager({ eventId, classId, mode = 'all', onDirtyChange, 
       const list = publishedResults(c.id, resultHeads, resultVersions);
       const head = resultHeads.find(h => h.class_id === c.id);
       const pdf = resultPdf(documents, c.id);
+      const PublishedPanel = mode === 'manage' ? 'section' : 'details';
       return <div key={c.id} className="py-3 flex flex-wrap justify-between gap-2 text-sm">
         <div className="min-w-0 break-words"><p className="font-semibold">{label(c.id)}</p><p className="text-neutral-500">{list ? `${list.entries.length} participantes · ${list.source_name}` : 'Sin resultado estructurado publicado'}</p></div>
-        {list && <details className="w-full min-w-0 max-w-full order-3 border rounded-lg p-3"><summary className="min-h-11 cursor-pointer text-[#123E59] font-semibold">Ver datos publicados</summary><div className="max-h-96 overflow-auto mt-2 min-w-0"><ResultDetailsPanel details={list.details} /><ResultRows entries={list.entries} columns={list.columns} /></div></details>}
+        {list && <PublishedPanel className="w-full min-w-0 max-w-full order-3 border rounded-lg p-3">{mode === 'manage' ? <h3 className="font-semibold text-[#123E59]">Resultados publicados</h3> : <summary className="min-h-11 cursor-pointer text-[#123E59] font-semibold">Ver datos publicados</summary>}<div className="max-h-96 overflow-auto mt-2 min-w-0"><ResultDetailsPanel details={list.details} /><ResultRows entries={list.entries} columns={list.columns} edit={head ? {
+          position: editing?.classId === c.id ? editing.position : undefined,
+          disabled: busy || !!editing || !!resultsError,
+          onEdit: position => { setMessage(''); setEditError(''); setEditing({ classId: c.id, position, revision: head.revision, version: list }); },
+          editor: editing?.classId === c.id ? (() => {
+            const row = editing.version.entries.find(entry => entry.position === editing.position);
+            return row ? <InlineResultEditor row={row} columns={editing.version.columns} busy={busy} error={editError} onCancel={() => { setEditing(null); setEditError(''); }} onSave={updated => {
+              if (busy) return;
+              setBusy(true); setEditError('');
+              void (async () => {
+                if (head.revision !== editing.revision) throw new Error('El resultado cambió mientras lo editabas. Cancelá y volvé a abrir la fila para revisar la versión actual.');
+                const version = editing.version;
+                await importResults([{ id: crypto.randomUUID(), classId: c.id, eventId, date: c.date, arenaId: c.arenaId, number: c.number,
+                  expectedRevision: editing.revision, sourceName: version.source_name, columns: version.columns, details: version.details,
+                  reviewed: true, uncertainties: [], entries: version.entries.map(entry => entry.position === updated.position ? updated : entry) }]);
+                setEditing(null);
+                setHistory([]); setHistoryClass('');
+                setMessage('Resultado actualizado. El PDF y las versiones anteriores se conservan.');
+              })().catch(error => setEditError(error instanceof Error ? error.message : String(error?.message ?? 'No se pudo guardar el resultado.'))).finally(() => setBusy(false));
+            }} /> : null;
+          })() : undefined,
+        } : undefined} /></div></PublishedPanel>}
         <div className="flex flex-wrap gap-3">
           <label className={`relative inline-flex items-center min-h-11 text-[#123E59] underline rounded focus-within:ring-2 focus-within:ring-[#123E59] ${busy ? 'opacity-50' : 'cursor-pointer'}`}>
             {pdf ? 'Reemplazar PDF' : 'Agregar PDF'}

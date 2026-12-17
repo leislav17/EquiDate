@@ -1,4 +1,6 @@
 import { ClubCategoryLine } from '../CompetitionLabels';
+import type { ReactNode } from 'react';
+import type { ResultRowsEdit } from './ResultsView';
 import { ChevronDown } from 'lucide-react';
 import { displayDressagePercentage, dressageFinalKey, isJudgeScoreColumn, type ResultColumn, type ResultEntry } from '../../utils/results';
 
@@ -23,7 +25,7 @@ function JudgeMark({ row, judge }: { row: ResultEntry; judge: ResultColumn }) {
   </>;
 }
 
-export function DressageResultRows({ entries, columns }: { entries: ResultEntry[]; columns: ResultColumn[] }) {
+export function DressageResultRows({ entries, columns, edit, pencil }: { entries: ResultEntry[]; columns: ResultColumn[]; edit?: ResultRowsEdit; pencil?: (row: ResultEntry) => ReactNode }) {
   const judges = columns.filter(isJudgeScoreColumn);
   const final = (row: ResultEntry) => displayDressagePercentage(row.values?.[dressageFinalKey]) || '—';
   return <>
@@ -33,6 +35,8 @@ export function DressageResultRows({ entries, columns }: { entries: ResultEntry[
       </div>
       <div className="divide-y divide-neutral-200">
         {entries.map(row => {
+          if (edit?.position === row.position) return <div key={row.position} className="p-2">{edit.editor}</div>;
+          const editButton = edit && pencil ? <div className="px-3 pb-2">{pencil(row)}</div> : null;
           const available = judges.filter(judge => [row.values?.[judge.key], row.values?.[judge.key + '_rank']]
             .some(value => value?.trim() && !/^[-–—]+$/.test(value.trim())));
           const marks = <>
@@ -40,8 +44,8 @@ export function DressageResultRows({ entries, columns }: { entries: ResultEntry[
             <Binomial row={row} />
             <span className="text-right font-bold tabular-nums text-[#123E59]">{final(row)}</span>
           </>;
-          if (!available.length) return <div key={row.position} className={`${summaryGrid} py-3 text-sm`}>{marks}</div>;
-          return <details key={row.position} className="group">
+          if (!available.length) return <div key={row.position}><div className={`${summaryGrid} py-3 text-sm`}>{marks}</div>{editButton}</div>;
+          return <div key={row.position}><details className="group">
             <summary className={`${summaryGrid} min-h-11 cursor-pointer list-none py-3 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#123E59] [&::-webkit-details-marker]:hidden`}>
               {marks}
               <ChevronDown className="mt-0.5 size-4 text-[#123E59] group-open:rotate-180" aria-hidden="true" />
@@ -52,7 +56,7 @@ export function DressageResultRows({ entries, columns }: { entries: ResultEntry[
                 <dd className="shrink-0 text-right font-semibold tabular-nums text-[#123E59]"><JudgeMark row={row} judge={judge} /></dd>
               </div>)}
             </dl>
-          </details>;
+          </details>{editButton}</div>;
         })}
       </div>
     </div>
@@ -66,9 +70,9 @@ export function DressageResultRows({ entries, columns }: { entries: ResultEntry[
           {judges.map(judge => <th key={judge.key} scope="col" className="min-w-20 px-3 py-3 text-right text-xs">{judge.label}</th>)}
         </tr></thead>
         <tbody className="divide-y divide-neutral-200">
-          {entries.map(row => <tr key={row.position} className="align-top">
+          {entries.map(row => edit?.position === row.position ? <tr key={row.position}><td colSpan={judges.length + 3} className="p-2">{edit.editor}</td></tr> : <tr key={row.position} className="align-top">
             <td className="px-3 py-3 tabular-nums text-neutral-600">{row.rank || '—'}</td>
-            <td className="px-3 py-3"><Binomial row={row} /></td>
+            <td className="px-3 py-3"><Binomial row={row} />{pencil?.(row)}</td>
             <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums text-[#123E59]">{final(row)}</td>
             {judges.map(judge => <td key={judge.key} className="whitespace-nowrap px-3 py-3 text-right tabular-nums"><JudgeMark row={row} judge={judge} /></td>)}
           </tr>)}

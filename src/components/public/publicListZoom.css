@@ -6,7 +6,12 @@
   min-width: 13rem;
 }
 .public-list-text[data-large] .public-live-marks[data-two-phases] {
-  min-width: 17rem;
+  min-width: 18rem;
+}
+.public-live-time-number {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: min(1em, max(0.5625rem, 22cqi));
 }
 .public-list-zoom-clearance { min-height: calc(110px + env(safe-area-inset-bottom, 0px)); }
 .public-list-zoom-controls {

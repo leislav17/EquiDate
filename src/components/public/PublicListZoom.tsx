@@ -2,14 +2,15 @@ import { useState, type ReactNode } from 'react';
 import { ZoomIn, ZoomOut } from 'lucide-react';
 import './publicListZoom.css';
 
-const sizes=[0.85,1,1.15,1.3,1.45] as const;
+const sizes=[0.7,0.85,1,1.15,1.3,1.45,1.6,1.8,2] as const;
+const defaultIndex=sizes.indexOf(1);
 const preferenceKey='equidate:public-list-text-size';
 function readIndex() {
   try {
     const value=localStorage.getItem(preferenceKey);
     const index=value===null?-1:sizes.findIndex(size=>size===Number(value));
-    return index<0?1:index;
-  } catch { return 1; }
+    return index<0?defaultIndex:index;
+  } catch { return defaultIndex; }
 }
 
 export function PublicListZoom({children}:{children:ReactNode}) {

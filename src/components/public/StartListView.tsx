@@ -3,7 +3,7 @@ import { ClassShareButton } from './ClassShareButton';
 import { ClassViewSelector, type OpenClassView } from './ClassViewSelector';
 import { DocumentViewer } from '../viewer/DocumentViewer';
 import { PublicListZoom } from './PublicListZoom';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ArrowLeft, Bell, Download, Search } from 'lucide-react';
 import { useCanonicalRiderNames } from '../../hooks/useCanonicalRiderNames';
 import { useEquestrian } from '../../context/EquestrianContext';
@@ -14,20 +14,33 @@ const startGrid = (showTime: boolean) => showTime
   ? 'grid-cols-[4rem_minmax(0,1fr)] @min-[36rem]:grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.7fr)_minmax(0,0.6fr)]'
   : 'grid-cols-[2.5rem_minmax(0,1fr)] @min-[36rem]:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.7fr)_minmax(0,0.6fr)]';
 
-export function StartListRows({ entries, showTime = entries.some(row => row.scheduledTime) }: { entries: StartEntry[]; showTime?: boolean }) {
+export function StartListHeader({ showTime }: { showTime: boolean }) {
+  return <div className={`grid ${startGrid(showTime)} gap-3 rounded-lg bg-[#123E59] px-2 py-3 text-xs uppercase font-semibold text-white`}><span className="flex items-center justify-start"><Bell size={18} className="text-white shrink-0" aria-hidden="true" /><span className="sr-only">Orden de ingreso</span>{showTime && <span className="ml-1">Hora</span>}</span><span className="@min-[36rem]:hidden min-w-0 break-words">Jinete / Caballo / Categoría · Club</span><span className="hidden @min-[36rem]:block">Jinete</span><span className="hidden @min-[36rem]:block">Caballo</span><span className="hidden @min-[36rem]:block">Categoría</span><span className="hidden @min-[36rem]:block">Club</span></div>;
+}
+
+export type StartListEditableField = 'rider' | 'horse' | 'category' | 'club';
+export function StartListRows({ entries, showTime = entries.some(row => row.scheduledTime), isEditing, renderField, renderActions }: {
+  entries: StartEntry[]; showTime?: boolean;
+  isEditing?: (row: StartEntry) => boolean;
+  renderField?: (row: StartEntry, field: StartListEditableField) => ReactNode;
+  renderActions?: (row: StartEntry) => ReactNode;
+}) {
   const labels=useCompetitionLabels();
   return <ol className="divide-y divide-neutral-200" aria-label="Orden de ingreso">
-    {entries.map(row => <li key={row.position} className={`grid ${startGrid(showTime)} gap-x-3 gap-y-1 py-5`}>
+    {entries.map(row => {
+      const editing = !!renderField && !!isEditing?.(row);
+      return <li key={row.position} className={`grid ${startGrid(showTime)} gap-x-3 gap-y-1 py-5`}>
       <span className="row-span-3 @min-[36rem]:row-span-1 text-neutral-500 tabular-nums">
         {startEntryLabel(row)}.
         {showTime && row.scheduledTime && <time dateTime={row.scheduledTime} className="block text-sm font-semibold text-[#123E59]">{row.scheduledTime}</time>}
       </span>
-      <span className="uppercase col-start-2 row-start-1 font-bold text-[#123E59] break-words [overflow-wrap:anywhere]">{row.rider}</span>
-      <span className="uppercase col-start-2 row-start-2 @min-[36rem]:col-start-3 @min-[36rem]:row-start-1 font-bold italic text-neutral-600 break-words [overflow-wrap:anywhere]">{row.horse}</span>
-      {(row.category || row.club) && <span className="uppercase col-start-2 row-start-3 @min-[36rem]:hidden text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{<ClubCategoryLine category={row.category} club={row.club} container/>}</span>}
-      <span className="uppercase hidden @min-[36rem]:block col-start-4 row-start-1 text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{labels.category(row.category).name}</span>
-      <span className="uppercase hidden @min-[36rem]:block col-start-5 row-start-1 text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{labels.club(row.club).name}</span>
-    </li>)}
+      <span className="uppercase col-start-2 row-start-1 font-bold text-[#123E59] break-words [overflow-wrap:anywhere]">{editing ? renderField?.(row, 'rider') : row.rider}</span>
+      <span className="uppercase col-start-2 row-start-2 @min-[36rem]:col-start-3 @min-[36rem]:row-start-1 font-bold italic text-neutral-600 break-words [overflow-wrap:anywhere]">{editing ? renderField?.(row, 'horse') : row.horse}</span>
+      {!editing && (row.category || row.club) && <span className="uppercase col-start-2 row-start-3 @min-[36rem]:hidden text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{<ClubCategoryLine category={row.category} club={row.club} container/>}</span>}
+      <span className={`uppercase text-sm text-neutral-500 break-words [overflow-wrap:anywhere] ${editing ? 'col-start-2 row-start-3 @min-[36rem]:col-start-4 @min-[36rem]:row-start-1' : 'hidden @min-[36rem]:block col-start-4 row-start-1'}`}>{editing ? renderField?.(row, 'category') : labels.category(row.category).name}</span>
+      <span className={`uppercase text-sm text-neutral-500 break-words [overflow-wrap:anywhere] ${editing ? 'col-start-2 row-start-4 @min-[36rem]:col-start-5 @min-[36rem]:row-start-1' : 'hidden @min-[36rem]:block col-start-5 row-start-1'}`}>{editing ? renderField?.(row, 'club') : labels.club(row.club).name}</span>
+      {renderActions && <div className={`col-span-full mt-2 flex flex-wrap items-center gap-2 ${editing ? 'row-start-5 @min-[36rem]:row-start-2' : 'row-start-4 @min-[36rem]:row-start-2'}`}>{renderActions(row)}</div>}
+    </li>; })}
   </ol>;
 }
 export function StartListView({ classId, onBack, embedded = false, hideBack = false, onOpenClassView }: { classId: string; onBack?: () => void; embedded?: boolean; hideBack?: boolean; onOpenClassView?: OpenClassView }) {
@@ -72,7 +85,7 @@ export function StartListView({ classId, onBack, embedded = false, hideBack = fa
         </div>
         <h2 className="font-semibold mt-5">Orden de ingreso <span className="text-neutral-500 font-normal">· {list.entries.length} participantes</span></h2>
         <label className="flex items-center gap-2 border border-neutral-200 rounded-lg px-3 mt-5 mb-3"><Search size={18} className="text-neutral-400" /><input aria-label="Buscar jinete, caballo, categoría, club u horario" value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar jinete, caballo, categoría o club" className="min-h-11 w-full min-w-0 bg-transparent text-sm outline-none" /></label>
-        <div className={`grid ${startGrid(showTime)} gap-3 rounded-lg bg-[#123E59] px-2 py-3 text-xs uppercase font-semibold text-white`}><span className="flex items-center justify-start"><Bell size={18} className="text-white shrink-0" aria-hidden="true" /><span className="sr-only">Orden de ingreso</span>{showTime && <span className="ml-1">Hora</span>}</span><span className="@min-[36rem]:hidden min-w-0 break-words">Jinete / Caballo / Categoría · Club</span><span className="hidden @min-[36rem]:block">Jinete</span><span className="hidden @min-[36rem]:block">Caballo</span><span className="hidden @min-[36rem]:block">Categoría</span><span className="hidden @min-[36rem]:block">Club</span></div>
+        <StartListHeader showTime={showTime} />
         <StartListRows entries={rows} showTime={showTime} />
         {!list.entries.length && <p className="py-8 text-neutral-500">Listado publicado sin participantes.</p>}
         {!!list.entries.length && !rows.length && <p className="py-8 text-neutral-500">No hay coincidencias.</p>}

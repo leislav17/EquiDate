@@ -1,19 +1,17 @@
-import { CompactLabel, useCompetitionLabels } from '../CompetitionLabels';
 import { Pencil } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { eventDiscipline } from '../../utils/disciplines';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { supabase } from '../../lib/supabase';
 import { StartEntry, StartImport, StartVersion, publishedStartList, reviewStartImport, startEntryLabel, startPdf } from '../../utils/startLists';
-import { StartListRows } from '../public/StartListView';
+import { StartListHeader, StartListRows } from '../public/StartListView';
 import { useNumberedRegistry } from '../../hooks/useNumberedRegistry';
 import { compareRegistryFields, mainProfile, rosterNormalize, type StartRegistryLink } from '../../utils/numberedRegistry';
 import { type RegistryKind } from '../../utils/registry';
-import { RosterDialog, rosterButton } from './RosterControls';
+import { rosterButton } from './RosterControls';
 import { StartRosterDialog, type LinkRequest } from './StartRosterDialog';
 
 export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange, onBusyChange }: { eventId: string; classId?: string; mode?: 'all' | 'import' | 'manage'; onDirtyChange?: (dirty: boolean) => void; onBusyChange?: (busy: boolean) => void }) {
-  const labels=useCompetitionLabels();
   const { events, classes, arenas, documents, addDocument, updateDocument, setViewingDocumentId, startHeads, startVersions, startListsError, importStartLists, unpublishStartList, refreshData } = useEquestrian();
   const [text, setText] = useState('');
   const [preview, setPreview] = useState<StartImport[] | null>(null);
@@ -126,7 +124,7 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
       const pdf = startPdf(documents, c.id);
       return <div key={c.id} className="py-3 flex flex-wrap justify-between gap-2 text-sm">
         <div className="min-w-0 break-words"><p className="font-semibold">{label(c.id)}</p><p className="text-neutral-500">{list ? `${list.entries.length} participantes · ${list.source_name}` : 'Sin listado estructurado publicado'} · Manual: {c.participantCount ?? 'sin definir'}</p></div>
-        {list && <details className="w-full min-w-0 max-w-full order-3 border rounded-lg p-3"><summary className="min-h-11 cursor-pointer text-[#123E59] font-semibold">Ver datos publicados</summary><div className="max-h-96 overflow-auto mt-2 min-w-0"><StartListRows entries={list.entries} /></div></details>}
+        {list && editingClass !== c.id && <details className="w-full min-w-0 max-w-full order-3 border rounded-lg p-3"><summary className="min-h-11 cursor-pointer text-[#123E59] font-semibold">Ver datos publicados</summary><div className="max-h-96 overflow-auto mt-2 min-w-0"><StartListRows entries={list.entries} /></div></details>}
         <div className="flex flex-wrap gap-3">
           <label className={`relative inline-flex items-center min-h-11 text-[#123E59] underline rounded focus-within:ring-2 focus-within:ring-[#123E59] ${busy ? 'opacity-50' : 'cursor-pointer'}`}>
             {pdf ? 'Reemplazar PDF' : 'Agregar PDF'}
@@ -155,50 +153,26 @@ export function StartListManager({ eventId, classId, mode = 'all', onDirtyChange
         </div>
         {list && head && editingClass === c.id && <div className="w-full min-w-0 order-4 space-y-3 rounded-lg border border-neutral-200 p-2 sm:p-3">
           <p className="text-sm text-neutral-600">La corrección genera una nueva versión del orden y actualiza el vivo si ya se inició. No cambia el PDF ni los resultados oficiales.</p>
-          <ul aria-label="Participantes del orden de ingreso" className="space-y-3 lg:hidden">
-            {list.entries.map(entry=><li key={startEntryLabel(entry)} className="min-w-0 rounded-xl border border-neutral-200 bg-white p-3">
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 font-semibold tabular-nums text-[#123E59]">#{startEntryLabel(entry)}</span>
-                <div className="min-w-0 flex-1 break-words">
-                  <p className="uppercase font-bold text-[#123E59]">{entry.rider}</p>
-                  {entry.horse&&<p className="uppercase">{entry.horse}</p>}
-                </div>
-              </div>
-              {(entry.category||entry.club||entry.scheduledTime)&&<dl className="mt-3 grid grid-cols-1 gap-2 text-sm min-[420px]:grid-cols-2">
-                {entry.category&&<div className="min-w-0 break-words"><dt className="text-xs font-medium text-neutral-600">Categoría</dt><dd className="uppercase"><CompactLabel label={labels.category(entry.category)}/></dd></div>}
-                {entry.club&&<div className="min-w-0 break-words"><dt className="text-xs font-medium text-neutral-600">Club</dt><dd className="uppercase"><CompactLabel label={labels.club(entry.club)}/></dd></div>}
-                {entry.scheduledTime&&<div><dt className="text-xs font-medium text-neutral-600">Horario</dt><dd>{entry.scheduledTime}</dd></div>}
-              </dl>}
-              <div className="mt-3 grid gap-2 border-t border-neutral-100 pt-3">{rosterActions(entry,head.revision)}{editButton(entry,head.revision,true)}</div>
-            </li>)}
-          </ul>
-          <div className="hidden max-h-[28rem] overflow-auto rounded-lg border border-neutral-200 lg:block">
-            <table className="w-full text-left text-sm">
-              <thead className="sticky top-0 bg-[#123E59] text-white"><tr>
-                {['N.º', 'Jinete y caballo', 'Categoría', 'Club', 'Padrón', 'Editar'].map(name => <th key={name} scope="col" className="px-3 py-2">{name}</th>)}
-              </tr></thead>
-              <tbody className="divide-y divide-neutral-200">{list.entries.map(entry => <tr key={startEntryLabel(entry)}>
-                <td className="px-3 py-2 tabular-nums">{startEntryLabel(entry)}</td>
-                <td className="uppercase px-3 py-2"><span className="block font-semibold text-[#123E59]">{entry.rider}</span>{entry.horse}</td>
-                <td className="uppercase px-3 py-2">{labels.category(entry.category).name}</td><td className="uppercase px-3 py-2">{labels.club(entry.club).name}</td>
-                <td className="min-w-44 px-3 py-2"><div className="flex flex-wrap gap-1">{rosterActions(entry,head.revision)}</div></td>
-                <td className="px-3 py-2">{editButton(entry,head.revision)}</td>
-              </tr>)}</tbody>
-            </table>
+          <div className="@container">
+            <StartListHeader showTime={list.entries.some(row => Boolean(row.scheduledTime))} />
+            <StartListRows entries={list.entries}
+              isEditing={entry=>editing?.entry.position===entry.position}
+              renderField={(_entry,key)=>editing && <label className="block min-w-0 text-xs font-semibold not-italic normal-case text-[#123E59]">
+                {{rider:'Jinete',horse:'Caballo',category:'Categoría',club:'Club'}[key]}
+                <input autoFocus={key==='rider'} className="mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-neutral-300 px-2 text-sm font-normal text-neutral-900"
+                  maxLength={key==='category'?100:300} disabled={busy} value={editing.entry[key]??''}
+                  onChange={e=>setEditing({...editing,entry:{...editing.entry,[key]:e.target.value}})} />
+              </label>}
+              renderActions={entry=>editing?.entry.position===entry.position ? <>
+                <button type="button" disabled={busy||!editing.entry.rider.trim()} onClick={()=>void run(()=>saveEntry(c.id,editing))}
+                  className="min-h-11 rounded-lg bg-[#123E59] px-4 font-semibold text-white disabled:opacity-50">{busy?'Guardando…':'Guardar cambios'}</button>
+                <button type="button" disabled={busy} onClick={()=>{setEditing(null);setMessage('');}} className={rosterButton}>Cancelar</button>
+                {message && <p role="alert" className="basis-full text-sm font-semibold text-[#A61E4D]">{message}</p>}
+              </> : <>{editButton(entry,head.revision)}{rosterActions(entry,head.revision)}</>} />
           </div>
           {!list.entries.length && <p>El orden está vacío.</p>}
           {(roster.error||linksError)&&<p role="alert" className="text-red-700">{roster.error||linksError} <button className={rosterButton} onClick={()=>{setEpoch(n=>n+1);roster.refresh();}}>Reintentar</button></p>}
           {matching && <StartRosterDialog key={matching.entry.position+':'+matching.kind} entry={matching.entry} kind={matching.kind} records={roster.records} linked={linked(matching.entry,matching.kind)} busy={busy} error={message} close={()=>{setMatching(null);setMessage('');}} save={(entry,request)=>void run(()=>saveEntry(c.id,{entry,revision:matching.revision},request))}/>}
-          {editing && <RosterDialog title={`Editar binomio ${startEntryLabel(editing.entry)}`} close={()=>{setEditing(null);setMessage('');}} busy={busy}>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {([{ key: 'rider', label: 'Jinete' }, { key: 'horse', label: 'Caballo' }, { key: 'category', label: 'Categoría' }, { key: 'club', label: 'Club' }] as const).map(({ key, label }) => <label key={key} className="text-sm font-semibold text-[#123E59]">{label}
-                <input className="mt-1 block min-h-11 w-full rounded-lg border border-neutral-300 px-3 text-neutral-900" maxLength={key === 'category' ? 100 : 300} disabled={busy}
-                  value={editing.entry[key] ?? ''} onChange={e => setEditing({ ...editing, entry: { ...editing.entry, [key]: e.target.value } })} />
-              </label>)}
-            </div>
-            <div className="flex flex-wrap gap-3"><button type="button" disabled={busy || !editing.entry.rider.trim()} onClick={() => void run(() => saveEntry(c.id, editing))} className="min-h-11 rounded-lg bg-[#123E59] px-4 font-semibold text-white disabled:opacity-50">{busy ? 'Guardando…' : 'Guardar cambios'}</button><button type="button" disabled={busy} onClick={() => { setEditing(null); setMessage(''); }} className={rosterButton}>Cancelar</button></div>
-            {message && <p role="alert" className="text-sm font-semibold text-[#A61E4D]">{message}</p>}
-          </RosterDialog>}
         </div>}
       </div>;
     })}</div>}

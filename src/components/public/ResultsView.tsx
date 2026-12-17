@@ -4,8 +4,8 @@ import { ClassViewSelector, type OpenClassView } from './ClassViewSelector';
 import { DocumentViewer } from '../viewer/DocumentViewer';
 import { PublicListZoom } from './PublicListZoom';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeft, Award, Download, Search } from 'lucide-react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ArrowLeft, Award, Download, Pencil, Search } from 'lucide-react';
 import { useCanonicalRiderNames } from '../../hooks/useCanonicalRiderNames';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { dressageFinalKey, publishedResults, resultPdf, resultColumnGroups, type ResultEntry, type ResultColumn, type ResultDetails } from '../../utils/results';
@@ -50,12 +50,20 @@ export function ResultDetailsPanel({ details = {} }: { details?: ResultDetails }
   </div>;
 }
 
-export function ResultRows({ entries, columns, plaqueContext }: { entries: ResultEntry[]; columns: ResultColumn[]; plaqueContext?: ResultPlaqueContext }) {
-  if (columns.some(col => col.key === dressageFinalKey)) return <DressageResultRows entries={entries} columns={columns} />;
-  return <JumpingResultRows entries={entries} columns={columns} plaqueContext={plaqueContext} />;
+export type ResultRowsEdit = { position?: number; editor?: ReactNode; onEdit: (position: number) => void; disabled?: boolean };
+export function ResultRowPencil({ row, edit }: { row: ResultEntry; edit?: ResultRowsEdit }) {
+  if (!edit) return null;
+  return <button type="button" className="mt-1 inline-flex items-center gap-1 rounded border border-neutral-300 px-2 py-1 text-xs text-[#123E59] disabled:opacity-50" aria-label={`Editar resultado de ${row.rider}`} disabled={edit.disabled} onClick={() => edit.onEdit(row.position)}>
+    <Pencil size={13} aria-hidden="true" /> Editar
+  </button>;
 }
 
-function JumpingResultRows({ entries, columns: sourceColumns, plaqueContext }: { entries: ResultEntry[]; columns: ResultColumn[]; plaqueContext?: ResultPlaqueContext }) {
+export function ResultRows({ entries, columns, plaqueContext, edit }: { entries: ResultEntry[]; columns: ResultColumn[]; plaqueContext?: ResultPlaqueContext; edit?: ResultRowsEdit }) {
+  if (columns.some(col => col.key === dressageFinalKey)) return <DressageResultRows entries={entries} columns={columns} edit={edit} pencil={row => <ResultRowPencil row={row} edit={edit} />} />;
+  return <JumpingResultRows entries={entries} columns={columns} plaqueContext={plaqueContext} edit={edit} />;
+}
+
+function JumpingResultRows({ entries, columns: sourceColumns, plaqueContext, edit }: { entries: ResultEntry[]; columns: ResultColumn[]; plaqueContext?: ResultPlaqueContext; edit?: ResultRowsEdit }) {
   const columns = resultDisplayColumns(sourceColumns.filter(col => col.key !== 'award'));
   const awards = entries.flatMap(row => {
     const award = row.values?.award?.trim();
@@ -101,10 +109,11 @@ function JumpingResultRows({ entries, columns: sourceColumns, plaqueContext }: {
           {groups.map((group,i) => group.label ? <th key={i} scope="colgroup" colSpan={group.columns.length} className="result-group-heading">{group.label}</th> : <Fragment key={i}>{group.columns.map(col => header(col, grouped ? 2 : 1))}</Fragment>)}
         </tr>{grouped && <tr>{groups.filter(g => g.label).flatMap(g => g.columns).map(col => header(col))}</tr>}</thead>
         <tbody>{entries.map((row, index) => {
+          if (edit?.position === row.position) return <tr key={row.position}><td colSpan={columns.length + 2} className="border-b border-neutral-200 p-2">{edit.editor}</td></tr>;
           const plaque = plaqueContext ? resultPlaqueData(plaqueContext, row) : null;
           return <tr key={row.position} className={`group ${index > 0 && competitionCategoryLabel(row.category).toLocaleLowerCase() !== competitionCategoryLabel(entries[index - 1].category).toLocaleLowerCase() ? 'result-category-start' : ''}`}>
           <td className={`result-place result-frozen-cell tabular-nums ${row.qualified === true ? 'text-[#A61E4D] font-bold' : 'text-neutral-500'}`} aria-label={row.qualified === true ? `Puesto ${row.rank || ''}, clasificado` : undefined}>{row.rank || ''}</td>
-          <td className="result-person result-frozen-cell"><div className="grid gap-y-0.5"><div className="relative"><p className={`uppercase font-bold text-[#123E59] [overflow-wrap:anywhere] ${plaque ? 'pr-8' : ''}`}>{row.rider}</p>{plaque && <PlaqueDownload plaque={plaque} />}</div><p className="uppercase text-neutral-700 [overflow-wrap:anywhere]">{row.horse}</p>{(row.club || row.category) && <p className="uppercase mt-0.5 text-[10px] sm:text-[11px] text-neutral-500 [overflow-wrap:anywhere]"><ClubCategoryLine club={row.club} category={row.category} clubFirst/></p>}</div></td>
+          <td className="result-person result-frozen-cell"><div className="grid gap-y-0.5"><div className="relative"><p className={`uppercase font-bold text-[#123E59] [overflow-wrap:anywhere] ${plaque ? 'pr-8' : ''}`}>{row.rider}</p>{plaque && <PlaqueDownload plaque={plaque} />}</div><p className="uppercase text-neutral-700 [overflow-wrap:anywhere]">{row.horse}</p>{(row.club || row.category) && <p className="uppercase mt-0.5 text-[10px] sm:text-[11px] text-neutral-500 [overflow-wrap:anywhere]"><ClubCategoryLine club={row.club} category={row.category} clubFirst/></p>}<ResultRowPencil row={row} edit={edit} /></div></td>
           {columns.map(col => <td key={col.key} className="result-metric-cell tabular-nums" title={col.label}>{value(row, col.key)}</td>)}
         </tr>; })}</tbody>
       </table>

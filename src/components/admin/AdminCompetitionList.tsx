@@ -9,10 +9,6 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
-  Filter,
-  CheckCircle,
-  Eye,
-  EyeOff
 } from 'lucide-react';
 
 interface AdminCompetitionListProps {
@@ -27,10 +23,7 @@ export const AdminCompetitionList: React.FC<AdminCompetitionListProps> = ({
   onSelectEvent,
   onNewEvent,
 }) => {
-  const {
-    events,
-    isBackendConnected,
-  } = useEquestrian();
+  const { events } = useEquestrian();
 
   const argentinaTodayStr = useMemo(() => getArgentinaTodayStr(), []);
   const argentinaDate = useMemo(() => getArgentinaDate(), []);
@@ -204,52 +197,10 @@ export const AdminCompetitionList: React.FC<AdminCompetitionListProps> = ({
   return (
     <div className="w-full bg-[#f8fafc] min-h-[calc(100vh-64px)] pb-16">
       <div className="equidate-container py-5 sm:py-6 space-y-4">
-        {/* ======================================================== */}
-        {/* CABECERA PRINCIPAL                                       */}
-        {/* ======================================================== */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-200">
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="font-display text-2xl sm:text-3xl font-black text-neutral-900 tracking-tight">
-                Gestionar concursos
-              </h1>
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide ${
-                  isBackendConnected
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-amber-50 text-amber-800 border border-amber-200'
-                }`}
-              >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    isBackendConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
-                  }`}
-                />
-                {isBackendConnected ? 'Supabase configurado' : 'Sin conexión'}
-              </span>
-            </div>
-            <p className="text-xs sm:text-sm text-neutral-500 mt-1">
-              Administrá concursos, jornadas, pruebas, transmisiones y documentos.
-            </p>
-          </div>
+        <h1 className="font-display text-2xl sm:text-3xl font-black text-neutral-900 tracking-tight">
+          Gestionar concursos
+        </h1>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-
-
-            <button
-              type="button"
-              onClick={onNewEvent}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#123E59] hover:bg-[#0e3247] text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs active:scale-[0.98] cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>+ NUEVO CONCURSO</span>
-            </button>
-          </div>
-        </div>
-
-        {/* ======================================================== */}
-        {/* PANEL DE FILTROS INDEPENDIENTES                          */}
-        {/* ======================================================== */}
         <section className="bg-white border border-neutral-200/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3.5">
           {/* Buscador */}
           <div className="relative">
@@ -368,6 +319,17 @@ export const AdminCompetitionList: React.FC<AdminCompetitionListProps> = ({
             </div>
           )}
         </section>
+
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={onNewEvent}
+            className="inline-flex min-h-11 items-center gap-2 px-4 py-2.5 bg-[#123E59] hover:bg-[#0e3247] text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs active:scale-[0.98] cursor-pointer"
+          >
+            <Plus aria-hidden="true" className="w-4 h-4" />
+            <span>NUEVO CONCURSO</span>
+          </button>
+        </div>
 
         {/* ======================================================== */}
         {/* LISTADO SIMPLE Y ELEGANTE DE CONCURSOS                   */}

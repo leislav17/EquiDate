@@ -31,6 +31,12 @@ export function eventReference(location: RouteLocation): string | null {
   return hash?.[1] || new URLSearchParams(location.search).get('event');
 }
 
+// Only the top-level discipline calendars can render from the contest catalog alone.
+export function isCatalogRoute(location: RouteLocation): boolean {
+  return Boolean(listDiscipline(location.pathname)) && !location.hash &&
+    !new URLSearchParams(location.search).has('event');
+}
+
 export function resolveEvent(location: RouteLocation, events: RoutableEvent[], isAdmin = false): RoutableEvent | undefined {
   const reference = eventReference(location);
   if (!reference) return undefined;

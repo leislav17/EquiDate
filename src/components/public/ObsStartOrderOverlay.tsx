@@ -162,7 +162,7 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
       : fullResults?'Los resultados cargados en vivo se muestran al marcar la prueba como terminada, si el vivo está compartido.':'Todavía no hay un orden de ingreso publicado para esta prueba.'}
   </p>:null;
 
-  const subtitle=fullResults?'(no oficiales)':undefined;
+  const subtitle=fullResults?'(NO OFICIALES)':undefined;
   return <div className={`obs-order-stage ${preview?'obs-order-preview':''}`}>
     {preview&&pageCount>1&&<button type="button" onClick={()=>setNextPage(page=>page+1)} className="obs-order-next">Siguientes {OBS_START_PAGE_SIZE}</button>}
     <main aria-label={subtitle ? shown.heading+' '+subtitle : shown.heading} className="obs-order-board" style={pageLayout}>

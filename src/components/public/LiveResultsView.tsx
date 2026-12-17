@@ -1,3 +1,4 @@
+import { LiveMetricHeading } from '../LiveMetricHeading';
 import { ClubCategoryLine, CompactLabel, useCompetitionLabels } from '../CompetitionLabels';
 import { ClassShareButton } from './ClassShareButton';
 import { PublicListZoom } from './PublicListZoom';
@@ -97,10 +98,13 @@ const valueCell = 'px-0.5 py-5 border-b border-neutral-200 align-top text-center
 
 function ScoreCells({ score, timeOnly }: { score: LiveScore; timeOnly?: boolean }) {
   const status = score.status ? liveStatusLabels[score.status] : null;
-  if (timeOnly) return <td className={valueCell}>{score.seconds != null ? score.seconds.toFixed(2).replace('.', ',') : status ?? ''}</td>;
+  const seconds = score.seconds != null ? <span className="public-live-time-width @container block">
+    <span className="public-live-time-number">{score.seconds.toFixed(2).replace('.', ',')}</span>
+  </span> : null;
+  if (timeOnly) return <td className={valueCell}>{seconds ?? status ?? ''}</td>;
   return <>
     <td className={valueCell}>{score.faults ?? status ?? ''}</td>
-    <td className={valueCell}>{score.seconds != null ? score.seconds.toFixed(2).replace('.', ',') : score.faults != null ? status : ''}</td>
+    <td className={valueCell}>{seconds ?? (score.faults != null ? status : '')}</td>
   </>;
 }
 
@@ -115,21 +119,29 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly, showTot
   const catalogLabels=useCompetitionLabels();
   return <div className="mt-2 w-full min-w-0 overflow-x-auto">
     <table data-two-phases={twoPhases||undefined} className="public-live-marks w-full table-fixed border-separate border-spacing-0 text-left text-sm">
-      <colgroup><col className={timeOnly ? 'w-[68%]' : twoPhases ? 'w-[42%]' : 'w-[56%]'}/><col/>{!timeOnly && <col/>}{twoPhases && <><col/><col/></>}{showTotal && <col/>}</colgroup>
+      <colgroup>
+        <col className={timeOnly ? 'w-[68%]' : twoPhases ? 'w-[42%]' : 'w-[56%]'} />
+        {timeOnly ? <col /> : <>
+          <col className={twoPhases ? (showTotal ? 'w-[8%]' : 'w-[9%]') : 'w-[16%]'} />
+          <col />
+          {twoPhases && <><col className={showTotal ? 'w-[8%]' : 'w-[9%]'} /><col /></>}
+          {showTotal && <col className="w-[8%]" />}
+        </>}
+      </colgroup>
       <thead className="bg-[#123E59] text-white text-[9px] sm:text-xs uppercase font-semibold">
         {timeOnly ? <tr>
           <th scope="col" className="px-2 py-3 rounded-l-lg break-words">Jinete / Caballo / Categoría</th>
-          <th scope="col" className="px-2 py-3 text-center rounded-r-lg">Tiempo</th>
+          <th scope="col" className="px-2 py-3 text-center rounded-r-lg"><LiveMetricHeading metric="time" /></th>
         </tr> : <><tr>
           <th rowSpan={2} scope="col" className="px-2 py-3 rounded-l-lg break-words">Jinete / Caballo / Categoría</th>
           <th colSpan={2} scope="colgroup" className={twoPhases ? 'px-0.5 pt-3 text-center' : 'px-0.5 pt-3 text-center rounded-tr-lg'}>{labels.first}</th>
           {twoPhases && <th colSpan={2} scope="colgroup" className={`px-0.5 pt-3 text-center ${showTotal ? '' : 'rounded-tr-lg'}`}>{labels.second}</th>}
-          {showTotal && <th rowSpan={2} scope="col" className="px-0.5 text-center rounded-r-lg">Total de faltas</th>}
+          {showTotal && <th rowSpan={2} scope="col" className="px-0.5 text-center rounded-r-lg"><LiveMetricHeading metric="total" /></th>}
         </tr>
         <tr>
-          <th scope="col" className="px-0.5 pb-3 text-center">Faltas</th>
-          <th scope="col" className={twoPhases ? 'px-0.5 pb-3 text-center' : 'px-0.5 pb-3 text-center rounded-br-lg'}>Tiempo</th>
-          {twoPhases && <><th scope="col" className="px-0.5 pb-3 text-center">Faltas</th><th scope="col" className={`px-0.5 pb-3 text-center ${showTotal ? '' : 'rounded-br-lg'}`}>Tiempo</th></>}
+          <th scope="col" className="px-0.5 pb-3 text-center"><LiveMetricHeading metric="faults" /></th>
+          <th scope="col" className={twoPhases ? 'px-0.5 pb-3 text-center' : 'px-0.5 pb-3 text-center rounded-br-lg'}><LiveMetricHeading metric="time" /></th>
+          {twoPhases && <><th scope="col" className="px-0.5 pb-3 text-center"><LiveMetricHeading metric="faults" /></th><th scope="col" className={`px-0.5 pb-3 text-center ${showTotal ? '' : 'rounded-br-lg'}`}><LiveMetricHeading metric="time" /></th></>}
         </tr></>}
       </thead>
       <tbody>{rows.map(row => <React.Fragment key={row.key}>

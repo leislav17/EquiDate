@@ -1,3 +1,4 @@
+import { LiveMetricHeading } from '../LiveMetricHeading';
 import { useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, GripVertical } from 'lucide-react';
 import { LiveOutcomeControl, phaseWrite, type PhaseWrite, type OutcomeChoice } from './LiveOutcomeControl';
@@ -58,8 +59,8 @@ export function LiveJumpOffPanel({ rows, doubleRound = false, onReorder, busy, c
       onPointerCancel={clearDrag}>
       <table className="block w-full text-left text-sm md:table">
         <thead className="hidden bg-[#123E59] text-white md:table-header-group">
-          <tr><th scope="col" className="p-3">Binomio</th><th scope="col" className="p-3">Faltas</th>
-            <th scope="col" className="p-3">Tiempo (seg.)</th><th scope="col" className="p-3">Acción</th></tr>
+          <tr><th scope="col" className="p-3">Binomio</th><th scope="col" className="p-3"><LiveMetricHeading metric="faults" /></th>
+            <th scope="col" className="p-3"><LiveMetricHeading metric="time" /></th><th scope="col" className="p-3">Acción</th></tr>
         </thead>
         <tbody className="block divide-y divide-neutral-200 md:table-row-group">
           {visible.map((row,index) => <JumpOffRow key={row.key} row={row} doubleRound={doubleRound} busy={busy||dragged!==null}

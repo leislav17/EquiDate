@@ -9,7 +9,7 @@ const key=(value:string)=>
 const abbreviations:Record<string,string>={
  PRIMERA:'1RA',SEGUNDA:'2DA',TERCERA:'3RA',TERCERAMAYOR:'3RA MY',TERCERAMENOR:'3RA MN',
  ESCUELA:'ESC',ESCUELAMAYOR:'ESC MY',ESCUELAMENOR:'ESC MN',
- INICIADOS:'INIC',INICIADOSMAYOR:'INIC MY',INICIADOSMENOR:'INIC MN',AMATEUR:'AMA',
+ INICIADOS:'INIC',INICIADOSMAYOR:'INIC MY',INICIADOSMENOR:'INIC MN',AMATEUR:'AMT',
 };
 function index(records:DisplayRecord[], fallback?:(name:string)=>string) {
  const direct=new Map<string,DisplayRecord[]>();

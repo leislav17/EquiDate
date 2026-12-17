@@ -7,11 +7,18 @@ test('recognized rider categories have a consistent name and small-screen label'
  for(const [raw,name,short] of [
   ['3RA MY','Tercera Mayor','3RA MY'],['3MY','Tercera Mayor','3RA MY'],
   ['TER MEN','Tercera Menor','3RA MN'],['3 RA','Tercera','3RA'],
-  ['2DA','Segunda','2DA'],['1RA','Primera','1RA'],['AMA','Amateur','AMA'],
+  ['2DA','Segunda','2DA'],['1RA','Primera','1RA'],['AMA','Amateur','AMT'],['AMT','Amateur','AMT'],['Amateur','Amateur','AMT'],
   ['ESC. MN','Escuela Menor','ESC MN'],['INIC. MAY','Iniciados Mayor','INIC MY'],
-  ['INIC','Iniciados','INIC'],['Esc','Escuela','ESC'],
+  ['INIC','Iniciados','INIC'],['IMA','Iniciados Mayor','INIC MY'],['IME','Iniciados Menor','INIC MN'],['Esc','Escuela','ESC'],
  ]) assert.deepEqual(labels.category(raw),{name,short},raw);
  assert.equal(compactCategoryList('Tercera mayor / Tercera menor · Segunda y Primera'),'3RA MY / 3RA MN / 2DA / 1RA');
+ assert.equal(compactCategoryList('IMA / IME'),'INIC MY / INIC MN');
+ assert.equal(compactCategoryList('I MA / I M E / E M A / E ME'),'INIC MY / INIC MN / ESC MY / ESC MN');
+ assert.equal(compactCategoryList('I MY / I MN / E MY / E MN'),'INIC MY / INIC MN / ESC MY / ESC MN');
+ assert.deepEqual(labels.category('EMA'),{name:'Escuela Mayor',short:'ESC MY'});
+ assert.deepEqual(labels.category('EME'),{name:'Escuela Menor',short:'ESC MN'});
+ assert.equal(labels.category('MI').name,'MI');
+ assert.equal(labels.category('MN').name,'MN');
  assert.equal(labels.category('Serie II').name,'Serie II');
 });
 test('admin aliases choose one full label and compact code; conflicting aliases are not guessed',()=>{

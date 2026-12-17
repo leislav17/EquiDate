@@ -397,18 +397,19 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     <button onClick={onBack} className="inline-flex items-center gap-2 text-sm font-semibold text-[#123E59] min-h-11"><ArrowLeft size={18}/>Volver al concurso</button>
     <h1 className="text-2xl font-display font-black text-[#123E59]">Resultados en vivo</h1>
     <p className="text-sm text-neutral-600 break-words">{eventName} · Las marcas se publican como provisorias.</p>
-    <button type="button" ref={obsLogoButton} onClick={()=>{liveScroll.current=window.scrollY;setObsLogoVisited(true);setObsLogoScreen(true);}}
-      className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#123E59] px-3 text-sm font-bold text-white hover:bg-[#0d324a]">
-      <ImageIcon size={17} aria-hidden="true"/>Logos para OBS
-    </button>
     {loading ? <p>Cargando pruebas…</p> : <>
       <label className="block text-sm font-bold max-w-xl">Prueba<select className={input+' mt-1 max-w-full'} value={classId} disabled={trackBusy} onChange={e=>changeClass(e.target.value)}><option value="">Elegí una prueba</option>{classes.map(c=><option key={c.id} value={c.id}>{c.event_date.split('-').reverse().join('/')} · Prueba {c.number} — {c.name}</option>)}</select></label>
-      {chosen && <details key={chosen.id + ':obs'} className="group/obs-panel rounded-xl border border-neutral-200 bg-white">
+      <details className="group/obs-panel rounded-xl border border-neutral-200 bg-white">
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2 font-bold text-[#A61E4D] [&::-webkit-details-marker]:hidden">
           Transmisión para OBS
           <ChevronDown size={18} aria-hidden="true" className="shrink-0 transition-transform group-open/obs-panel:rotate-180" />
         </summary>
         <div className="grid gap-3 border-t border-neutral-200 p-3">
+          <button type="button" ref={obsLogoButton} onClick={()=>{liveScroll.current=window.scrollY;setObsLogoVisited(true);setObsLogoScreen(true);}}
+            className="inline-flex w-fit min-h-11 items-center gap-2 rounded-lg bg-[#123E59] px-3 text-sm font-bold text-white hover:bg-[#0d324a]">
+            <ImageIcon size={17} aria-hidden="true"/>Logos para OBS
+          </button>
+          {chosen ? <>
           <ObsEntryControls key={chosen.id+':start'} classId={chosen.id} className={chosen.name} eventName={eventName} startOrder />
           <ObsEntryControls key={chosen.id} classId={chosen.id} className={chosen.name} eventName={eventName} categoryHint={obsEntryCategoryHint([...chosen.entries,...(chosen.manual??[])].map(row=>row.category))} />
           {[
@@ -437,8 +438,9 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
               <p className="mt-2 text-xs text-neutral-600">Fuente de navegador: {size.width} × {size.height} px. {hint}</p>
             </section>;
           })}
+          </> : <p className="text-sm text-neutral-600">Elegí una prueba para ver sus fuentes de OBS.</p>}
         </div>
-      </details>}
+      </details>
       {!classes.length && <p className="text-sm text-neutral-600">No hay pruebas con orden de ingreso publicado.</p>}
       {chosen && !chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs"><button type="button" disabled={starting} onClick={()=>void startLive()} className="inline-flex items-center gap-2 bg-[#A61E4D] text-white px-4 min-h-11 rounded-lg font-bold disabled:opacity-50"><Play size={18}/>{starting?'Iniciando…':'Iniciar carga de resultados en vivo'}</button></div>}
       {chosen && chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs min-w-0">

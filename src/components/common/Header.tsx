@@ -33,10 +33,10 @@ export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: bo
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = previous; };
   }, [open]);
-  const signOut = async () => {
+  const signOut = async (destination?: 'admin') => {
     if (signingOut) return;
     setSigningOut(true);
-    try { await logoutAdmin(); setOpen(false); setUserMenuOpen(false); }
+    try { await logoutAdmin(destination); setOpen(false); setUserMenuOpen(false); }
     catch { window.alert('No pudimos cerrar la sesión. Reintentá.'); }
     finally { setSigningOut(false); }
   };
@@ -63,6 +63,7 @@ export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: bo
             <UserRound className="w-4 h-4 shrink-0" /><span className="max-w-[65px] sm:max-w-[160px] truncate">{session?.user?.email || 'Usuario'}</span><ChevronDown className="w-3.5 h-3.5 shrink-0" />
           </button>
           {userMenuOpen && <div id="account-user-menu" className="absolute right-0 top-full mt-1 min-w-44 bg-white text-neutral-800 border border-neutral-200 rounded-xl shadow-lg p-1 z-50">
+            <button type="button" disabled={signingOut} onClick={() => void signOut('admin')} className="w-full text-left px-4 py-3 rounded-lg text-sm hover:bg-neutral-100">Cambiar de usuario</button>
             <button type="button" disabled={signingOut} onClick={() => void signOut()} className="w-full text-left px-4 py-3 rounded-lg text-sm hover:bg-neutral-100">{signingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}</button>
           </div>}
         </div>}

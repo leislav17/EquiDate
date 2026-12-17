@@ -64,7 +64,7 @@ interface EquestrianContextType {
   session: Session | null;
   isAdmin: boolean;
   loginAdmin: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  logoutAdmin: () => Promise<void>;
+  logoutAdmin: (destination?: 'public' | 'admin') => Promise<void>;
 
   // Loading & sync state
   isLoading: boolean;
@@ -617,10 +617,12 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return { success: true };
     } catch (error) { return { success: false, error: errorMessage(error) }; }
   };
-  const logoutAdmin = async () => {
+  const logoutAdmin = async (destination: 'public' | 'admin' = 'public') => {
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
-    setSession(null); setActiveView('public');
+    setSession(null);
+    if (destination === 'admin') navigate('/admin', true);
+    setActiveView(destination);
   };
   const eventPayload = (entry: Partial<EquestrianEvent>) => {
     const payload: Record<string, unknown> = {};

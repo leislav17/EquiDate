@@ -1,11 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eventPath, eventReference, isAdminRoute, resolveEvent, resourceHash, resourceSuffix, navigateHash, subscribeNavigation } from '../src/utils/navigation.ts';
+import { eventPath, eventReference, isAdminRoute, isCatalogRoute, resolveEvent, resourceHash, resourceSuffix, navigateHash, subscribeNavigation } from '../src/utils/navigation.ts';
 import { createAnalytics, GA_ID } from '../src/lib/analytics.ts';
 
 const id = 'ee4102fa-c37b-49a2-b6f4-15571b24dc2f';
 const events = [{ id, slug: 'san-diego', status: 'published' }, { id: 'other', slug: 'draft', status: 'draft' }];
 const location = (pathname = '/', search = '', hash = '') => ({ pathname, search, hash });
+
+test('Only top-level discipline calendars can skip historical contest data', () => {
+  for (const r of [location(), location('/dressage/'), location('/jumping', '?utm_source=instagram'), location('/training')]) {
+    assert.equal(isCatalogRoute(r), true);
+  }
+  for (const r of [location('/nacionales-cha'), location('/nacionales-cha/start-list/one'), location('/admin/jinetes'), location('/buscar/jinetes'),
+    location('/', '?event=' + id), location('/', '', '#start-list/one'), location('/', '', '#/admin')]) {
+    assert.equal(isCatalogRoute(r), false);
+  }
+});
 
 test('Slugs resolve directly, with a trailing slash and without exposing drafts', () => {
   assert.equal(resolveEvent(location('/san-diego'), events)?.id, id);

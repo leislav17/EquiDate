@@ -107,5 +107,26 @@ test('statuses are scoped to an authorized class, never invent a mark, advance t
     assert.equal((await db.query('select * from manual_live_entries')).rows.length,0);
     await db.exec('reset role; set role authenticated');
     assert.equal((await db.query<{equidate_live_outcome:unknown[]}>('select equidate_live_outcome($1)',[c])).rows[0].equidate_live_outcome.length,2);
+    // Exercise the same RPC the live editor uses as an Admin with no external assignment.
+    await db.exec('reset role');
+    for (const name of ['20261211225000_optional_first_phase_live_time.sql',
+      '20261212002400_combined_live_row_save.sql','20261217000052_admin_live_results.sql']) {
+      await db.exec(readFileSync('supabase/migrations/' + name, 'utf8'));
+    }
+    await db.query("select equidate_set_live_visibility($1,$2,$3,true)",[admin,e,c]);
+    await db.query("update events set end_date=current_date-5 where id=$1",[e]);
+    await db.exec('set role authenticated');
+    const save = () => db.query("select equidate_save_live_row($1,$2,'p:1',$3::jsonb,null)",
+      [c,v,JSON.stringify({faults:4,seconds:56.23})]);
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[u]);
+    await assert.rejects(save(),/Concurso no autorizado/);
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[admin]);
+    await save();
+    await db.exec('reset role');
+    assert.deepEqual((await db.query('select obstacle_faults,time_seconds from provisional_live_results')).rows,
+      [{obstacle_faults:4,time_seconds:'56.23'}]);
+    await db.query("update auth.users set banned_until=now()+interval '1 day' where id=$1",[admin]);
+    await db.exec('set role authenticated');
+    await assert.rejects(save(),/Concurso no autorizado/);
   } finally { await db.close(); }
 });

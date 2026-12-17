@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.117.2';
+import { isLiveAdmin } from '../_shared/live-access.ts';
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const reply = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 // An assignment is valid through the whole day after the event in Argentina.
@@ -34,7 +35,8 @@ Deno.serve(async (req: Request) => {
   const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
   let body; try { body = await req.json(); } catch { return reply({ error: 'Datos inválidos.' }, 400); }
   if (body.action === 'combined_reorder' || body.action === 'live_remove_entry' || body.action === 'live_edit_entry' || body.action === 'manual_save' || body.action === 'manual_result_save' || body.action === 'manual_tracking' || body.action === 'live_list' || body.action === 'live_start' || body.action === 'live_save' || body.action === 'live_tracking' || body.action === 'live_reorder') {
-    if (auth.user.app_metadata?.equidate_external !== true || (auth.user.banned_until && new Date(auth.user.banned_until).getTime() > Date.now())) return reply({ error: 'Acceso denegado.' }, 403);
+    const adminLive = isLiveAdmin(auth.user.app_metadata);
+    if ((!adminLive && auth.user.app_metadata?.equidate_external !== true) || (auth.user.banned_until && new Date(auth.user.banned_until).getTime() > Date.now())) return reply({ error: 'Acceso denegado.' }, 403);
     if (typeof body.eventId !== 'string') return reply({ error: 'Concurso inválido.' }, 400);
     if(body.action==='manual_result_save') {
       if(typeof body.classId!=='string'||typeof body.startVersionId!=='string'||typeof body.manualId!=='string'||!Number.isInteger(body.faults)||(body.seconds!==null&&(typeof body.seconds!=='number'||!Number.isFinite(body.seconds))))return reply({error:'Datos inválidos.'},400);
@@ -87,8 +89,11 @@ Deno.serve(async (req: Request) => {
       if (error) return reply({ error: 'No se pudo guardar. Comprobá tu acceso y que el listado no haya cambiado.' }, 403);
       return reply({ success: true });
     }
-    const { data: assignment, error: assignmentError } = await service.from('external_event_assignments').select('event:events(id,name,end_date,discipline)').eq('user_id', auth.user.id).eq('event_id', body.eventId).maybeSingle();
-    if (assignmentError || !assignment?.event || !isCurrent(assignment.event.end_date) || (assignment.event.discipline && assignment.event.discipline !== 'jumping')) return reply({ error: 'Concurso no autorizado.' }, 403);
+    const eventResult = adminLive
+      ? await service.from('events').select('id,end_date,discipline').eq('id',body.eventId).maybeSingle()
+      : await service.from('external_event_assignments').select('event:events(id,end_date,discipline)').eq('user_id',auth.user.id).eq('event_id',body.eventId).maybeSingle();
+    const event = eventResult.data && ('event' in eventResult.data ? eventResult.data.event : eventResult.data);
+    if (eventResult.error || !event || (!adminLive && !isCurrent(event.end_date)) || (event.discipline && event.discipline !== 'jumping')) return reply({ error: 'Concurso no autorizado.' }, 403);
     if (body.action === 'live_remove_entry') {
       if (typeof body.classId !== 'string' ||
           (body.startVersionId != null && typeof body.startVersionId !== 'string') ||

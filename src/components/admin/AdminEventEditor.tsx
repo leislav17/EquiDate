@@ -4,6 +4,7 @@ import { useEquestrian } from '../../context/EquestrianContext';
 import { formatDateRange } from '../../utils/dateUtils';
 import { GeneralInfoSection } from './sections/GeneralInfoSection';
 import { ScheduleSection } from './sections/ScheduleSection';
+import { ExternalLiveResults } from './ExternalLiveResults';
 import { DocumentWorkspace } from './DocumentWorkspace';
 import { TransmissionSection } from './sections/TransmissionSection';
 import { ImportantInfoSection } from './sections/ImportantInfoSection';
@@ -16,7 +17,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 
-export type AdminTab = 'general' | 'schedule' | 'documents' | 'transmission' | 'info' | 'sponsors';
+export type AdminTab = 'general' | 'schedule' | 'documents' | 'transmission' | 'live' | 'info' | 'sponsors';
 
 interface AdminEventEditorProps {
   eventId: string | 'new';
@@ -48,7 +49,7 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
       if (eventId === 'new') return 'general';
       const legacy = params.get('tab');
       const tabParam = (legacy === 'start-lists' || legacy === 'results' ? 'documents' : legacy) as AdminTab | null;
-      if (tabParam && ['general', 'schedule', 'documents', 'transmission', 'info', 'sponsors'].includes(tabParam)) {
+      if (tabParam && ['general', 'schedule', 'documents', 'transmission', 'live', 'info', 'sponsors'].includes(tabParam)) {
         return tabParam;
       }
     }
@@ -143,6 +144,8 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
   }
 
   const isPublished = event?.status === 'published';
+  const supportsLive = !!event && (!event.discipline || event.discipline === 'jumping');
+  const visibleTab = activeTab === 'live' && !supportsLive ? 'general' : activeTab;
 
   const tabs: Array<{ id: AdminTab; label: string }> = [
     { id: 'general', label: 'Información general' },
@@ -152,6 +155,8 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
     { id: 'transmission', label: 'Transmisión' },
     { id: 'sponsors', label: 'Sponsors' },
   ];
+
+  if (supportsLive) tabs.splice(tabs.findIndex(tab => tab.id === 'transmission'), 0, { id: 'live', label: 'Resultados en vivo' });
 
   return (
     <div className="w-full bg-[#f8fafc] min-h-[calc(100vh-64px)] pb-16">
@@ -239,14 +244,14 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
         <div className="space-y-4">
           {!isNew && <>
             <label className="block text-sm font-semibold text-[#123E59]">Sección del concurso
-              <select disabled={isWorking} aria-label="Sección del concurso" value={activeTab} onChange={e => setActiveTab(e.target.value as AdminTab)} className="mt-2 w-full min-h-11 p-3 bg-white border border-neutral-300 rounded-xl">
+              <select disabled={isWorking} aria-label="Sección del concurso" value={visibleTab} onChange={e => setActiveTab(e.target.value as AdminTab)} className="mt-2 w-full min-h-11 p-3 bg-white border border-neutral-300 rounded-xl">
                 {tabs.map(tab => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
               </select>
             </label>
 
           </>}
           <div className="min-w-0">
-          {activeTab === 'general' && (
+          {visibleTab === 'general' && (
             <GeneralInfoSection
               event={event}
               onSaved={handleSavedEvent}
@@ -261,6 +266,11 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
 
           {activeTab === 'documents' && event && (
             <DocumentWorkspace key={event.id} event={event} onDirtyChange={setIsDirty} onBusyChange={setIsWorking} />
+          )}
+
+          {visibleTab === 'live' && event && (
+            <ExternalLiveResults key={event.id} eventId={event.id} eventName={event.name}
+              onBack={() => setActiveTab('general')} />
           )}
 
           {activeTab === 'transmission' && event && (

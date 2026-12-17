@@ -8,9 +8,9 @@ async function request(user: any, admin: boolean, body: any, target: any = { app
   let handler: any, updates: any[] = [], deleted: string[] = [], queried = false;
   const authClient = { auth: { getUser: async () => ({ data: { user }, error: null }) }, rpc: async () => ({ data: admin, error: null }) };
   const service = { auth: { admin: { getUserById: async () => ({ data: { user: target }, error: null }), updateUserById: async (...args: any[]) => { updates.push(args); return { error: null }; }, deleteUser: async (id: string) => { deleted.push(id); return { error: null }; } } }, from: () => ({ select: () => ({ eq: async () => { queried = true; return { data: [], error: null }; } }) }) };
-  const source = readFileSync('supabase/functions/external-assignments/index.ts', 'utf8').replace(/^import .*\n/, '');
+  const source = readFileSync('supabase/functions/external-assignments/index.ts', 'utf8').replace(/^import .*\n/gm, '');
   const js = transformSync(source, { loader: 'ts', target: 'es2022' }).code;
-  vm.runInNewContext(js, { createClient: (_url: string, key: string) => key === 'service' ? service : authClient, Deno: { env: { get: (key: string) => key === 'SUPABASE_SERVICE_ROLE_KEY' ? 'service' : 'anon' }, serve: (fn: any) => { handler = fn; } }, Response, Date });
+  vm.runInNewContext(js, { isLiveAdmin: (m: any) => m?.equidate_admin === true || m?.role === 'superadmin', createClient: (_url: string, key: string) => key === 'service' ? service : authClient, Deno: { env: { get: (key: string) => key === 'SUPABASE_SERVICE_ROLE_KEY' ? 'service' : 'anon' }, serve: (fn: any) => { handler = fn; } }, Response, Date });
   const result = await handler(new Request('https://example.test', { method: 'POST', body: JSON.stringify(body) }));
   return { status: result.status, updates, deleted, queried };
 }

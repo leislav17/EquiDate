@@ -303,3 +303,47 @@ test('a DR cutoff can preview every eligible entry before anyone is picked using
   assert.deepEqual(view.doubleRoundCandidates.map(row=>[row.key,row.first.faults]),[['over-time',8],['knockdown',4],['slow',0],['fast',0]]);
   assert.equal(view.secondRoundOrder.length,0);
 });
+
+test('second-stage panels can show the stored first round with time faults and outcomes', () => {
+  const rows=[shot('ready',4,72.13,{qualified:true},[0,41]),shot('unknown',0,null,{mark:null}),shot('retired',0,null)];
+  for (const name of ['1,45 m · DR','1,45 m · 1D']) {
+    const view=liveStandings({name},rows,[{entry_key:'retired',part:1,status:'retired',known_faults:4}],{1:{sharedAllowed:72}});
+    assert.deepEqual(view.firstScores.get('ready'),{faults:5,seconds:72.13});
+    assert.deepEqual(view.firstScores.get('unknown'),{faults:null,seconds:null});
+    assert.deepEqual(view.firstScores.get('retired'),{faults:4,seconds:null,status:'retired'});
+  }
+});
+
+test('DR Solo faltas preserves the first entry order and gives equal totals equal places', () => {
+  const rows=[
+    shot('p:8',0,68,{qualified:true},[0,40]),
+    shot('p:2',0,51,{qualified:true},[0,32]),
+    shot('p:5',4,52,{qualified:true},[0,31]),
+    shot('p:3',0,54,{qualified:true},[4,33]),
+    shot('p:7',8,44),
+    shot('p:1',8,53),
+  ];
+  const view=liveStandings({name:'1,40 m · DR'},rows,[],{doubleRoundMode:'faults_only'},{rankDoubleRound:true});
+  assert.deepEqual(view.secondRoundOrder.map(x=>x.key),['p:8','p:2','p:5','p:3']);
+  assert.deepEqual(view.groups[0].ranked.map(x=>[x.key,x.rank]),[['p:8',1],['p:2',1],['p:5',3],['p:3',3]]);
+  assert.deepEqual(view.groups[0].initial.map(x=>[x.key,x.rank]),[['p:7',5],['p:1',5]]);
+  const standard=liveStandings({name:'1,40 m · DR'},rows,[],{},{rankDoubleRound:true});
+  assert.deepEqual(standard.secondRoundOrder.map(x=>x.key),['p:5','p:8','p:3','p:2']);
+  assert.deepEqual(standard.groups[0].ranked.map(x=>[x.key,x.rank]),[['p:2',1],['p:8',2],['p:5',3],['p:3',4]]);
+});
+
+test('NSP has no place or marks and counts as a completed stage, including R2', () => {
+  const rows = [shot('p:1',0,60,{qualified:true},[0,35]),shot('p:2',0,52,{qualified:true}),shot('p:3',0,0,{mark:null})];
+  const outcomes:LiveOutcome[]=[
+    {entry_key:'p:3',part:1,status:'no_show',known_faults:null},
+    {entry_key:'p:2',part:2,status:'no_show',known_faults:null},
+  ];
+  const results=liveStandings({name:'DR'},rows,outcomes,{},{rankDoubleRound:true});
+  assert.equal(results.secondRoundStarted,true);
+  assert.deepEqual(results.secondRoundWaiting,[]);
+  assert.deepEqual(results.groups[0].ranked.map(row=>[row.key,row.rank]),[['p:1',1]]);
+  assert.deepEqual(results.groups[0].terminal.map(row=>[row.key,row.rank]),[['p:2',undefined],['p:3',undefined]]);
+  const direct=liveStandings({name:'TD'},rows,outcomes.filter(row=>row.part===1),{});
+  assert.equal(direct.groups[0].terminal[0].rank,undefined);
+  assert.deepEqual(direct.groups[0].terminal[0].first,{faults:null,seconds:null,status:'no_show'});
+});

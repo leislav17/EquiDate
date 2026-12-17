@@ -2,7 +2,7 @@ export type TimeGroup = 'shared' | 'school' | 'third';
 export type Part = '1' | '2';
 export type TimeField = 'knockdownSeconds' | 'distance' | 'sharedAllowed' | 'sharedOptimal' | 'schoolAllowed' | 'thirdAllowed' | 'schoolOptimal' | 'thirdOptimal';
 export type PartTimes = Partial<Record<TimeField, number>>;
-export type LiveTimeLimits = Partial<Record<Part, PartTimes>>;
+export type LiveTimeLimits = Partial<Record<Part, PartTimes>> & { doubleRoundMode?: 'faults_only' };
 
 export function liveClassHeight(name?: string, description?: string): number | undefined {
   const text = [name, description].filter(Boolean).join(' ');

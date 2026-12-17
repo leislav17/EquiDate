@@ -25,6 +25,7 @@
 .obs-order-category svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
 .obs-order-category .obs-order-text{display:flex;justify-content:center;padding:0.22cqw 0.9cqw;}
 .obs-order-club{min-width:0;font-size:1.8cqw;font-weight:800;margin-right:2cqw;}
+.obs-order-marks{font-variant-numeric:tabular-nums;text-align:right;}
 .obs-order-text{display:block;min-width:0;overflow:hidden;text-transform:uppercase;}
 .obs-order-text>span{display:inline-block;width:max-content;white-space:nowrap;transform:scale(var(--order-fit,1));transform-origin:center left;}
 .obs-order-category .obs-order-text>span{flex:none;transform-origin:center center;}

@@ -13,10 +13,12 @@ type Props = {
   firstLabel: string;
   secondLabel?: string;
   tableC?: boolean;
+  doubleRound?: boolean;
+  doubleRoundLocked?: boolean;
   onLimitsChange?: (classId: string, limits: LiveTimeLimits) => void;
 };
 
-export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, categories, firstLabel, secondLabel, tableC = false, onLimitsChange }: Props) {
+export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, categories, firstLabel, secondLabel, tableC = false, doubleRound=false, doubleRoundLocked=false, onLimitsChange }: Props) {
   const [saved, setSaved] = useState<LiveTimeLimits | null>(null);
   const [draft, setDraft] = useState<LiveTimeLimits>({});
   const [error, setError] = useState('');
@@ -56,9 +58,12 @@ export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, cat
     setMessage('');
   };
 
-  const save = async () => {
-    if (!saved || saving) return;
-    const isCorrection = tableC ? saved[1]?.knockdownSeconds != null && saved[1]?.knockdownSeconds !== draft[1]?.knockdownSeconds : parts.some(([part]) => {
+  const save = async (mode?: "faults_time" | "faults_only") => {
+    if (!saved || saving || (mode && doubleRoundLocked)) return;
+    const proposed = mode ? { ...saved } : draft;
+    if (mode==='faults_only') proposed.doubleRoundMode='faults_only';
+    if (mode==='faults_time') delete proposed.doubleRoundMode;
+    const isCorrection = mode ? false : tableC ? saved[1]?.knockdownSeconds != null && saved[1]?.knockdownSeconds !== draft[1]?.knockdownSeconds : parts.some(([part]) => {
       const partHeight = part === '2' ? secondHeight ?? height : height;
       const before = resolvePartTimes(saved[part], partHeight);
       const after = resolvePartTimes(draft[part], partHeight);
@@ -72,9 +77,17 @@ export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, cat
     setMessage('');
     try {
       const { data, error } = await supabase.rpc('equidate_live_time_limits', {
-        target_event: eventId, target_class: classId, expected: saved, proposed: draft,
+        target_event: eventId, target_class: classId, expected: saved, proposed,
       });
       if (error) {
+        if (mode && error.code === '55000') {
+          setError('La modalidad ya no se puede cambiar: el segundo recorrido fue confirmado o la prueba terminó.');
+          return;
+        }
+        if (mode && error.code === '22023') {
+          setError('Este entorno todavía no admite guardar la modalidad de doble recorrido.');
+          return;
+        }
         if (error.code === '40001') {
           setError('Otra sesión cambió los tiempos. Volvé a cargarlos para revisar los valores actuales.');
           return;
@@ -82,22 +95,42 @@ export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, cat
         throw error;
       }
       setSaved(data);
-      setDraft(data);
+      if (mode) setDraft(current=>{
+        const next={...current};
+        if (data?.doubleRoundMode==='faults_only') next.doubleRoundMode='faults_only';
+        else delete next.doubleRoundMode;
+        return next;
+      });
+      else setDraft(data);
       onLimitsChange?.(classId, data ?? {});
-      setMessage(tableC ? 'Penalización guardada. Se actualizaron los tiempos de Tabla C.' : 'Tiempos guardados. Se actualizaron las faltas por tiempo.');
+      setMessage(mode ? 'Modalidad del doble recorrido guardada.' : tableC ? 'Penalización guardada. Se actualizaron los tiempos de Tabla C.' : 'Tiempos guardados. Se actualizaron las faltas por tiempo.');
     } catch {
-      setError('No se pudieron guardar los tiempos. Volvé a intentar.');
+      setError(mode ? 'No se pudo guardar la modalidad. Volvé a intentar.' : 'No se pudieron guardar los tiempos. Volvé a intentar.');
     } finally {
       setSaving(false);
     }
   };
 
-  return (
+  return (<>
+    {doubleRound && <div className="mb-4 rounded-lg border border-neutral-200 p-3">
+      <label className="block text-sm font-bold text-[#123E59]">Modalidad del doble recorrido
+        <select value={saved?.doubleRoundMode ?? 'faults_time'} disabled={!saved || saving || doubleRoundLocked}
+          className="mt-1 block min-h-10 max-w-full rounded-lg border border-neutral-300 bg-white px-2 text-sm"
+          onChange={e=>void save(e.target.value==='faults_only'?'faults_only':'faults_time')}>
+          <option value="faults_time">Faltas y tiempo</option>
+          <option value="faults_only">Solo faltas</option>
+        </select>
+      </label>
+      <p className="mt-1 text-xs text-neutral-600">{doubleRoundLocked ? 'La modalidad se elige antes de confirmar el segundo recorrido.' : 'En Solo faltas, el tiempo no desempata y los clasificados entran en el orden del primer recorrido.'}</p>
+      {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+      {error && <button type="button" className="mt-2 text-sm underline" onClick={()=>setReload(value=>value+1)}>Volver a cargar</button>}
+      {message && <p role="status" className="mt-2 text-sm">{message}</p>}
+    </div>}
     <details className="mb-4 rounded-lg border border-neutral-200 p-3">
       <summary className="cursor-pointer font-bold text-[#123E59]">{tableC ? 'Penalización por derribo' : 'Tiempo acordado'}</summary>
-      {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
-      {error && <button type="button" className="mt-2 text-sm underline" onClick={() => setReload(value => value + 1)}>Volver a cargar tiempos</button>}
-      {message && <p role="status" className="mt-2 text-sm">{message}</p>}
+      {!doubleRound && error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+      {!doubleRound && error && <button type="button" className="mt-2 text-sm underline" onClick={() => setReload(value => value + 1)}>Volver a cargar tiempos</button>}
+      {!doubleRound && message && <p role="status" className="mt-2 text-sm">{message}</p>}
       {saved && (
         <form className="mt-3 space-y-3" onSubmit={event => { event.preventDefault(); void save(); }}>
           {tableC ? <label className="block text-sm font-semibold">Segundos por derribo
@@ -147,5 +180,5 @@ export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, cat
         </form>
       )}
     </details>
-  );
+  </>);
 }

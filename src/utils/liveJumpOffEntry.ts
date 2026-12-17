@@ -1,3 +1,5 @@
+import { liveEntryMatches } from "./liveEntryPosition.ts";
+
 type Pair = { rider: string; horse: string };
 type SavedMark = { obstacle_faults: number | null; time_seconds: number | null; phase2_faults: number | null; phase2_seconds: number | null };
 type JumpOffClass = {
@@ -49,4 +51,17 @@ export function parseJumpOffMark(faults: string, seconds: string) {
   return /^\d+$/.test(f) && Number(f) <= 999 && /^\d+(?:\.\d{1,2})?$/.test(s) && Number(s) <= 9999999
     ? { faults: Number(f), seconds: Number(s) }
     : null;
+}
+
+/** Number from the full second-round order, never the filtered row index. */
+export function liveSecondStageRows(rows: JumpOffEntry[], query: string, doubleRound: boolean) {
+  return rows.map((row, index) => {
+    const roundNumber = doubleRound ? index + 1 : undefined;
+    return {
+      row,
+      roundNumber,
+      matches: liveEntryMatches(query, row.rider, row.horse, row.label ?? '')
+        || (roundNumber !== undefined && liveEntryMatches(query, '', '', String(roundNumber))),
+    };
+  });
 }

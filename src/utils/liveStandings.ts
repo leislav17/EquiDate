@@ -4,7 +4,7 @@ import { mergeSecondRoundOrder } from './liveOrder.ts';
 import { liveParts } from './livePhases.ts';
 import { liveClassHeight, resolvePartTimes, timeGroup, totalLiveFaults, tableCAdjustedTime, tableCKnockdownSeconds, type LiveTimeLimits } from './liveTimeLimits.ts';
 
-export const liveStatusLabels = { pending: 'Pendiente', retired: 'RET', eliminated: 'ELIM' } as const;
+export const liveStatusLabels = { pending: 'Pendiente', retired: 'RET', eliminated: 'ELIM', no_show: 'NSP' } as const;
 export type LiveStatus = keyof typeof liveStatusLabels;
 export type LiveOutcome = { entry_key: string; part: 1 | 2; status: LiveStatus; known_faults: number | null; recorded_order?: number };
 export type StandingsEntry = {
@@ -14,6 +14,7 @@ export type StandingsEntry = {
 type Rules = { catalog?: ClassCatalog | null; liveFormat?: string | null; name?: string; description?: string };
 export type LiveScore = { faults: number | null; seconds: number | null; status?: LiveStatus };
 type Row = StandingsEntry & { first: LiveScore; second: LiveScore; rank?: number; reason?: string };
+export const isTerminalLiveStatus = (status?: LiveStatus | '') => status === 'retired' || status === 'eliminated' || status === 'no_show';
 const complete = (score: LiveScore) => !score.status && score.faults != null && score.seconds != null;
 const attempted = (score: LiveScore) => !!score.status || score.faults != null || score.seconds != null;
 const clean = (v: string | undefined) => v?.trim() || '';
@@ -40,6 +41,8 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   const { jumpOff, qualifiedSecond, twoPhases, specialPhases: isSpecialPhases,
     regularPhases: isRegularPhases, tableC, firstTimeOptional } = liveParts(rules);
   const doubleRound = qualifiedSecond && !jumpOff;
+  const faultsOnly = doubleRound && limits.doubleRoundMode === 'faults_only';
+  const compareFirst = (a: Row, b: Row) => a.first.faults! - b.first.faults! || (faultsOnly ? 0 : a.first.seconds! - b.first.seconds!);
   const publicDoubleRound = doubleRound && rankDoubleRound;
   const behavior = rules.catalog?.definition.behavior;
   const knockdownSeconds = tableC ? tableCKnockdownSeconds(limits) : null;
@@ -114,24 +117,25 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     const total = totalLiveFaults(faults, seconds, times[`${timeGroup(timingCategory(row), partHeight)}Allowed`]);
     return { faults: total === '' ? null : total, seconds: seconds == null ? null : Number(seconds) };
   };
+  const firstScores = new Map(entries.map(entry => [entry.key, score(entry, 1)]));
   const firstRoundComplete = doubleRound && entries.length > 0 && entries.every(entry => {
     if (entry.absent) return true;
-    const first = score(entry, 1);
-    return complete(first) || first.status === 'retired' || first.status === 'eliminated';
+    const first = firstScores.get(entry.key)!;
+    return complete(first) || isTerminalLiveStatus(first.status);
   });
   const pending: Row[] = [];
   const terminal = new Map<string, { label: string; entries: { row: Row; order: number }[] }>();
   const groups = new Map<string, { label: string; rows: Row[] }>();
   for (const entry of entries) {
     if (entry.absent) continue;
-    const first = score(entry, 1), second = score(entry, 2);
+    const first = firstScores.get(entry.key)!, second = score(entry, 2);
     const label = category(entry);
     const row: Row = { ...entry, category: label, first, second };
     if (!attempted(first) && !attempted(second)) {
       pending.push({ ...row, reason: 'Sin resultado' });
       continue;
     }
-    const terminalPart = (publicDoubleRound && !firstRoundComplete ? [first] : [first, second]).findIndex(s => s.status === 'retired' || s.status === 'eliminated');
+    const terminalPart = (publicDoubleRound && !firstRoundComplete ? [first] : [first, second]).findIndex(s => isTerminalLiveStatus(s.status));
     if (terminalPart !== -1) {
       const key = categoryKey(label) || label;
       const group = terminal.get(key) ?? { label, entries: [] };
@@ -160,33 +164,41 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   // Sort on the same first-round totals shown publicly (including any time faults).
   const doubleRoundCandidates = doubleRound ? entries.flatMap<Row>(entry => {
     if (entry.absent) return [];
-    const first = score(entry, 1);
+    const first = firstScores.get(entry.key)!;
     if (!complete(first)) return [];
     return [{ ...entry, category: category(entry), first, second: score(entry, 2) }];
-  }).sort((a, b) => b.first.faults! - a.first.faults! || b.first.seconds! - a.first.seconds!) : [];
-  const secondRoundOrder=mergeSecondRoundOrder(doubleRoundCandidates.filter(row=>row.qualified),doubleRoundOrder);
-  const hasSecondResult = (row: Row) => complete(row.second) || row.second.status === 'retired' || row.second.status === 'eliminated';
+  }).sort((a, b) => compareFirst(b, a)) : [];
+  const entryOrder = new Map(entries.map((entry,index)=>[entry.key,index]));
+  const qualifiers = doubleRoundCandidates.filter(row=>row.qualified);
+  if (faultsOnly) qualifiers.sort((a,b)=>entryOrder.get(a.key)!-entryOrder.get(b.key)!);
+  const secondRoundOrder=mergeSecondRoundOrder(qualifiers,doubleRoundOrder);
+  const hasSecondResult = (row: Row) => complete(row.second) || isTerminalLiveStatus(row.second.status);
   const secondRoundPublished = firstRoundComplete && secondRoundOrder.length > 0;
   const secondRoundStarted = publicDoubleRound && secondRoundPublished && secondRoundOrder.some(hasSecondResult);
   const secondRoundWaiting = secondRoundStarted ? secondRoundOrder.filter(row=>!hasSecondResult(row)) : [];
-  return { labels, tableC, knockdownSeconds, doubleRoundCandidates, secondRoundOrder, secondRoundPublished, secondRoundStarted, secondRoundWaiting, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || isRegularPhases || jumpOff || againstClock || publicDoubleRound || tableC, pending, groups: [...groups].map(([key, {label, rows}]) => {
+  return { labels, firstScores, tableC, knockdownSeconds, doubleRoundCandidates, secondRoundOrder, secondRoundPublished, secondRoundStarted, secondRoundWaiting, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || isRegularPhases || jumpOff || againstClock || publicDoubleRound || tableC, pending, groups: [...groups].map(([key, {label, rows}]) => {
     const selected = entries.filter(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label));
     const jumping = jumpOff && selected.some(row => attempted(score(row, 2)));
     const eligible = rows.filter(row => isTod ? row.first.faults != null : firstComplete(row.first));
-    const lastRows = (count: number) => (terminal.get(key)?.entries ?? []).sort((a,b) => a.order-b.order)
-      .map(({row}, i) => label && (jumpOff || againstClock) ? { ...row, rank: count + i + 1 } : row);
+    const lastRows = (count: number) => {
+      let rank=count;
+      return (terminal.get(key)?.entries ?? []).sort((a,b) => a.order-b.order).map(({row})=>
+        label && (jumpOff || againstClock) && row.first.status!=='no_show' && row.second.status!=='no_show'
+          ? { ...row, rank: ++rank } : row);
+    };
     if (publicDoubleRound) {
       const terminalRows = lastRows(eligible.length).map(row=>({...row,rank:undefined}));
       if (!secondRoundStarted) {
         const firstOnly = eligible.filter(row=>!secondRoundPublished || !row.qualified);
-        const ranked = [...firstOnly].sort((a,b)=>a.first.faults!-b.first.faults! || a.first.seconds!-b.first.seconds!);
+        const ranked = [...firstOnly].sort(compareFirst);
         return { label: label || 'Sin categoría', jumping: false, ranked,
           waiting: [], initial: [], terminal: terminalRows };
       }
       const finalists = secondRoundOrder.filter(row=>categoryKey(row.category ?? '')===key);
-      const ranked = label ? rankBy(finalists.filter(row=>complete(row.second)), compareSpecialPhases) : [];
+      const ranked = label ? rankBy(finalists.filter(row=>complete(row.second)), faultsOnly
+        ? (a,b)=>(a.first.faults!+a.second.faults!)-(b.first.faults!+b.second.faults!) : compareSpecialPhases) : [];
       // Reserve all qualifying places even before every finalist has a second result.
-      const initial = sortAndRank(eligible.filter(row=>!row.qualified), 'first', selected.length);
+      const initial = rankBy(eligible.filter(row=>!row.qualified), compareFirst, selected.length);
       return { label: label || 'Sin categoría', jumping: false, ranked, waiting: [], initial, terminal: terminalRows };
     }
     if (jumpOff) {

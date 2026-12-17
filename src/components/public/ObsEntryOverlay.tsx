@@ -1,3 +1,4 @@
+import { frontendEnvironment } from '../../lib/frontendEnvironment';
 import { useCompetitionLabels } from '../CompetitionLabels';
 import { compactCategoryList } from '../../utils/displayCatalog';
 import { withContestObsLogos, normalizeObsEventLogos, type ObsEventLogos } from '../../utils/obsEventLogos';
@@ -12,7 +13,6 @@ import { isLiveTrackState, liveTrackStateLabel, type LiveTrackState } from '../.
 import './obsEntry.css';
 
 type View = { status:'loading'|'hidden'|'error' } | { status:'visible'; name:string; category:string; trackState?:LiveTrackState; pair:(ObsEntryPair & { key:string }) | null };
-const TEST_PROJECT='https://slophgtrynlfesjonbzf.supabase.co';
 const examples:ObsEntryPair[]=[
   {rider:'Lucía Vulcano',horse:'La Corina Maximus',category:'Tercera'},
   {rider:'Martina del Valle Rodríguez de los Santos',horse:'Solaguayre Amanecer de la Escondida',category:'3MN'},
@@ -68,7 +68,7 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
   const reducedMotion=useReducedMotion();
   const [legacyOpts]=useState(()=>readObsEntryOptions(new URLSearchParams(window.location.search)));
   const [opts,setOpts]=useState(()=>withContestObsLogos(legacyOpts,normalizeObsEventLogos(null)));
-  const canDemo=preview && import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/,'')===TEST_PROJECT;
+  const canDemo=preview && frontendEnvironment() === 'test';
   const [demo,setDemo]=useState<number|null>(()=>canDemo&&new URLSearchParams(window.location.search).has('simular')?0:null);
   const [demoTrack,setDemoTrack]=useState<LiveTrackState>('active');
   const simulating=demo!==null;

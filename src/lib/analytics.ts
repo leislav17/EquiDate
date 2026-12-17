@@ -1,3 +1,5 @@
+import { frontendEnvironment } from './frontendEnvironment.ts';
+
 export const GA_ID = 'G-1XF2L5PCZH';
 
 export interface AnalyticsWindow {
@@ -28,5 +30,5 @@ export function trackPage(location: string) {
     script.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
     document.head.appendChild(script);
   }
-  track(location, import.meta.env.VITE_SUPABASE_URL?.includes('slophgtrynlfesjonbzf') ? 'test' : 'production');
+  track(location, frontendEnvironment());
 }

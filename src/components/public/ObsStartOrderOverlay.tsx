@@ -45,7 +45,7 @@ function OrderText({text,className=''}:{text:string;className?:string}) {
   </span>;
 }
 
-function OrderHeading({eventName,title,headingText,logo,demo}:{eventName:string;title:string;headingText:string;logo:OrderLogo|null;demo:boolean}) {
+function OrderHeading({eventName,title,headingText,subtitle,logo,demo}:{eventName:string;title:string;headingText:string;subtitle?:string;logo:OrderLogo|null;demo:boolean}) {
   const heading=useRef<HTMLElement>(null);
   const [logoSize,setLogoSize]=useState<{url:string;aspect:number}|null>(null);
   const box=obsOrderLogoBox(logoSize && logoSize.url===logo?.url ? logoSize.aspect : 1.25);
@@ -67,7 +67,7 @@ function OrderHeading({eventName,title,headingText,logo,demo}:{eventName:string;
     for(const line of lines){observer.observe(line);observer.observe(line.parentElement!);}
     fit();
     return ()=>observer.disconnect();
-  },[eventName,title,headingText]);
+  },[eventName,title,headingText,subtitle]);
   return <header ref={heading} className="obs-order-heading" style={style}>
     <div className="obs-order-event">
       <div className="obs-order-heading-slot"><span className="obs-order-heading-copy">{eventName}</span></div>
@@ -78,7 +78,10 @@ function OrderHeading({eventName,title,headingText,logo,demo}:{eventName:string;
         if(currentTarget.naturalHeight) setLogoSize({url:logo.url,aspect:currentTarget.naturalWidth/currentTarget.naturalHeight});
       }}/>:<span>LOGO</span>}
     </div>}
-    <h1 className="obs-order-heading-slot"><span className="obs-order-heading-copy">{headingText}</span></h1>
+    <h1 className="obs-order-heading-slot">
+      <span className="obs-order-heading-copy">{headingText}</span>
+      {subtitle && <span className="obs-order-heading-copy obs-order-heading-note">{subtitle}</span>}
+    </h1>
   </header>;
 }
 
@@ -94,7 +97,7 @@ async function resolveLogo(eventId:string,choice:string,signal:AbortSignal):Prom
 async function readFullResults(classId: string, signal: AbortSignal): Promise<{ entries: ObsFullRow[]; heading: string } | null> {
   const live = await readLive(classId, signal, 'finished-live');
   if (live.status === 'error') throw new Error('No se pudieron consultar los resultados.');
-  return live.status === 'live' ? { entries: obsFinishedLiveRows(live.data), heading: 'Resultados provisorios' } : null;
+  return live.status === 'live' ? { entries: obsFinishedLiveRows(live.data), heading: 'Resultados' } : null;
 }
 
 export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: { classId: string | null; preview: boolean; fullResults?: boolean }) {
@@ -148,7 +151,7 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
     return ()=>{active=false;controller?.abort();clearTimeout(timer);};
   },[classId,demo,fullResults]);
 
-  const shown:State=demo?{status:'ready',entries:fullResults ? demoEntries.map(row=>({...row,place:obsResultPlace(row.position)})) : demoEntries,heading:fullResults?'Resultados provisorios':'Orden de ingreso',title:'1,00 m · 1D · FINAL',eventName:'COPA CAE',logo:null}:state;
+  const shown:State=demo?{status:'ready',entries:fullResults ? demoEntries.map(row=>({...row,place:obsResultPlace(row.position)})) : demoEntries,heading:fullResults?'Resultados':'Orden de ingreso',title:'1,00 m · 1D · FINAL',eventName:'COPA CAE',logo:null}:state;
   const entries=shown.status==='ready'?shown.entries:[];
   const pageCount=Math.ceil(entries.length/OBS_START_PAGE_SIZE);
   const {list,current}=useObsRotation<HTMLOListElement>(pageCount,nextPage,false,OBS_START_PAGE_MS);
@@ -159,10 +162,11 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
       : fullResults?'Los resultados cargados en vivo se muestran al marcar la prueba como terminada, si el vivo está compartido.':'Todavía no hay un orden de ingreso publicado para esta prueba.'}
   </p>:null;
 
+  const subtitle=fullResults?'(no oficiales)':undefined;
   return <div className={`obs-order-stage ${preview?'obs-order-preview':''}`}>
     {preview&&pageCount>1&&<button type="button" onClick={()=>setNextPage(page=>page+1)} className="obs-order-next">Siguientes {OBS_START_PAGE_SIZE}</button>}
-    <main aria-label={shown.heading} className="obs-order-board" style={pageLayout}>
-      <OrderHeading eventName={shown.eventName} title={shown.title} headingText={shown.heading} logo={shown.logo} demo={demo}/>
+    <main aria-label={subtitle ? shown.heading+' '+subtitle : shown.heading} className="obs-order-board" style={pageLayout}>
+      <OrderHeading eventName={shown.eventName} title={shown.title} headingText={shown.heading} subtitle={subtitle} logo={shown.logo} demo={demo}/>
       <div className="obs-order-clip">
         <ol ref={list} className="obs-order-list">
           {obsStartPage(entries,current).map(row=><li key={row.position} className="obs-order-row">

@@ -10,6 +10,7 @@
 .obs-order-logo img{width:100%;height:100%;object-fit:contain;}
 .obs-order-heading h1{grid-column:3;display:flex;flex-direction:column;align-items:flex-end;font-weight:900;}
 .obs-order-heading h1 .obs-order-heading-copy{transform-origin:right center;}
+.obs-order-heading-note{font-size:1.4cqw;font-weight:400;line-height:1.2;text-transform:none;color:#d3dce4;}
 .obs-order-heading h1::after{content:"";display:block;height:0.6cqw;margin-top:0.6cqw;margin-left:auto;width:69%;background:#a61e4d;}
 /* Keep the centered board the height of one full page; a short page leaves transparent space below. */
 .obs-order-clip{overflow:hidden;min-block-size:calc(var(--obs-order-page-size)*var(--obs-order-row-height) + (var(--obs-order-page-size) - 1)*var(--obs-order-row-gap));}

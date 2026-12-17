@@ -10,6 +10,9 @@ export default defineConfig(() => {
   const shareOrigin = new URL(siteUrl || 'https://equidate.com.ar').origin;
 
   return {
+    define: {
+      'import.meta.env.VITE_NETLIFY_CONTEXT': JSON.stringify(process.env.CONTEXT || ''),
+    },
     plugins: [
       react(),
       tailwindcss(),

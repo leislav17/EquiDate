@@ -7,7 +7,7 @@ test('recognized rider categories have a consistent name and small-screen label'
  for(const [raw,name,short] of [
   ['3RA MY','Tercera Mayor','3RA MY'],['3MY','Tercera Mayor','3RA MY'],
   ['TER MEN','Tercera Menor','3RA MN'],['3 RA','Tercera','3RA'],
-  ['2DA','Segunda','2DA'],['1RA','Primera','1RA'],['AMA','Amateur','AMA'],
+  ['2DA','Segunda','2DA'],['1RA','Primera','1RA'],['AMA','Amateur','AMT'],['AMT','Amateur','AMT'],['Amateur','Amateur','AMT'],
   ['ESC. MN','Escuela Menor','ESC MN'],['INIC. MAY','Iniciados Mayor','INIC MY'],
   ['INIC','Iniciados','INIC'],['Esc','Escuela','ESC'],
  ]) assert.deepEqual(labels.category(raw),{name,short},raw);

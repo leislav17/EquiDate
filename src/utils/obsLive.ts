@@ -17,6 +17,17 @@ export function obsSecondRoundPages<T>(rows: readonly T[], jumpOff: boolean): T[
   const size=jumpOff?OBS_JUMP_OFF_PAGE_SIZE:OBS_DOUBLE_ROUND_PAGE_SIZE;
   return Array.from({length:Math.ceil(rows.length/size)},(_,i)=>rows.slice(i*size,(i+1)*size));
 }
+/** Keep each jump-off category together, without changing entry order within it. */
+export function obsJumpOffCategoryPages<T extends {category: string}>(rows: readonly T[]): T[][] {
+  const groups = new Map<string,T[]>();
+  for (const row of rows) {
+    const key = categoryKey(row.category);
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+  return [...groups.values()].flatMap(group => obsSecondRoundPages(group, true));
+}
 export const OBS_JUMP_OFF_PAGE_MS = 6000;
 const classIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -137,13 +148,13 @@ export function obsDisplay(data: ObsData) {
   return [...categories.values()].sort((a, b) => a.label.localeCompare(b.label, 'es-AR', { numeric: true }));
 }
 
-export const OBS_CLASSIFICATION_PAGE_SIZE = 5;
+export const OBS_CLASSIFICATION_PAGE_SIZE = 4;
 
 export function obsShowsClassification(data: ObsData) {
   return !!data.finishedAt && Object.values(data.qualificationLimits ?? {}).some(count => count > 0);
 }
 
-export function obsClassificationPages(data: ObsData): {label: string; leaders: TopRow[]}[] {
+export function obsClassificationPages(data: ObsData): {label: string; leaders: TopRow[]}[][] {
   if (!obsShowsClassification(data)) return [];
   const { jumpOff, qualifiedSecond, regularPhases, specialPhases } = liveParts(data.entry);
   const doubleRound = qualifiedSecond && !jumpOff;
@@ -151,7 +162,9 @@ export function obsClassificationPages(data: ObsData): {label: string; leaders: 
     rankOptimal: true, rankDoubleRound: doubleRound, doubleRoundOrder: data.doubleRoundOrder ?? undefined,
   });
   const qualified = liveQualifiedKeys(standings.groups, data.qualificationLimits ?? {});
-  return [...standings.groups].sort((a, b) => a.label.localeCompare(b.label, 'es-AR', { numeric: true })).flatMap(group => {
+  const pages: {label: string; leaders: TopRow[]}[][] = [];
+  let remaining = 0;
+  for (const group of [...standings.groups].sort((a, b) => a.label.localeCompare(b.label, 'es-AR', { numeric: true }))) {
     const rows = [...group.ranked.map(row => ({row, initial: false})), ...group.initial.map(row => ({row, initial: true}))];
     const leaders = rows.flatMap(({row, initial}): TopRow[] => {
       if (!qualified.has(row.key) || row.rank == null) return [];
@@ -167,8 +180,17 @@ export function obsClassificationPages(data: ObsData): {label: string; leaders: 
       return [{key: row.key, rider: row.rider, horse: row.horse, rank: row.rank, faults, seconds: score.seconds, stage,
         ...(standings.tableC ? {timeOnly: true} : {})}];
     }).sort((a,b) => a.rank-b.rank);
-    return Array.from({length: Math.ceil(leaders.length / OBS_CLASSIFICATION_PAGE_SIZE)}, (_, page) => ({
-      label: group.label, leaders: leaders.slice(page * OBS_CLASSIFICATION_PAGE_SIZE, (page + 1) * OBS_CLASSIFICATION_PAGE_SIZE),
-    }));
-  });
+    // Fill the free slots with the next category without changing the original ranks.
+    for (let start = 0; start < leaders.length;) {
+      if (remaining === 0) {
+        pages.push([]);
+        remaining = OBS_CLASSIFICATION_PAGE_SIZE;
+      }
+      const part = leaders.slice(start, start + remaining);
+      pages[pages.length - 1].push({ label: group.label, leaders: part });
+      start += part.length;
+      remaining -= part.length;
+    }
+  }
+  return pages;
 }

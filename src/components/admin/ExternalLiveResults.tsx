@@ -404,7 +404,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     {loading ? <p>Cargando pruebas…</p> : <>
       <label className="block text-sm font-bold max-w-xl">Prueba<select className={input+' mt-1 max-w-full'} value={classId} disabled={trackBusy} onChange={e=>changeClass(e.target.value)}><option value="">Elegí una prueba</option>{classes.map(c=><option key={c.id} value={c.id}>{c.event_date.split('-').reverse().join('/')} · Prueba {c.number} — {c.name}</option>)}</select></label>
       {chosen && <details key={chosen.id + ':obs'} className="group/obs-panel rounded-xl border border-neutral-200 bg-white">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2 font-bold text-[#123E59] [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2 font-bold text-[#A61E4D] [&::-webkit-details-marker]:hidden">
           Transmisión para OBS
           <ChevronDown size={18} aria-hidden="true" className="shrink-0 transition-transform group-open/obs-panel:rotate-180" />
         </summary>

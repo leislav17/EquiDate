@@ -1,6 +1,6 @@
 import { liveStandings, liveStatusLabels } from './liveStandings.ts';
 import { standingsEntriesForObs, type ObsData } from './obsLive.ts';
-import { obsStartRows, type ObsStartRow } from './obsStartOrder.ts';
+import type { ObsStartRow } from './obsStartOrder.ts';
 
 export type ObsFullRow = ObsStartRow & { place: string };
 
@@ -9,12 +9,6 @@ export function obsResultPlace(value: unknown): string {
   const text = String(value).trim();
   const ordinal = text.match(/^([1-9]\d*)\s*(?:\.?[°ºª.]|\.?(?:er|ro|do|to))?$/i);
   return ordinal ? ordinal[1] + '°' : !text || /^[-–—]+$/.test(text) ? '–' : text;
-}
-
-export function obsOfficialRows(value: unknown): ObsFullRow[] {
-  if (!Array.isArray(value)) return [];
-  const ranks = new Map(value.filter(row => row && typeof row === 'object').map(row => [row.position, row.rank]));
-  return obsStartRows(value).map(row => ({ ...row, place: obsResultPlace(ranks.get(row.position)) }));
 }
 
 export function obsFinishedLiveRows(data: ObsData): ObsFullRow[] {

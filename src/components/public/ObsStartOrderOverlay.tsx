@@ -5,10 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { isObsEntryLogo, OBS_LOGO_BUCKET, obsUploadedLogoFilename, obsUploadedLogoName, obsUploadedLogoPath } from '../../utils/obsEntry';
 import { OBS_START_PAGE_MS, OBS_START_PAGE_SIZE, obsOrderLogoBox, obsStartPage, obsStartRows, type ObsStartRow } from '../../utils/obsStartOrder';
-import { obsFinishedLiveRows, obsOfficialRows, obsResultPlace, type ObsFullRow } from '../../utils/obsFullResults';
-import { projectPublishedRosterNames, type RosterPublicationProjection } from '../../utils/rosterPublication';
-import type { ResultEntry } from '../../utils/results';
-import { readLive } from './ObsLiveOverlay';
+import { obsFinishedLiveRows, obsResultPlace, type ObsFullRow } from '../../utils/obsFullResults';
+import { readLive } from '../../lib/obsLiveData';
 import { useObsRotation } from './useObsRotation';
 import './obsStartOrder.css';
 
@@ -94,20 +92,7 @@ async function resolveLogo(eventId:string,choice:string,signal:AbortSignal):Prom
 }
 
 async function readFullResults(classId: string, signal: AbortSignal): Promise<{ entries: ObsFullRow[]; heading: string } | null> {
-  const official = await supabase.from('result_lists').select('version:result_list_versions!result_lists_class_id_version_id_fkey(id,entries)')
-    .eq('class_id', classId).abortSignal(signal).maybeSingle();
-  if (official.error) throw official.error;
-  const joined = official.data?.version;
-  const version = (Array.isArray(joined) ? joined[0] : joined) as {id: string; entries: ResultEntry[]} | undefined;
-  if (version) {
-    const projection = await supabase.rpc('equidate_roster_display_names', {
-      start_versions: [], result_versions: [version.id],
-    }).abortSignal(signal);
-    const names = !projection.error ? (projection.data as RosterPublicationProjection | null)?.names ?? [] : [];
-    const [display] = projectPublishedRosterNames([version], names, 'result');
-    return { entries: obsOfficialRows(display.entries), heading: 'Resultados oficiales' };
-  }
-  const live = await readLive(classId, signal, true);
+  const live = await readLive(classId, signal, 'finished-live');
   if (live.status === 'error') throw new Error('No se pudieron consultar los resultados.');
   return live.status === 'live' ? { entries: obsFinishedLiveRows(live.data), heading: 'Resultados provisorios' } : null;
 }
@@ -170,7 +155,7 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
     {!classId?'Enlace de prueba inválido.':!isSupabaseConfigured()||shown.status==='error'
       ? fullResults?'No pudimos consultar los resultados.':'No pudimos consultar el orden de ingreso.'
       :shown.status==='loading' ? fullResults?'Consultando los resultados…':'Consultando el orden de ingreso…'
-      : fullResults?'Los resultados se muestran cuando termina la prueba y están publicados.':'Todavía no hay un orden de ingreso publicado para esta prueba.'}
+      : fullResults?'Los resultados cargados en vivo se muestran al marcar la prueba como terminada, si el vivo está compartido.':'Todavía no hay un orden de ingreso publicado para esta prueba.'}
   </p>:null;
 
   return <div className={`obs-order-stage ${preview?'obs-order-preview':''}`}>

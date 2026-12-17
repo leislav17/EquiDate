@@ -1,3 +1,4 @@
+import { frontendEnvironment } from '../../lib/frontendEnvironment';
 import { useCompetitionLabels } from '../CompetitionLabels';
 import { normalizeObsEventLogos, obsTableLogoSlot } from '../../utils/obsEventLogos';
 import { liveViewReader } from '../../lib/liveViewRevision';
@@ -22,7 +23,6 @@ const demoEntries=obsStartRows(Array.from({length:12},(_,i)=>({
   club:i===2?'Centro Ecuestre del Valle y Club Hípico de los Andes':['CAE','CHA','CHAM'][i%3],
 })));
 const pageLayout = { '--obs-order-page-size': OBS_START_PAGE_SIZE } as CSSProperties;
-const TEST_PROJECT='https://slophgtrynlfesjonbzf.supabase.co';
 
 function OrderText({text,className=''}:{text:string;className?:string}) {
   const cell=useRef<HTMLSpanElement>(null);
@@ -104,7 +104,7 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
   const labels=useCompetitionLabels();
   const [state, setState] = useState<State>({ status: 'loading' });
   const [nextPage, setNextPage] = useState(0);
-  const demo=!!classId&&preview&&import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/,'')===TEST_PROJECT&&new URLSearchParams(window.location.search).has('simular');
+  const demo=!!classId&&preview&&frontendEnvironment() === 'test'&&new URLSearchParams(window.location.search).has('simular');
   useEffect(() => {
     if (demo||!classId||!isSupabaseConfigured()) return;
     let active=true;

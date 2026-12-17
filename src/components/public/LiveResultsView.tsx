@@ -1,3 +1,4 @@
+import { PUBLIC_REFRESH_EVENT } from '../../utils/publicRefresh';
 import { LiveMetricHeading } from '../LiveMetricHeading';
 import { ClubCategoryLine, CompactLabel, useCompetitionLabels } from '../CompetitionLabels';
 import { ClassShareButton } from './ClassShareButton';
@@ -223,6 +224,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
     window.addEventListener('focus', resume);
     window.addEventListener('online', resume);
     window.addEventListener('pageshow', resume);
+    window.addEventListener(PUBLIC_REFRESH_EVENT, resume);
     void refresh();
     return () => {
       active = false;
@@ -232,6 +234,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
       window.removeEventListener('focus', resume);
       window.removeEventListener('online', resume);
       window.removeEventListener('pageshow', resume);
+      window.removeEventListener(PUBLIC_REFRESH_EVENT, resume);
     };
   }, [classId, qualifiedSecond, doubleRound]);
 

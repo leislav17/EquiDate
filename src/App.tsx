@@ -1,5 +1,5 @@
 import { CompetitionLabelsProvider } from './components/CompetitionLabels';
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { TransmissionPage } from './components/public/Transmission';
 import { EquestrianProvider, useEquestrian } from './context/EquestrianContext';
 import { Header } from './components/common/Header';
@@ -20,8 +20,9 @@ import { SponsorsPage } from './components/public/SponsorsPage';
 import { useNavigationScroll } from './hooks/useNavigationSession';
 import { trackPage } from './lib/analytics';
 import { disciplineLabels, listDiscipline } from './utils/disciplines';
-import { eventPath, resourceHash, resourceSuffix } from './utils/navigation';
+import { eventPath, isCatalogRoute, resourceHash, resourceSuffix } from './utils/navigation';
 import { resolveShareTitle } from './utils/shareMetadata';
+import { createPublicRefresh, PUBLIC_REFRESH_EVENT, watchPublicAppReturn } from './utils/publicRefresh';
 
 const AppContent: React.FC = () => {
   const {
@@ -40,12 +41,15 @@ const AppContent: React.FC = () => {
     logoutAdmin,
     isAuthLoading,
     isLoading,
+    isCatalogLoading,
     dataError,
     refreshError,
-    refreshData
+    refreshData: refreshVisibleData,
+    isBackendConnected
   } = useEquestrian();
 
   const hash = resourceHash(routeLocation);
+  const catalogPending = isCatalogRoute(routeLocation) ? isCatalogLoading : isLoading;
   const discipline = listDiscipline(routeLocation.pathname);
   const usefulInfo = routeLocation.pathname.replace(/\/+$/, '') === '/informacion-util';
   const usefulAdmin = routeLocation.pathname.replace(/\/+$/, '') === '/admin/informacion-util';
@@ -57,6 +61,34 @@ const AppContent: React.FC = () => {
   const resultsId = hash.startsWith('#results/') ? hash.slice(9) : null;
   const liveResultsId = hash.startsWith('#live-results/') ? hash.slice(14) : null;
 
+  const publicScreen = activeView === 'public' && !viewingDocumentId &&
+    !usefulInfo && !sponsorsPage && !riderSearch;
+  const [isUpdating, setIsUpdating] = useState(false);
+  const refreshOptions = useRef({ publicScreen, catalogPending, isBackendConnected, refreshVisibleData });
+  useEffect(() => {
+    refreshOptions.current = { publicScreen, catalogPending, isBackendConnected, refreshVisibleData };
+  }, [publicScreen, catalogPending, isBackendConnected, refreshVisibleData]);
+  const requestRefresh = useMemo(() => createPublicRefresh(
+    () => refreshOptions.current.refreshVisibleData(),
+    () => {
+      const current = refreshOptions.current;
+      return current.publicScreen && current.isBackendConnected && !current.catalogPending && !document.hidden;
+    },
+    () => window.dispatchEvent(new Event(PUBLIC_REFRESH_EVENT)),
+  ), []);
+  useEffect(() => {
+    if (!publicScreen) return;
+    return watchPublicAppReturn(document, window, () => { void requestRefresh(); }, () =>
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true);
+  }, [publicScreen, requestRefresh]);
+  const updatePublicScreen = () => {
+    const pending = requestRefresh(true);
+    if (!pending) return;
+    setIsUpdating(true);
+    void pending.then(() => setIsUpdating(false), () => setIsUpdating(false));
+  };
+
   const validResource = resultsId || startListId || liveResultsId ? classes.some(c => c.id === (resultsId || startListId || liveResultsId) && c.eventId === selectedEventId)
     : viewingDocumentId ? documents.some(d => d.id === viewingDocumentId && d.eventId === selectedEventId)
     : transmissionId ? days.some(d => d.id === transmissionId.split('/')[0] && d.eventId === selectedEventId) : true;
@@ -65,7 +97,7 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     // Wait for the route to resolve; loading/auth refreshes are not pageviews.
-    if (isLoading || dataError || isAuthLoading || activeView === 'admin') return;
+    if (catalogPending || dataError || isAuthLoading || activeView === 'admin') return;
     const entry = classes.find(entry => entry.id === (startListId || resultsId || liveResultsId));
     const doc = documents.find(doc => doc.id === viewingDocumentId);
     const day = days.find(day => day.id === transmissionId?.split('/')[0]);
@@ -78,7 +110,7 @@ const AppContent: React.FC = () => {
     const title = event ? `${screen === 'Concursos' ? '' : screen + ' · '}${event.name} · EquiDate` : `${screen} · EquiDate`;
     document.title = title;
     trackPage(window.location.href);
-  }, [routeLocation, isLoading, isAuthLoading, dataError, activeView, events, documents, classes, days, viewingDocumentId, startListId, resultsId, liveResultsId, transmissionId, selectedEventId, routeNotFound, hash, riderSearch, usefulInfo, sponsorsPage, discipline]);
+  }, [routeLocation, catalogPending, isAuthLoading, dataError, activeView, events, documents, classes, days, viewingDocumentId, startListId, resultsId, liveResultsId, transmissionId, selectedEventId, routeNotFound, hash, riderSearch, usefulInfo, sponsorsPage, discipline]);
 
   useEffect(() => {
     const ogTitleMeta = document.querySelector('meta[property="og:title"]');
@@ -98,7 +130,7 @@ const AppContent: React.FC = () => {
   return (
     <div className={`min-h-screen bg-neutral-50 text-neutral-900 flex flex-col font-sans selection:bg-neutral-900 selection:text-white overflow-x-clip ${transmissionId ? 'pb-12 lg:h-dvh lg:min-h-0 lg:pb-0' : 'pb-12'}`}>
       {/* Top Navigation Bar */}
-      <Header unpinOnMobile={Boolean(transmissionId)} discipline={activeView === 'public' && !selectedEventId && !hash && !routeNotFound ? discipline : undefined} />
+      <Header onRefresh={publicScreen && isBackendConnected && !catalogPending ? updatePublicScreen : undefined} refreshing={isUpdating} unpinOnMobile={Boolean(transmissionId)} discipline={activeView === 'public' && !selectedEventId && !hash && !routeNotFound ? discipline : undefined} />
 
       {/* Main Content Router */}
       <main className={`flex-1 w-full min-w-0 ${transmissionId ? 'lg:flex lg:min-h-0 lg:flex-col' : ''}`}>
@@ -106,7 +138,7 @@ const AppContent: React.FC = () => {
           <div className="equidate-container pt-4">
             <div role="alert" className="p-4 bg-red-50 rounded-xl text-sm text-red-800">
               <p>{dataError || refreshError}</p>
-              <button type="button" onClick={() => void refreshData()} className="mt-1 underline min-h-11">
+              <button type="button" onClick={() => void refreshVisibleData()} className="mt-1 underline min-h-11">
                 Reintentar
               </button>
             </div>
@@ -137,7 +169,7 @@ const AppContent: React.FC = () => {
           ) : (
             <AdminLogin />
           )
-        ) : isLoading ? (
+        ) : catalogPending ? (
           <p role="status" className="p-8 text-center">Cargando concursos…</p>
         ) : dataError ? null : selectedEventId ? (
           <CompetitionDetail key={selectedEventId} />

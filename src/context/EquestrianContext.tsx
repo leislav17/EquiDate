@@ -10,7 +10,7 @@ import { getArgentinaDate } from '../utils/dateUtils';
 import { StartHead, StartVersion, StartImport, reviewStartImport } from '../utils/startLists';
 import { ResultVersion, ResultImport, reviewResultImport } from '../utils/results';
 import { eventDiscipline } from '../utils/disciplines';
-import { eventPath, eventReference, isAdminRoute, navigate, navigateHash, readLocation, resolveEvent, resourceHash, resourceSuffix, subscribeNavigation } from '../utils/navigation';
+import { eventPath, eventReference, isAdminRoute, isCatalogRoute, navigate, navigateHash, readLocation, resolveEvent, resourceHash, resourceSuffix, subscribeNavigation } from '../utils/navigation';
 import { normalizeSponsorCategoryName, safeSponsorUrl, sortSponsorCategories } from '../utils/sponsors';
 
 export interface DocumentPageInput {
@@ -68,6 +68,7 @@ interface EquestrianContextType {
 
   // Loading & sync state
   isLoading: boolean;
+  isCatalogLoading: boolean;
   refreshError: string | null;
   isAuthLoading: boolean;
   isBackendConnected: boolean;
@@ -244,8 +245,11 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const [activeViewerDoc, setActiveViewerDoc] = useState<DocumentItem | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [catalogReady, setCatalogReady] = useState(false);
+  const catalogOnly = isCatalogRoute(routeLocation);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const hasLoadedData = useRef(false);
+  const hasLoadedCatalog = useRef(false);
   const dataScope = useRef('anonymous');
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
@@ -311,6 +315,8 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         dataScope.current = nextScope;
         requestVersion.current += 1;
         hasLoadedData.current = false;
+        hasLoadedCatalog.current = false;
+        setCatalogReady(false);
         setIsLoading(true); setRefreshError(null);
         setEvents([]); setDocuments([]); setDays([]); setClasses([]); setArenas([]); setStreams([]); setSponsors([]); setSponsorCategories([]);
         setStartHeads([]); setStartVersions([]); setResultHeads([]); setResultVersions([]);
@@ -322,7 +328,7 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
     return () => { active = false; subscription.unsubscribe(); };
   }, [isBackendConnected]);
-  const refreshData = useCallback(async () => {
+  const refreshData = useCallback(async (light = false) => {
     const version = ++requestVersion.current;
     if (!isBackendConnected) {
       setDataError('El servicio de concursos aún no está configurado.');
@@ -333,16 +339,16 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     try {
       const [eventResponse, documentResponse, pageResponse] = await Promise.all([
         supabase.from('events').select('*').order('start_date'),
-        supabase.from('documents').select('*').order('sort_order'),
-        supabase.from('document_pages').select('*').order('sort_order'),
+        light ? null : supabase.from('documents').select('*').order('sort_order'),
+        light ? null : supabase.from('document_pages').select('*').order('sort_order'),
       ]);
       if (version !== requestVersion.current) return;
       for (const response of [eventResponse, documentResponse, pageResponse]) {
-        if (response.error) throw response.error;
+        if (response?.error) throw response.error;
       }
       const dbEvents = eventResponse.data || [];
-      const dbDocuments = documentResponse.data || [];
-      const dbPages = pageResponse.data || [];
+      const dbDocuments = documentResponse?.data || [];
+      const dbPages = pageResponse?.data || [];
       if (dbEvents) {
         const mappedEvents: EquestrianEvent[] = dbEvents.map((e) => ({
           id: String(e.id),
@@ -362,161 +368,165 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           updatedAt: e.updated_at,
         }));
         setEvents(mappedEvents);
+        hasLoadedCatalog.current = true;
+        setCatalogReady(true);
       }
 
-      if (dbDocuments) {
-        const mappedDocs: DocumentItem[] = dbDocuments.map((d) => {
-          const publicUrl = d.storage_path ? getStorageFileUrl(d.storage_path) : '';
-          const isPdf =
-            (d.mime_type && d.mime_type.toLowerCase() === 'application/pdf') ||
-            (d.storage_path && d.storage_path.toLowerCase().endsWith('.pdf')) ||
-            (publicUrl && publicUrl.toLowerCase().includes('.pdf'));
+      if (!light) {
+        if (dbDocuments) {
+          const mappedDocs: DocumentItem[] = dbDocuments.map((d) => {
+            const publicUrl = d.storage_path ? getStorageFileUrl(d.storage_path) : '';
+            const isPdf =
+              (d.mime_type && d.mime_type.toLowerCase() === 'application/pdf') ||
+              (d.storage_path && d.storage_path.toLowerCase().endsWith('.pdf')) ||
+              (publicUrl && publicUrl.toLowerCase().includes('.pdf'));
 
-          const mimeType = d.mime_type || (isPdf ? 'application/pdf' : 'image/jpeg');
+            const mimeType = d.mime_type || (isPdf ? 'application/pdf' : 'image/jpeg');
 
-          // Check if this document has entries in document_pages
-          const pagesForDoc = dbPages
-            .filter((p) => String(p.document_id) === String(d.id))
-            .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+            // Check if this document has entries in document_pages
+            const pagesForDoc = dbPages
+              .filter((p) => String(p.document_id) === String(d.id))
+              .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
 
-          let structuredPages: DocumentPage[] | undefined = undefined;
-          let resolvedPageUrls: string[] | undefined = undefined;
-          let finalFileUrl = publicUrl;
+            let structuredPages: DocumentPage[] | undefined = undefined;
+            let resolvedPageUrls: string[] | undefined = undefined;
+            let finalFileUrl = publicUrl;
 
-          if (pagesForDoc.length > 0) {
-            structuredPages = pagesForDoc.map((p) => {
-              const pageUrl = getStorageFileUrl(p.storage_path);
-              return {
-                id: String(p.id),
-                documentId: String(p.document_id),
-                storagePath: p.storage_path,
-                fileUrl: pageUrl,
-                mimeType: p.mime_type,
-                sortOrder: p.sort_order || 1,
-                createdAt: p.created_at,
-              };
-            });
-            resolvedPageUrls = structuredPages.map((p) => p.fileUrl);
-            finalFileUrl = resolvedPageUrls[0] || publicUrl;
-          } else if (!isPdf && publicUrl) {
-            resolvedPageUrls = [publicUrl];
+            if (pagesForDoc.length > 0) {
+              structuredPages = pagesForDoc.map((p) => {
+                const pageUrl = getStorageFileUrl(p.storage_path);
+                return {
+                  id: String(p.id),
+                  documentId: String(p.document_id),
+                  storagePath: p.storage_path,
+                  fileUrl: pageUrl,
+                  mimeType: p.mime_type,
+                  sortOrder: p.sort_order || 1,
+                  createdAt: p.created_at,
+                };
+              });
+              resolvedPageUrls = structuredPages.map((p) => p.fileUrl);
+              finalFileUrl = resolvedPageUrls[0] || publicUrl;
+            } else if (!isPdf && publicUrl) {
+              resolvedPageUrls = [publicUrl];
+            }
+
+            return {
+              id: String(d.id),
+              eventId: String(d.event_id),
+              classId: d.class_id || null,
+              name: d.name,
+              type: d.type,
+              eventDate: d.event_date || null,
+              storagePath: d.storage_path,
+              fileUrl: finalFileUrl,
+              pages: isPdf ? undefined : resolvedPageUrls,
+              documentPages: structuredPages,
+              mimeType,
+              order: d.sort_order || 1,
+              createdAt: d.created_at,
+              updatedAt: d.updated_at,
+            };
+          });
+          setDocuments(mappedDocs);
+        }
+
+        const [dayResponse, classResponse] = await Promise.all([
+          supabase.from('competition_days').select('*').order('event_date'),
+          supabase.from('competition_classes').select('*').order('sort_order'),
+        ]);
+        if (version !== requestVersion.current) return;
+        if (dayResponse.error || classResponse.error) {
+          if (!hasLoadedData.current) { setDays([]); setClasses([]); }
+          if (hasLoadedData.current) setRefreshError('No pudimos actualizar el cronograma. Se mantiene la información cargada.');
+          else setScheduleError('El cronograma no está disponible. Los documentos existentes siguen disponibles.');
+        } else {
+          setDays((dayResponse.data || []).map(day => ({
+            id: day.id, eventId: day.event_id, date: day.event_date,
+            youtubeUrl: day.youtube_url || '', timeZone: day.time_zone,
+          })));
+          setClasses((classResponse.data || []).map(entry => ({
+            id: entry.id, dayId: entry.day_id, eventId: entry.event_id, arenaId: entry.arena_id || '',
+            date: entry.event_date, time: entry.start_time?.slice(0, 5) || '',
+            number: entry.number, name: entry.name, description: entry.description || '', catalog: entry.catalog ?? null, liveFormat: entry.live_format === 'double_round' ? 'double_round' : null, order: entry.sort_order,
+            isApproximate: Boolean(entry.is_approximate),
+            isContinuous: Boolean(entry.is_continuous),
+            participantCount: typeof entry.participant_count === 'number' ? entry.participant_count : null,
+          })));
+        }
+        // One joined query keeps the published pointer and its entries in the same snapshot.
+        const loadedHeads: StartHead[] = [], loadedVersions: StartVersion[] = [];
+        let startsFailed = false, resultsFailed = false;
+        for (let offset = 0; ; offset += 500) {
+          const response = await supabase.from('start_lists')
+            .select('*,version:start_list_versions!start_lists_class_id_version_id_fkey(*)')
+            .order('class_id').range(offset, offset + 499);
+          if (version !== requestVersion.current) return;
+          if (response.error) {
+            startsFailed = true;
+            if (hasLoadedData.current) setRefreshError('No pudimos actualizar los listados. Se mantiene la información cargada.');
+            else setStartListsError('No pudimos cargar los listados estructurados. ' + response.error.message);
+            loadedHeads.length = 0; loadedVersions.length = 0; break;
           }
-
-          return {
-            id: String(d.id),
-            eventId: String(d.event_id),
-            classId: d.class_id || null,
-            name: d.name,
-            type: d.type,
-            eventDate: d.event_date || null,
-            storagePath: d.storage_path,
-            fileUrl: finalFileUrl,
-            pages: isPdf ? undefined : resolvedPageUrls,
-            documentPages: structuredPages,
-            mimeType,
-            order: d.sort_order || 1,
-            createdAt: d.created_at,
-            updatedAt: d.updated_at,
-          };
-        });
-        setDocuments(mappedDocs);
-      }
-
-      const [dayResponse, classResponse] = await Promise.all([
-        supabase.from('competition_days').select('*').order('event_date'),
-        supabase.from('competition_classes').select('*').order('sort_order'),
-      ]);
-      if (version !== requestVersion.current) return;
-      if (dayResponse.error || classResponse.error) {
-        if (!hasLoadedData.current) { setDays([]); setClasses([]); }
-        if (hasLoadedData.current) setRefreshError('No pudimos actualizar el cronograma. Se mantiene la información cargada.');
-        else setScheduleError('El cronograma no está disponible. Los documentos existentes siguen disponibles.');
-      } else {
-        setDays((dayResponse.data || []).map(day => ({
-          id: day.id, eventId: day.event_id, date: day.event_date,
-          youtubeUrl: day.youtube_url || '', timeZone: day.time_zone,
-        })));
-        setClasses((classResponse.data || []).map(entry => ({
-          id: entry.id, dayId: entry.day_id, eventId: entry.event_id, arenaId: entry.arena_id || '',
-          date: entry.event_date, time: entry.start_time?.slice(0, 5) || '',
-          number: entry.number, name: entry.name, description: entry.description || '', catalog: entry.catalog ?? null, liveFormat: entry.live_format === 'double_round' ? 'double_round' : null, order: entry.sort_order,
-          isApproximate: Boolean(entry.is_approximate),
-          isContinuous: Boolean(entry.is_continuous),
-          participantCount: typeof entry.participant_count === 'number' ? entry.participant_count : null,
-        })));
-      }
-      // One joined query keeps the published pointer and its entries in the same snapshot.
-      const loadedHeads: StartHead[] = [], loadedVersions: StartVersion[] = [];
-      let startsFailed = false, resultsFailed = false;
-      for (let offset = 0; ; offset += 500) {
-        const response = await supabase.from('start_lists')
-          .select('*,version:start_list_versions!start_lists_class_id_version_id_fkey(*)')
-          .order('class_id').range(offset, offset + 499);
+          for (const row of response.data || []) {
+            loadedHeads.push({ class_id: row.class_id, version_id: row.version_id, revision: row.revision });
+            const linked = Array.isArray(row.version) ? row.version[0] : row.version;
+            if (linked) loadedVersions.push(linked as unknown as StartVersion);
+          }
+          if ((response.data?.length || 0) < 500) break;
+        }
+        const resultHeads: StartHead[] = [], resultVersions: ResultVersion[] = [];
+        for (let offset = 0; ; offset += 500) {
+          const response = await supabase.from('result_lists')
+            .select('*,version:result_list_versions!result_lists_class_id_version_id_fkey(*)')
+            .order('class_id').range(offset, offset + 499);
+          if (version !== requestVersion.current) return;
+          if (response.error) {
+            resultsFailed = true;
+            if (hasLoadedData.current) setRefreshError('No pudimos actualizar los resultados. Se mantiene la información cargada.');
+            else setResultsError('No pudimos cargar los resultados estructurados. ' + response.error.message);
+            resultHeads.length = 0; resultVersions.length = 0; break;
+          }
+          for (const row of response.data || []) {
+            resultHeads.push({ class_id: row.class_id, version_id: row.version_id, revision: row.revision });
+            const linked = Array.isArray(row.version) ? row.version[0] : row.version;
+            if (linked) resultVersions.push(linked as unknown as ResultVersion);
+          }
+          if ((response.data?.length || 0) < 500) break;
+        }
+        const startIds=loadedVersions.map(v=>v.id), resultIds=resultVersions.map(v=>v.id);
+        const requests=[];
+        for(let i=0;i<Math.max(startIds.length,resultIds.length);i+=250)
+          requests.push(supabase.rpc('equidate_roster_display_names',{
+            start_versions:startIds.slice(i,i+250),result_versions:resultIds.slice(i,i+250),
+          }));
+        const overlays=await Promise.all(requests);
         if (version !== requestVersion.current) return;
-        if (response.error) {
-          startsFailed = true;
-          if (hasLoadedData.current) setRefreshError('No pudimos actualizar los listados. Se mantiene la información cargada.');
-          else setStartListsError('No pudimos cargar los listados estructurados. ' + response.error.message);
-          loadedHeads.length = 0; loadedVersions.length = 0; break;
-        }
-        for (const row of response.data || []) {
-          loadedHeads.push({ class_id: row.class_id, version_id: row.version_id, revision: row.revision });
-          const linked = Array.isArray(row.version) ? row.version[0] : row.version;
-          if (linked) loadedVersions.push(linked as unknown as StartVersion);
-        }
-        if ((response.data?.length || 0) < 500) break;
-      }
-      const resultHeads: StartHead[] = [], resultVersions: ResultVersion[] = [];
-      for (let offset = 0; ; offset += 500) {
-        const response = await supabase.from('result_lists')
-          .select('*,version:result_list_versions!result_lists_class_id_version_id_fkey(*)')
-          .order('class_id').range(offset, offset + 499);
+        const readable=overlays.every(r=>!r.error);
+        const projection=overlays.flatMap(r=>!r.error&&r.data?[r.data as RosterPublicationProjection]:[]);
+        const names=projection.flatMap(p=>p.names);
+        setRosterTrackedVersions(readable ? new Set(projection.flatMap(p=>p.tracked.map(v=>v.version_id))) : null);
+        if (!startsFailed || !hasLoadedData.current) { setStartHeads(loadedHeads); setStartVersions(projectPublishedRosterNames(loadedVersions,names,'start')); }
+        if (!resultsFailed || !hasLoadedData.current) { setResultHeads(resultHeads); setResultVersions(projectPublishedRosterNames(resultVersions,names,'result')); }
+        const [arenaResponse, streamResponse] = await Promise.all([
+          supabase.from('competition_arenas').select('*').order('is_primary', { ascending: false }).order('name'),
+          supabase.from('competition_streams').select('*'),
+        ]);
         if (version !== requestVersion.current) return;
-        if (response.error) {
-          resultsFailed = true;
-          if (hasLoadedData.current) setRefreshError('No pudimos actualizar los resultados. Se mantiene la información cargada.');
-          else setResultsError('No pudimos cargar los resultados estructurados. ' + response.error.message);
-          resultHeads.length = 0; resultVersions.length = 0; break;
+        if (arenaResponse.error || streamResponse.error) {
+          if (!hasLoadedData.current) { setArenas([]); setStreams([]); }
+          if (hasLoadedData.current) setRefreshError('No pudimos actualizar las pistas y transmisiones. Se mantiene la información cargada.');
+          else setArenaError('La gestión de pistas y transmisiones no está disponible. Revisá la migración de pistas.');
+        } else {
+          setArenas((arenaResponse.data || []).map(arena => ({
+            id: arena.id, eventId: arena.event_id, name: arena.name, isPrimary: arena.is_primary,
+            order: typeof arena.sort_order === 'number' ? arena.sort_order : (arena.is_primary ? 1 : 2),
+          })));
+          setStreams((streamResponse.data || []).map(stream => ({
+            id: stream.id, eventId: stream.event_id, dayId: stream.day_id,
+            arenaId: stream.arena_id, youtubeUrl: stream.youtube_url || '',
+          })));
         }
-        for (const row of response.data || []) {
-          resultHeads.push({ class_id: row.class_id, version_id: row.version_id, revision: row.revision });
-          const linked = Array.isArray(row.version) ? row.version[0] : row.version;
-          if (linked) resultVersions.push(linked as unknown as ResultVersion);
-        }
-        if ((response.data?.length || 0) < 500) break;
-      }
-      const startIds=loadedVersions.map(v=>v.id), resultIds=resultVersions.map(v=>v.id);
-      const requests=[];
-      for(let i=0;i<Math.max(startIds.length,resultIds.length);i+=250)
-        requests.push(supabase.rpc('equidate_roster_display_names',{
-          start_versions:startIds.slice(i,i+250),result_versions:resultIds.slice(i,i+250),
-        }));
-      const overlays=await Promise.all(requests);
-      if (version !== requestVersion.current) return;
-      const readable=overlays.every(r=>!r.error);
-      const projection=overlays.flatMap(r=>!r.error&&r.data?[r.data as RosterPublicationProjection]:[]);
-      const names=projection.flatMap(p=>p.names);
-      setRosterTrackedVersions(readable ? new Set(projection.flatMap(p=>p.tracked.map(v=>v.version_id))) : null);
-      if (!startsFailed || !hasLoadedData.current) { setStartHeads(loadedHeads); setStartVersions(projectPublishedRosterNames(loadedVersions,names,'start')); }
-      if (!resultsFailed || !hasLoadedData.current) { setResultHeads(resultHeads); setResultVersions(projectPublishedRosterNames(resultVersions,names,'result')); }
-      const [arenaResponse, streamResponse] = await Promise.all([
-        supabase.from('competition_arenas').select('*').order('is_primary', { ascending: false }).order('name'),
-        supabase.from('competition_streams').select('*'),
-      ]);
-      if (version !== requestVersion.current) return;
-      if (arenaResponse.error || streamResponse.error) {
-        if (!hasLoadedData.current) { setArenas([]); setStreams([]); }
-        if (hasLoadedData.current) setRefreshError('No pudimos actualizar las pistas y transmisiones. Se mantiene la información cargada.');
-        else setArenaError('La gestión de pistas y transmisiones no está disponible. Revisá la migración de pistas.');
-      } else {
-        setArenas((arenaResponse.data || []).map(arena => ({
-          id: arena.id, eventId: arena.event_id, name: arena.name, isPrimary: arena.is_primary,
-          order: typeof arena.sort_order === 'number' ? arena.sort_order : (arena.is_primary ? 1 : 2),
-        })));
-        setStreams((streamResponse.data || []).map(stream => ({
-          id: stream.id, eventId: stream.event_id, dayId: stream.day_id,
-          arenaId: stream.arena_id, youtubeUrl: stream.youtube_url || '',
-        })));
       }
       const [sponsorResponse, categoryResponse] = await Promise.all([
         supabase.from('sponsors').select('*').order('sort_order').order('id'),
@@ -588,14 +598,16 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           )
         );
       }
-      hasLoadedData.current = true;
+      if (!light) hasLoadedData.current = true;
     } catch (error) {
       if (version !== requestVersion.current) return;
       console.error('No se pudieron cargar los concursos:', errorMessage(error));
-      if (hasLoadedData.current) {
+      if (hasLoadedData.current || (light && hasLoadedCatalog.current)) {
         setRefreshError('No pudimos actualizar los concursos en este momento. Seguís viendo la última información cargada. Intentá de nuevo más tarde.');
       } else {
         setEvents([]); setDocuments([]); setDays([]); setClasses([]); setArenas([]); setStreams([]); setSponsors([]); setSponsorCategories([]);
+        hasLoadedCatalog.current = false;
+        setCatalogReady(false);
         setDataError(contestsUnavailableMessage);
         setStartHeads([]); setStartVersions([]); setResultHeads([]); setResultVersions([]);
       }
@@ -603,7 +615,8 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (version === requestVersion.current) setIsLoading(false);
     }
   }, [isBackendConnected]);
-  useEffect(() => { void refreshData(); }, [refreshData, authRevision]);
+  const refreshVisibleData = useCallback(() => refreshData(catalogOnly), [refreshData, catalogOnly]);
+  useEffect(() => { void refreshVisibleData(); }, [refreshVisibleData, authRevision]);
   const requireAdmin = () => {
     if (!isBackendConnected || !isAdmin) throw new Error('Necesitás una sesión de administrador válida.');
   };
@@ -1389,8 +1402,10 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     events, documents: namedDocuments, days, classes, arenas, streams, arenaError, saveArena, deleteArena, saveStream, dataError, scheduleError, saveClass, saveClasses, deleteClass, reorderClasses, reorderArenas,
     routeNotFound, routeLocation,
     activeYear, setActiveYear, selectedMonth, setSelectedMonth, selectedEventId, setSelectedEventId,
-    activeView, setActiveView, session, isAdmin, loginAdmin, logoutAdmin, isLoading, refreshError, isAuthLoading: isAuthLoading || permissionLoading || (!!session && verifiedToken !== session.access_token),
-    isBackendConnected, refreshData, activeViewerDoc, setActiveViewerDoc, viewingDocumentId,
+    activeView, setActiveView, session, isAdmin, loginAdmin, logoutAdmin,
+    isLoading: isLoading || (!catalogOnly && isBackendConnected && !hasLoadedData.current && !dataError),
+    isCatalogLoading: !catalogReady && !dataError, refreshError, isAuthLoading: isAuthLoading || permissionLoading || (!!session && verifiedToken !== session.access_token),
+    isBackendConnected, refreshData: refreshVisibleData, activeViewerDoc, setActiveViewerDoc, viewingDocumentId,
     setViewingDocumentId, addEvent, updateEvent, deleteEvent, toggleEventStatus, uploadEventImage,
     addDocument, updateDocument, deleteDocument, reorderDocument, moveDocument,
     sponsors, sponsorsAvailable, sponsorsError, sponsorCategories, sponsorCategoriesAvailable, sponsorCategoriesError,

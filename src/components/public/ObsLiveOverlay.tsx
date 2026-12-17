@@ -348,7 +348,7 @@ function ObsSecondRoundRoster({ participants, nextTanda, paused, title, jumpOff 
   }
   return <main aria-label={title} className={obsFrame}>
     <ObsResultsCta qr={jumpOff} />
-    <ObsHeader title={title} total={participants.length} dark />
+    <ObsHeader title={title} total={participants.length} dark={!jumpOff} />
     <div className="overflow-hidden rounded-lg">
       <div ref={list} className="space-y-1.5">
         {groups.map(({ category, rows }) => <section key={rows[0].key} className={`overflow-hidden ${obsSurface}`}>

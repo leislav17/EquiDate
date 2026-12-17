@@ -151,7 +151,7 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
     return ()=>{active=false;controller?.abort();clearTimeout(timer);};
   },[classId,demo,fullResults]);
 
-  const shown:State=demo?{status:'ready',entries:fullResults ? demoEntries.map(row=>({...row,place:obsResultPlace(row.position)})) : demoEntries,heading:fullResults?'Resultados':'Orden de ingreso',title:'1,00 m · 1D · FINAL',eventName:'COPA CAE',logo:null}:state;
+  const shown:State=demo?{status:'ready',entries:fullResults ? demoEntries.map(row=>({...row,place:obsResultPlace(row.position),marks:'0 / 64,21 / 4 / 52,80'})) : demoEntries,heading:fullResults?'Resultados':'Orden de ingreso',title:fullResults?'1,30 m · DR · FINAL':'1,00 m · 1D · FINAL',eventName:'COPA CAE',logo:null}:state;
   const entries=shown.status==='ready'?shown.entries:[];
   const pageCount=Math.ceil(entries.length/OBS_START_PAGE_SIZE);
   const {list,current}=useObsRotation<HTMLOListElement>(pageCount,nextPage,false,OBS_START_PAGE_MS);
@@ -183,7 +183,9 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
               </svg>
               <OrderText text={labels.category(row.category).short.toLocaleUpperCase('es-AR')}/>
             </>}</div>
-            <OrderText className="obs-order-club" text={labels.club(row.club).name}/>
+            {'marks' in row
+              ? <OrderText className="obs-order-club obs-order-marks" text={row.marks}/>
+              : <OrderText className="obs-order-club" text={labels.club(row.club).name}/>}
           </li>)}
         </ol>
       </div>

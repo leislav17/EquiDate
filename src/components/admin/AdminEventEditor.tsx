@@ -185,24 +185,33 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
                   <span>Ver público</span>
                 </button>
 
-                <select
+                <div
+                  role="group"
                   aria-label="Estado de publicación"
-                  value={isPublished ? 'published' : 'draft'}
-                  disabled={statusBusy || isDirty || isWorking}
-                  onChange={(e) => {
-                    const status = e.currentTarget.value;
-                    if (status === 'published' || status === 'draft') void handlePublicationChange(status);
-                  }}
-                  className={`min-h-11 rounded-xl border py-2 pl-3 pr-2 text-xs font-bold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
-                    isPublished
-                      ? 'text-emerald-800 border-emerald-300 bg-emerald-50'
-                      : 'text-neutral-700 border-neutral-300 bg-neutral-50'
-                  }`}
-                  title={isDirty ? 'Guardá los cambios antes de cambiar la publicación' : 'Estado de publicación'}
+                  title={isDirty ? 'Guardá los cambios antes de cambiar la publicación' : undefined}
+                  className="flex shrink-0 items-center rounded-lg bg-neutral-200/90 p-0.5 font-bold"
                 >
-                  <option value="published">Publicado</option>
-                  <option value="draft">Borrador</option>
-                </select>
+                  {([
+                    ['published', 'Publicado'],
+                    ['draft', 'Borrador'],
+                  ] as const).map(([status, label]) => {
+                    const selected = status === (isPublished ? 'published' : 'draft');
+                    return (
+                      <button
+                        key={status}
+                        type="button"
+                        aria-pressed={selected}
+                        disabled={statusBusy || isDirty || isWorking}
+                        onClick={() => void handlePublicationChange(status)}
+                        className={`flex items-center min-h-10 gap-1.5 px-2 sm:px-3 rounded-md transition-colors whitespace-nowrap text-sm uppercase cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                          selected ? 'bg-[#123E59] text-white shadow-xs' : 'text-neutral-600 hover:text-neutral-900'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>

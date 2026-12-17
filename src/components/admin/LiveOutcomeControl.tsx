@@ -28,6 +28,7 @@ export function LiveOutcomeControl({ label, value, disabled, onChange }: {
     className="mt-2 block min-h-9 w-full rounded-lg border border-neutral-300 bg-white px-1 text-xs disabled:opacity-60">
     <option value="">Sin estado especial</option>
     <option value="pending">Pendiente</option>
+    <option value="no_show">NSP · No se presentó</option>
     <option value="retired">RET · Retirado</option>
     <option value="eliminated">ELIM · Eliminado</option>
   </select>;

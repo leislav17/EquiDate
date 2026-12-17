@@ -140,6 +140,9 @@ test('2F and 2FE can save unknown initial timing without weakening access or sta
       [{rider:'Demo',horse:'Polo',obstacle_faults:null,time_seconds:null,phase2_faults:null,phase2_seconds:null}]);
     assert.deepEqual((await db.query('select status from live_result_outcomes')).rows,[]);
     assert.deepEqual(await state(),beforeClear);
+    await db.exec(`create function equidate_live_internal.can_manage_event(uuid,uuid,date) returns boolean language sql
+      as $$ select exists(select 1 from public.external_event_assignments where user_id=$1 and event_id=$2) $$;`);
+    await db.exec(readFileSync('supabase/migrations/20261217211200_live_no_show_outcome.sql','utf8'));
     // Second-round tracking follows its displayed queue, never the first-round order.
     const stageSave = (key:string, phase:object, order:string[], version:string=v) => db.query(
       'select equidate_save_second_round_and_advance($1,$2,$3,$4,$5)', [c,version,key,phase,order]);
@@ -173,9 +176,13 @@ test('2F and 2FE can save unknown initial timing without weakening access or sta
     await db.exec('reset role');
     assert.equal(await current(),m1); // A correction for a different binomio leaves tracking alone.
     await db.exec('set role authenticated');
-    await stageSave(m1,{status:'retired'},stageOrder);
+    await assert.rejects(outcome(m1,2,'no_show',4),/Datos inválidos/);
+    await stageSave(m1,{status:'no_show'},stageOrder);
     await db.exec('reset role');
     assert.equal(await current(),p1);
+    assert.deepEqual((await db.query('select status,known_faults from live_result_outcomes where part=2')).rows,[{status:'no_show',known_faults:null}]);
+    assert.deepEqual((await db.query('select obstacle_faults,phase2_faults,phase2_seconds from manual_live_entries where id=$1',[m])).rows,
+      [{obstacle_faults:0,phase2_faults:null,phase2_seconds:null}]);
     await db.query("update competition_classes set name='1D',catalog=null where id=$1",[c]);
     await db.exec('set role authenticated');
     await stageSave(p1,{status:'eliminated'},[p1,m2,m1,p2]);

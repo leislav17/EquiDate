@@ -4,7 +4,7 @@ import { mergeSecondRoundOrder } from './liveOrder.ts';
 import { liveParts } from './livePhases.ts';
 import { liveClassHeight, resolvePartTimes, timeGroup, totalLiveFaults, tableCAdjustedTime, tableCKnockdownSeconds, type LiveTimeLimits } from './liveTimeLimits.ts';
 
-export const liveStatusLabels = { pending: 'Pendiente', retired: 'RET', eliminated: 'ELIM' } as const;
+export const liveStatusLabels = { pending: 'Pendiente', retired: 'RET', eliminated: 'ELIM', no_show: 'NSP' } as const;
 export type LiveStatus = keyof typeof liveStatusLabels;
 export type LiveOutcome = { entry_key: string; part: 1 | 2; status: LiveStatus; known_faults: number | null; recorded_order?: number };
 export type StandingsEntry = {
@@ -14,6 +14,7 @@ export type StandingsEntry = {
 type Rules = { catalog?: ClassCatalog | null; liveFormat?: string | null; name?: string; description?: string };
 export type LiveScore = { faults: number | null; seconds: number | null; status?: LiveStatus };
 type Row = StandingsEntry & { first: LiveScore; second: LiveScore; rank?: number; reason?: string };
+export const isTerminalLiveStatus = (status?: LiveStatus | '') => status === 'retired' || status === 'eliminated' || status === 'no_show';
 const complete = (score: LiveScore) => !score.status && score.faults != null && score.seconds != null;
 const attempted = (score: LiveScore) => !!score.status || score.faults != null || score.seconds != null;
 const clean = (v: string | undefined) => v?.trim() || '';
@@ -120,7 +121,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   const firstRoundComplete = doubleRound && entries.length > 0 && entries.every(entry => {
     if (entry.absent) return true;
     const first = firstScores.get(entry.key)!;
-    return complete(first) || first.status === 'retired' || first.status === 'eliminated';
+    return complete(first) || isTerminalLiveStatus(first.status);
   });
   const pending: Row[] = [];
   const terminal = new Map<string, { label: string; entries: { row: Row; order: number }[] }>();
@@ -134,7 +135,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
       pending.push({ ...row, reason: 'Sin resultado' });
       continue;
     }
-    const terminalPart = (publicDoubleRound && !firstRoundComplete ? [first] : [first, second]).findIndex(s => s.status === 'retired' || s.status === 'eliminated');
+    const terminalPart = (publicDoubleRound && !firstRoundComplete ? [first] : [first, second]).findIndex(s => isTerminalLiveStatus(s.status));
     if (terminalPart !== -1) {
       const key = categoryKey(label) || label;
       const group = terminal.get(key) ?? { label, entries: [] };
@@ -171,7 +172,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   const qualifiers = doubleRoundCandidates.filter(row=>row.qualified);
   if (faultsOnly) qualifiers.sort((a,b)=>entryOrder.get(a.key)!-entryOrder.get(b.key)!);
   const secondRoundOrder=mergeSecondRoundOrder(qualifiers,doubleRoundOrder);
-  const hasSecondResult = (row: Row) => complete(row.second) || row.second.status === 'retired' || row.second.status === 'eliminated';
+  const hasSecondResult = (row: Row) => complete(row.second) || isTerminalLiveStatus(row.second.status);
   const secondRoundPublished = firstRoundComplete && secondRoundOrder.length > 0;
   const secondRoundStarted = publicDoubleRound && secondRoundPublished && secondRoundOrder.some(hasSecondResult);
   const secondRoundWaiting = secondRoundStarted ? secondRoundOrder.filter(row=>!hasSecondResult(row)) : [];
@@ -179,8 +180,12 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     const selected = entries.filter(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label));
     const jumping = jumpOff && selected.some(row => attempted(score(row, 2)));
     const eligible = rows.filter(row => isTod ? row.first.faults != null : firstComplete(row.first));
-    const lastRows = (count: number) => (terminal.get(key)?.entries ?? []).sort((a,b) => a.order-b.order)
-      .map(({row}, i) => label && (jumpOff || againstClock) ? { ...row, rank: count + i + 1 } : row);
+    const lastRows = (count: number) => {
+      let rank=count;
+      return (terminal.get(key)?.entries ?? []).sort((a,b) => a.order-b.order).map(({row})=>
+        label && (jumpOff || againstClock) && row.first.status!=='no_show' && row.second.status!=='no_show'
+          ? { ...row, rank: ++rank } : row);
+    };
     if (publicDoubleRound) {
       const terminalRows = lastRows(eligible.length).map(row=>({...row,rank:undefined}));
       if (!secondRoundStarted) {

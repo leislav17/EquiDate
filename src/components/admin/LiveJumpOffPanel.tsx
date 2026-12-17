@@ -153,7 +153,7 @@ function JumpOffRow({ row, doubleRound, busy, current, onTracking, blocked, outc
     </td>
     <td className="min-w-0 md:w-28 md:align-top md:p-3">
       <label className="block"><span className="block font-bold md:sr-only">Faltas</span>
-        <input aria-label={`Faltas ${phaseLabel} de ${row.rider}`} className={input} disabled={disabled||choice==='retired'||choice==='eliminated'} inputMode="numeric" value={values.faults} onChange={e=>update('faults',e.target.value)} />
+        <input aria-label={`Faltas ${phaseLabel} de ${row.rider}`} className={input} disabled={disabled||choice==='retired'||choice==='eliminated'||choice==='no_show'} inputMode="numeric" value={values.faults} onChange={e=>update('faults',e.target.value)} />
       </label>
     </td>
     <td className="min-w-0 md:w-36 md:align-top md:p-3">

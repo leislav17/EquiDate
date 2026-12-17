@@ -31,7 +31,7 @@ export function obsFinishedLiveRows(data: ObsData): ObsFullRow[] {
       ) })),
     ];
   });
-  return [...rows, ...entries.filter(row => row.absent).map(row => ({ ...row, place: 'NP' }))].map((row, index) => ({
+  return [...rows, ...entries.filter(row => row.absent).map(row => ({ ...row, place: 'NSP' }))].map((row, index) => ({
     position: index + 1, rider: row.rider, horse: row.horse, category: row.category ?? '', club: row.club ?? '', place: row.place,
   }));
 }

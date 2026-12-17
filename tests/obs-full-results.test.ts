@@ -23,7 +23,7 @@ test('public finished standings keep category ranks, ties and terminal states; r
   assert.deepEqual(obsFinishedLiveRows(data),[]);
   const finished=obsFinishedLiveRows({...data,finishedAt:'2026-12-16'});
   const places=Object.fromEntries(finished.map(row=>[row.rider,row.place]));
-  assert.deepEqual(places,{'Jinete 0':'1°','Jinete 1':'1°','Jinete 2':'3°','Jinete 3':'ELIM','Jinete 4':'1°','Jinete 5':'NP'});
+  assert.deepEqual(places,{'Jinete 0':'1°','Jinete 1':'1°','Jinete 2':'3°','Jinete 3':'ELIM','Jinete 4':'1°','Jinete 5':'NSP'});
   assert.ok(finished.every(row=>row.club==='CHA'));
   assert.deepEqual([0,1].map(page=>obsStartPage([...finished,...finished],page).length), [10,2]);
 });

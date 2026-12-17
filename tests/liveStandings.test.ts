@@ -331,3 +331,19 @@ test('DR Solo faltas preserves the first entry order and gives equal totals equa
   assert.deepEqual(standard.secondRoundOrder.map(x=>x.key),['p:5','p:8','p:3','p:2']);
   assert.deepEqual(standard.groups[0].ranked.map(x=>[x.key,x.rank]),[['p:2',1],['p:8',2],['p:5',3],['p:3',4]]);
 });
+
+test('NSP has no place or marks and counts as a completed stage, including R2', () => {
+  const rows = [shot('p:1',0,60,{qualified:true},[0,35]),shot('p:2',0,52,{qualified:true}),shot('p:3',0,0,{mark:null})];
+  const outcomes:LiveOutcome[]=[
+    {entry_key:'p:3',part:1,status:'no_show',known_faults:null},
+    {entry_key:'p:2',part:2,status:'no_show',known_faults:null},
+  ];
+  const results=liveStandings({name:'DR'},rows,outcomes,{},{rankDoubleRound:true});
+  assert.equal(results.secondRoundStarted,true);
+  assert.deepEqual(results.secondRoundWaiting,[]);
+  assert.deepEqual(results.groups[0].ranked.map(row=>[row.key,row.rank]),[['p:1',1]]);
+  assert.deepEqual(results.groups[0].terminal.map(row=>[row.key,row.rank]),[['p:2',undefined],['p:3',undefined]]);
+  const direct=liveStandings({name:'TD'},rows,outcomes.filter(row=>row.part===1),{});
+  assert.equal(direct.groups[0].terminal[0].rank,undefined);
+  assert.deepEqual(direct.groups[0].terminal[0].first,{faults:null,seconds:null,status:'no_show'});
+});

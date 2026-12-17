@@ -12,7 +12,15 @@ import { EventSponsorsSection } from './sections/EventSponsorsSection';
 import {
   ArrowLeft,
   ExternalLink,
-  AlertCircle
+  AlertCircle,
+  Award,
+  CalendarDays,
+  FileText,
+  Info,
+  Radio,
+  Settings,
+  Trophy,
+  type LucideIcon,
 } from 'lucide-react';
 
 export type AdminTab = 'general' | 'schedule' | 'documents' | 'transmission' | 'live' | 'info' | 'sponsors';
@@ -41,7 +49,7 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
   const event = !isNew ? getEventById(eventId) || null : null;
 
   // Active Tab: read from URL if available, default to 'general'
-  const [activeTab, setActiveTabState] = useState<AdminTab>(() => {
+  const [activeTab, setActiveTabState] = useState<AdminTab | null>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       if (eventId === 'new') return 'general';
@@ -51,7 +59,7 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
         return tabParam;
       }
     }
-    return 'general';
+    return isNew ? 'general' : null;
   });
 
   const [isDirty, setIsDirty] = useState(false);
@@ -62,14 +70,16 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
 
   // Set active tab with URL sync
   const setActiveTab = useCallback(
-    (tab: AdminTab) => {
+    (tab: AdminTab | null) => {
       const doSwitch = () => {
         setActiveTabState(tab);
         setIsDirty(false);
         if (typeof window !== 'undefined' && eventId !== 'new') {
           const params = new URLSearchParams(window.location.search);
-          params.set('tab', tab);
-          window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
+          if (tab) params.set('tab', tab);
+          else params.delete('tab');
+          const search = params.toString();
+          window.history.replaceState({}, '', `${window.location.pathname}${search ? '?' + search : ''}${window.location.hash}`);
         }
       };
 
@@ -143,18 +153,17 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
 
   const isPublished = event?.status === 'published';
   const supportsLive = !!event && (!event.discipline || event.discipline === 'jumping');
-  const visibleTab = activeTab === 'live' && !supportsLive ? 'general' : activeTab;
+  const visibleTab = activeTab === 'live' && !supportsLive ? null : activeTab;
 
-  const tabs: Array<{ id: AdminTab; label: string }> = [
-    { id: 'general', label: 'Información general' },
-    { id: 'info', label: 'Información importante' },
-    { id: 'schedule', label: 'Jornadas y pruebas' },
-    { id: 'documents', label: 'Documentos' },
-    { id: 'transmission', label: 'Transmisión' },
-    { id: 'sponsors', label: 'Sponsors' },
+  const sections: Array<{ id: AdminTab; label: string; icon: LucideIcon }> = [
+    { id: 'general', label: 'Información general', icon: Settings },
+    { id: 'info', label: 'Información importante', icon: Info },
+    { id: 'schedule', label: 'Jornadas y pruebas', icon: CalendarDays },
+    { id: 'documents', label: 'Documentos', icon: FileText },
+    ...(supportsLive ? [{ id: 'live', label: 'Resultados en vivo', icon: Trophy } as const] : []),
+    { id: 'transmission', label: 'Transmisión', icon: Radio },
+    { id: 'sponsors', label: 'Sponsors', icon: Award },
   ];
-
-  if (supportsLive) tabs.splice(tabs.findIndex(tab => tab.id === 'transmission'), 0, { id: 'live', label: 'Resultados en vivo' });
 
   return (
     <div className="w-full bg-[#f8fafc] min-h-[calc(100vh-64px)] pb-16">
@@ -238,15 +247,36 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
         </div>
 
         <div className="space-y-4">
-          {!isNew && <>
-            <label className="block text-sm font-semibold text-[#123E59]">Sección del concurso
-              <select disabled={isWorking} aria-label="Sección del concurso" value={visibleTab} onChange={e => setActiveTab(e.target.value as AdminTab)} className="mt-2 w-full min-h-11 p-3 bg-white border border-neutral-300 rounded-xl">
-                {tabs.map(tab => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
-              </select>
-            </label>
-
-          </>}
-          <div className="min-w-0">
+          {!isNew && !visibleTab && (
+            <section aria-labelledby="competition-sections-title">
+              <h2 id="competition-sections-title" className="mb-3 font-bold text-[#123E59]">Secciones del concurso</h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {sections.map(({ id, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setActiveTab(id)}
+                    className="bg-white border border-neutral-200 rounded-xl p-5 text-left flex items-center gap-3 hover:border-[#123E59] min-h-20 text-[#123E59] font-bold"
+                  >
+                    <Icon aria-hidden="true" className="w-6 h-6 shrink-0" />
+                    <span className="min-w-0 break-words">{label}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+          {!isNew && visibleTab && (
+            <button
+              type="button"
+              disabled={isWorking}
+              onClick={() => setActiveTab(null)}
+              className="inline-flex min-h-11 items-center gap-1.5 text-xs sm:text-sm font-bold text-[#123E59] hover:underline disabled:opacity-60 cursor-pointer"
+            >
+              <ArrowLeft aria-hidden="true" className="w-4 h-4" />
+              Volver a las secciones
+            </button>
+          )}
+          {visibleTab && <div className="min-w-0">
           {visibleTab === 'general' && (
             <GeneralInfoSection
               event={event}
@@ -266,7 +296,7 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
 
           {visibleTab === 'live' && event && (
             <ExternalLiveResults key={event.id} eventId={event.id} eventName={event.name}
-              onBack={() => setActiveTab('general')} />
+              onBack={() => setActiveTab(null)} />
           )}
 
           {activeTab === 'transmission' && event && (
@@ -281,7 +311,7 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
             <EventSponsorsSection event={event} onDirtyChange={setIsDirty} />
           )}
 
-          </div>
+          </div>}
         </div>
       </div>
 

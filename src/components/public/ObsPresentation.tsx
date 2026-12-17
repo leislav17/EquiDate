@@ -7,19 +7,9 @@ export const obsRow = 'grid min-h-11 items-center gap-1.5 px-2 py-1.5';
 export const obsPill = 'rounded bg-white/10 py-0.5 text-center text-sm font-black text-[#f9bad3]';
 export const obsCategoryColor = 'uppercase bg-[#a61e4d] text-xs font-extrabold';
 
-export function ObsHeader({ title, total, detail, dark = false, equidateLogo = false }: { title: string; total?: number; detail?: string; dark?: boolean; equidateLogo?: boolean }) {
-  return <header className={`${dark ? obsSurface : 'rounded-lg bg-[#123e59]/95'} relative px-3 py-2 ${equidateLogo ? 'mt-2 min-h-10' : ''}`}>
-    {equidateLogo && (
-      <div className="absolute -top-2 bottom-0 left-1/2 flex w-[108px] -translate-x-1/2 items-center justify-center gap-1.5 rounded-t-xl bg-[#123e59] px-2" role="img" aria-label="EquiDate">
-        <svg viewBox="630 761 4075 3618" className="h-7 w-7 shrink-0" aria-hidden="true">
-          <image href="/equidate-symbol.png" width="5225" height="5225" />
-        </svg>
-        <svg viewBox="153 1806 4787 1596" className="h-7 w-14 shrink-0" aria-hidden="true">
-          <image href="/equidate-wordmark.png" width="5225" height="5225" />
-        </svg>
-      </div>
-    )}
-    <div className="relative flex items-center justify-between gap-2">
+export function ObsHeader({ title, total, detail, dark = false }: { title: string; total?: number; detail?: string; dark?: boolean }) {
+  return <header className={`${dark ? obsSurface : 'rounded-lg bg-[#123e59]/95'} px-3 py-2`}>
+    <div className="flex items-center justify-between gap-2">
       <h1 className="min-w-0 break-words text-xl leading-none font-extrabold tracking-tight">{title}</h1>
       {total != null && <span className={`${obsPill} shrink-0 px-2 tabular-nums`}
         aria-label={`Total de participantes: ${total}`}>{total}</span>}

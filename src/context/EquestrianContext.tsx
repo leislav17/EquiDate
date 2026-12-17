@@ -4,7 +4,7 @@ import { EquestrianEvent, DocumentItem, DocumentPage, EventStatus, CompetitionDa
 import { supabase, isSupabaseConfigured, BUCKET_NAME, getStorageFileUrl } from '../lib/supabase';
 import { sessionDataScope } from '../utils/navigationSession';
 import { Session } from '@supabase/supabase-js';
-import { documentAssociation, documentLabel, isGeneralDocumentType } from '../utils/documents';
+import { documentAssociation, documentLabel, documentMovePath, isGeneralDocumentType } from '../utils/documents';
 import { DEFAULT_TIME_ZONE, getYouTubeId } from '../utils/schedule';
 import { getArgentinaDate } from '../utils/dateUtils';
 import { StartHead, StartVersion, StartImport, reviewStartImport } from '../utils/startLists';
@@ -100,6 +100,7 @@ interface EquestrianContextType {
   ) => Promise<void>;
   deleteDocument: (id: string) => Promise<{ success: boolean; storageError?: string }>;
   reorderDocument: (id: string, direction: 'up' | 'down') => Promise<void>;
+  moveDocument: (id: string, targetId: string) => Promise<void>;
 
   // Sponsor actions
   sponsors: SponsorItem[];
@@ -1139,6 +1140,19 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (error) throw error;
     await refreshData();
   };
+  const moveDocument: EquestrianContextType['moveDocument'] = async (id, targetId) => {
+    requireAdmin();
+    const path = documentMovePath(documents, id, targetId);
+    if (!path.length) return;
+    try {
+      for (const other of path) {
+        const { error } = await supabase.rpc('equidate_swap_documents', { first_id: id, second_id: other });
+        if (error) throw error;
+      }
+    } finally {
+      await refreshData();
+    }
+  };
   const saveClass: EquestrianContextType['saveClass'] = async entry => {
     requireAdmin();
     if (arenaError) throw new Error(arenaError);
@@ -1378,7 +1392,7 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     activeView, setActiveView, session, isAdmin, loginAdmin, logoutAdmin, isLoading, refreshError, isAuthLoading: isAuthLoading || permissionLoading || (!!session && verifiedToken !== session.access_token),
     isBackendConnected, refreshData, activeViewerDoc, setActiveViewerDoc, viewingDocumentId,
     setViewingDocumentId, addEvent, updateEvent, deleteEvent, toggleEventStatus, uploadEventImage,
-    addDocument, updateDocument, deleteDocument, reorderDocument,
+    addDocument, updateDocument, deleteDocument, reorderDocument, moveDocument,
     sponsors, sponsorsAvailable, sponsorsError, sponsorCategories, sponsorCategoriesAvailable, sponsorCategoriesError,
     saveSponsor, deleteSponsor, toggleSponsorActive, uploadSponsorImage, saveSponsorCategory, deleteSponsorCategory,
     getDocumentsForEvent: id => namedDocuments.filter(doc => doc.eventId === id).sort((first, second) => first.order - second.order),

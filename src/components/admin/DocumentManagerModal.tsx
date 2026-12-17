@@ -4,7 +4,7 @@ import {
   DocumentItem,
   DocumentType
 } from '../../types/equestrian';
-import { documentLabel, documentTypeLabel, isGeneralDocumentType } from '../../utils/documents';
+import { documentLabel, documentTypeLabel, isGeneralDocumentType, previewDocumentMove, sameDocumentOrderGroup } from '../../utils/documents';
 import { formatClassSchedule } from '../../utils/schedule';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { getDaysBetween, formatDayHeader } from '../../utils/dateUtils';
@@ -21,9 +21,10 @@ import {
   Check,
   Eye,
   RefreshCw,
+  GripVertical,
 } from 'lucide-react';
 
-const rowAction = 'inline-flex h-11 w-[1.875rem] shrink-0 items-center justify-center rounded-lg text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#123E59] disabled:opacity-40 disabled:cursor-not-allowed min-[390px]:w-9 sm:w-11';
+const rowAction = 'inline-flex h-9 w-[1.875rem] shrink-0 items-center justify-center rounded-lg text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#123E59] disabled:opacity-40 disabled:cursor-not-allowed sm:w-9';
 const blueRowAction = rowAction + ' bg-[#123E59] hover:bg-[#0d324a] focus-visible:outline-[#123E59]';
 const deleteRowAction = rowAction + ' bg-[#A61E4D] hover:bg-[#85163c] focus-visible:outline-[#A61E4D]';
 
@@ -58,7 +59,7 @@ export const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({
     addDocument,
     updateDocument,
     deleteDocument,
-    reorderDocument,
+    moveDocument,
     setViewingDocumentId
   } = useEquestrian();
 
@@ -103,6 +104,13 @@ export const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [deleteError, setDeleteError] = useState<string>('');
   const [storageWarning, setStorageWarning] = useState<string>('');
+
+  const dragRegion = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ id: string; target: string; pointer: number; startY: number; moved: boolean } | null>(null);
+  const [previewMove, setPreviewMove] = useState<{ id: string; target: string } | null>(null);
+  const [reorderBusy, setReorderBusy] = useState(false);
+  const [reorderMessage, setReorderMessage] = useState('');
+  const orderedDocuments = previewMove ? previewDocumentMove(documents, previewMove.id, previewMove.target) : documents;
 
   if (!isOpen) return null;
 
@@ -301,7 +309,22 @@ export const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({
     }
   };
 
-  const runAction = (action: Promise<unknown>) => { void action.catch(error => setFormError(error.message || 'No se pudo guardar.')); };
+  const saveDocumentMove = async (id: string, target: string) => {
+    if (reorderBusy || id === target) return;
+    setReorderBusy(true);
+    setPreviewMove({ id, target });
+    setFormError('');
+    setReorderMessage('');
+    try {
+      await moveDocument(id, target);
+      setReorderMessage('Orden de documentos actualizado.');
+    } catch (error) {
+      setFormError((error as Error).message || 'No se pudo guardar el orden. Revisá el listado e intentá de nuevo.');
+    } finally {
+      setPreviewMove(null);
+      setReorderBusy(false);
+    }
+  };
 
   return (
     <div role={embedded ? undefined : "dialog"} aria-modal={embedded ? undefined : true} aria-label={embedded ? undefined : "Archivos del concurso"} className={embedded ? "min-w-0" : "fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 overflow-y-auto"}>
@@ -668,7 +691,35 @@ export const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({
           )}
 
           {/* LIST OF CURRENT DOCUMENTS */}
-          {!uploadOnly && <div className="space-y-2">
+          {!uploadOnly && <div
+            ref={dragRegion}
+            className="space-y-2"
+            onPointerMove={e => {
+              const current = drag.current;
+              if (!current || current.pointer !== e.pointerId) return;
+              if (!current.moved && Math.abs(e.clientY - current.startY) < 5) return;
+              current.moved = true;
+              const row = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-document-row]');
+              const hovered = row && e.currentTarget.contains(row) && documents.find(doc => doc.id === row.dataset.documentRow);
+              const source = documents.find(doc => doc.id === current.id);
+              if (source && hovered && hovered.id !== source.id && sameDocumentOrderGroup(source, hovered)) current.target = hovered.id;
+              setPreviewMove(previous => previous?.target === current.target ? previous : { id: current.id, target: current.target });
+            }}
+            onPointerUp={e => {
+              const current = drag.current;
+              if (!current || current.pointer !== e.pointerId) return;
+              drag.current = null;
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+              if (current.moved && current.id !== current.target) void saveDocumentMove(current.id, current.target);
+              else setPreviewMove(null);
+            }}
+            onLostPointerCapture={e => {
+              if (drag.current?.pointer !== e.pointerId) return;
+              drag.current = null;
+              setPreviewMove(null);
+            }}
+          >
+            <p className="sr-only" role="status">{reorderMessage}</p>
             <h3 className="text-xs font-black uppercase tracking-wider text-neutral-500">
               Documentos Existentes ({documents.length})
             </h3>
@@ -678,7 +729,9 @@ export const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({
                 Aún no hay documentos cargados para este concurso.
               </p>
             ) : (
-              documents.map(doc => {
+              orderedDocuments.map(doc => {
+                const siblings = documents.filter(item => sameDocumentOrderGroup(doc, item));
+                const cannotDrag = siblings.length < 2 || reorderBusy || saving || isDeleting || editingDocId !== null;
                 const isEditing = editingDocId === doc.id;
                 const typeLabel = documentTypeLabel(doc.type);
                 const isDocPdf =
@@ -694,10 +747,33 @@ export const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({
                 return (
                   <div
                     key={doc.id}
-                    className="p-1.5 sm:p-3 bg-white border border-neutral-200 rounded-xl shadow-2xs"
+                    data-document-row={doc.id}
+                    className={`p-1.5 sm:p-3 bg-white border border-neutral-200 rounded-xl shadow-2xs ${previewMove?.id === doc.id ? 'outline-2 outline-[#A61E4D] opacity-80' : ''}`}
                   >
                     <div className="flex min-w-0 items-center justify-between gap-1.5 sm:gap-3">
                       <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
+                        <button
+                          type="button"
+                          aria-label={`Mover ${doc.name}; también podés usar las flechas del teclado`}
+                          title={siblings.length < 2 ? 'No hay otro archivo visible del mismo tipo y jornada' : 'Arrastrar para cambiar el orden'}
+                          disabled={cannotDrag}
+                          className="inline-flex h-9 w-6 shrink-0 touch-none select-none items-center justify-center rounded-md text-[#123E59] cursor-grab active:cursor-grabbing hover:bg-neutral-100 disabled:cursor-default disabled:opacity-30"
+                          onPointerDown={e => {
+                            const region = dragRegion.current;
+                            if (cannotDrag || !region || !e.isPrimary || e.button !== 0) return;
+                            region.setPointerCapture(e.pointerId);
+                            drag.current = { id: doc.id, target: doc.id, pointer: e.pointerId, startY: e.clientY, moved: false };
+                          }}
+                          onKeyDown={e => {
+                            if (cannotDrag || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+                            e.preventDefault();
+                            const index = siblings.findIndex(item => item.id === doc.id);
+                            const target = siblings[index + (e.key === 'ArrowUp' ? -1 : 1)];
+                            if (target) void saveDocumentMove(doc.id, target.id);
+                          }}
+                        >
+                          <GripVertical aria-hidden="true" className="size-4" />
+                        </button>
                         {/* Document thumbnail */}
                         <button
                           type="button"
@@ -738,7 +814,7 @@ export const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({
 
                       <div role="group" aria-label={`Acciones de ${doc.name}`} className="flex max-w-full shrink-0 flex-nowrap items-center gap-0.5 overflow-x-auto sm:gap-1">
                         {isDocPdf && <label title="Reemplazar PDF" className={blueRowAction + ` relative ${saving ? 'opacity-40' : ''}`}>
-                          <RefreshCw aria-hidden="true" className="size-5" />
+                          <RefreshCw aria-hidden="true" className="size-[1.0625rem]" />
                           <input type="file" accept=".pdf,application/pdf" aria-label={`Reemplazar PDF ${doc.name}`} disabled={saving} className="absolute inset-0 size-full opacity-0 cursor-pointer disabled:cursor-not-allowed" onChange={e => {
                             const file = e.target.files?.[0]; e.target.value = '';
                             if (!file) return;
@@ -750,27 +826,11 @@ export const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({
                         </label>}
                         <button
                           type="button"
-                          onClick={() => runAction(reorderDocument(doc.id, 'up'))}
-                          aria-label={`Subir orden ${doc.name}`} title="Subir orden"
-                          className={blueRowAction}
-                        >
-                          <ArrowUp aria-hidden="true" className="size-5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => runAction(reorderDocument(doc.id, 'down'))}
-                          aria-label={`Bajar orden ${doc.name}`} title="Bajar orden"
-                          className={blueRowAction}
-                        >
-                          <ArrowDown aria-hidden="true" className="size-5" />
-                        </button>
-                        <button
-                          type="button"
                           onClick={() => setViewingDocumentId(doc.id)}
                           aria-label={`Ver documento ${doc.name}`} title="Ver documento"
                           className={blueRowAction}
                         >
-                          <Eye aria-hidden="true" className="size-5" />
+                          <Eye aria-hidden="true" className="size-[1.0625rem]" />
                         </button>
                         <button
                           type="button"
@@ -780,7 +840,7 @@ export const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({
                           aria-label={`Editar datos ${doc.name}`} aria-pressed={isEditing} title="Editar datos"
                           className={blueRowAction}
                         >
-                          <Edit2 aria-hidden="true" className="size-5" />
+                          <Edit2 aria-hidden="true" className="size-[1.0625rem]" />
                         </button>
                         <button
                           type="button"
@@ -793,7 +853,7 @@ export const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({
                           aria-label={`Eliminar documento ${doc.name}`} title="Eliminar documento"
                           className={deleteRowAction}
                         >
-                          <Trash2 aria-hidden="true" className="size-5" />
+                          <Trash2 aria-hidden="true" className="size-[1.0625rem]" />
                         </button>
                       </div>
                     </div>

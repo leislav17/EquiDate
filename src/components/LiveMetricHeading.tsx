@@ -2,7 +2,7 @@
 const labels = {
   faults: { full: 'Faltas', compact: 'F', accessible: 'Faltas' },
   time: { full: 'Tiempo', compact: 'T', accessible: 'Tiempo en segundos' },
-  total: { full: 'Total de faltas', compact: 'Total', accessible: 'Total de faltas' },
+  total: { full: 'Total de faltas', compact: 'T', accessible: 'Total de faltas' },
 } as const;
 
 export function LiveMetricHeading({ metric }: { metric: keyof typeof labels }) {
@@ -17,5 +17,26 @@ export function LiveMetricHeading({ metric }: { metric: keyof typeof labels }) {
       <span className={`hidden ${visibility[1]}`}>{item.full}</span>
       {metric === 'time' && <> <span className="normal-case">(s)</span></>}
     </span>
+  </span>;
+}
+
+const compactStageLabels: Readonly<Record<string, string>> = {
+  'Recorrido inicial': 'RI',
+  Recorrido: 'RI',
+  Desempate: 'D',
+  'Recorrido 1': 'R1',
+  'Recorrido 2': 'R2',
+  'Fase 1': 'F1',
+  'Fase 2': 'F2',
+};
+
+export function LiveStageHeading({ label }: { label: string }) {
+  const compact = compactStageLabels[label];
+  if (!compact) return <>{label}</>;
+
+  return <span className="@container block min-w-0" title={label}>
+    <span className="sr-only">{label}</span>
+    <span aria-hidden="true" className="whitespace-nowrap @min-[6rem]:hidden">{compact}</span>
+    <span aria-hidden="true" className="hidden whitespace-nowrap @min-[6rem]:inline">{label}</span>
   </span>;
 }

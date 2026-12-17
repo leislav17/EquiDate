@@ -7,7 +7,7 @@ import { readLive, type ObsLiveView as View } from '../../lib/obsLiveData';
 import { ObsHeader, ObsInlinePairNames, ObsPairNames, obsCategoryColor, obsFrame, obsFrameWidth, obsPill, obsRow, obsSurface } from './ObsPresentation';
 import { useObsRotation } from './useObsRotation';
 import { liveParts } from '../../utils/livePhases';
-import { OBS_JUMP_OFF_PAGE_MS, OBS_JUMP_OFF_PAGE_SIZE, OBS_REFRESH_MS, obsClassificationPages, obsDisplay, obsJumpOffCategoryPages, obsSecondRoundPages, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../../utils/obsLive';
+import { OBS_JUMP_OFF_PAGE_MS, OBS_JUMP_OFF_PAGE_SIZE, OBS_REFRESH_MS, obsClassificationPages, obsDisplay, obsDoubleRoundFirstClears, obsJumpOffCategoryPages, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../../utils/obsLive';
 
 type DemoPlace = 0 | 1 | 2 | 3;
 type DemoMode = 'changes' | 'build' | 'jump' | 'final';
@@ -218,8 +218,8 @@ function ObsScoreboard({ view, classId, preview, nextTanda = 0 }: { view: View; 
   const categories = obsDisplay(view.data);
   const { jumpOff, qualifiedSecond } = liveParts(view.data.entry);
   if (qualifiedSecond) return <ObsSecondRoundScene key={classId} categories={categories}
-    participants={categories.length ? [] : obsSecondRoundParticipants(view.data)} nextTanda={nextTanda} jumpOff={jumpOff}
-    title={jumpOff ? 'Participantes del desempate' : 'Participantes del segundo recorrido'} />;
+    participants={categories.length ? [] : jumpOff ? obsSecondRoundParticipants(view.data) : obsDoubleRoundFirstClears(view.data)}
+    nextTanda={nextTanda} title={jumpOff ? 'Participantes del desempate' : 'SIN FALTAS 1° RECORRIDO'} />;
   return categories.length ? <ObsTopThree key={classId} categories={categories} nextTanda={nextTanda} /> : null;
 }
 
@@ -268,12 +268,11 @@ function ObsClassification({ pages, nextTanda }: { pages: ReturnType<typeof obsC
   </main>;
 }
 
-function ObsSecondRoundScene({ categories, participants, nextTanda, title, jumpOff }: {
+function ObsSecondRoundScene({ categories, participants, nextTanda, title }: {
   categories: ReturnType<typeof obsDisplay>;
   participants: ReturnType<typeof obsSecondRoundParticipants>;
   nextTanda: number;
   title: string;
-  jumpOff: boolean;
 }) {
   const hasRankings = categories.length > 0;
   const [showRankings, setShowRankings] = useState(hasRankings);
@@ -326,19 +325,18 @@ function ObsSecondRoundScene({ categories, participants, nextTanda, title, jumpO
   return <div className="overflow-hidden" ref={wrapper}>
     {hasRankings && showRankings ? <ObsTopThree categories={categories} nextTanda={nextTanda} />
       : <ObsSecondRoundRoster participants={hasRankings ? lastRoster.current : participants} nextTanda={nextTanda}
-          paused={hasRankings} title={title} jumpOff={jumpOff} />}
+          paused={hasRankings} title={title} />}
   </div>;
 }
 
-function ObsSecondRoundRoster({ participants, nextTanda, paused, title, jumpOff }: {
-  participants: ReturnType<typeof obsSecondRoundParticipants>; nextTanda: number; paused: boolean; title: string; jumpOff: boolean;
+function ObsSecondRoundRoster({ participants, nextTanda, paused, title }: {
+  participants: ReturnType<typeof obsSecondRoundParticipants>; nextTanda: number; paused: boolean; title: string;
 }) {
   const labels=useCompetitionLabels();
-  const pages=jumpOff ? obsJumpOffCategoryPages(participants) : obsSecondRoundPages(participants,false);
+  const pages=obsJumpOffCategoryPages(participants);
   const pageCount=pages.length;
   const { list, current } = useObsRotation<HTMLDivElement>(pageCount, nextTanda, paused, OBS_JUMP_OFF_PAGE_MS);
   if (!pageCount) return null;
-  // The jump-off keeps one category per page; double round keeps overall entry order.
   const groups: { category: string; rows: typeof participants }[] = [];
   for (const row of (pages[current]??[])) {
     const category = labels.category(row.category).name.toLocaleUpperCase('es-AR');
@@ -347,15 +345,15 @@ function ObsSecondRoundRoster({ participants, nextTanda, paused, title, jumpOff 
     else groups.push({ category, rows: [row] });
   }
   return <main aria-label={title} className={obsFrame}>
-    <ObsResultsCta qr={jumpOff} />
-    <ObsHeader title={title} total={participants.length} dark={!jumpOff} />
+    <ObsResultsCta qr />
+    <ObsHeader title={title} total={participants.length} />
     <div className="overflow-hidden rounded-lg">
       <div ref={list} className="space-y-1.5">
         {groups.map(({ category, rows }) => <section key={rows[0].key} className={`overflow-hidden ${obsSurface}`}>
-          {category && <h2 className={`${obsCategoryColor} px-2.5 ${jumpOff?'py-0.5':'py-1'} break-words`}>{category}</h2>}
+          {category && <h2 className={`${obsCategoryColor} px-2.5 py-0.5 break-words`}>{category}</h2>}
           <ul className="divide-y divide-white/15">
-            {rows.map(row => <li key={row.key} className={jumpOff?'grid min-h-6 items-center px-2.5 py-0.5':obsRow}>
-              {jumpOff?<ObsInlinePairNames rider={row.rider} horse={row.horse}/>:<ObsPairNames rider={row.rider} horse={row.horse}/>}
+            {rows.map(row => <li key={row.key} className="grid min-h-6 items-center px-2.5 py-0.5">
+              <ObsInlinePairNames rider={row.rider} horse={row.horse}/>
             </li>)}
           </ul>
         </section>)}

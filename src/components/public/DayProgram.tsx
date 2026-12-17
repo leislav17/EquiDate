@@ -1,3 +1,4 @@
+import { PUBLIC_REFRESH_EVENT } from '../../utils/publicRefresh';
 import { CompactLabel, useCompetitionLabels } from '../CompetitionLabels';
 import { entryFeeLabel } from '../../utils/competitionCatalog';
 import { Bell, Award } from 'lucide-react';
@@ -32,7 +33,7 @@ export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStar
     let active = true;
     let refreshing = false;
     const refresh = async () => {
-      if (refreshing) return;
+      if (refreshing || document.hidden) return;
       refreshing = true;
       try {
         const { data, error } = await supabase.from('live_result_starts')
@@ -48,8 +49,15 @@ export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStar
       }
     };
     void refresh();
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener(PUBLIC_REFRESH_EVENT, refresh);
     const timer = window.setInterval(() => void refresh(), 15000);
-    return () => { active = false; window.clearInterval(timer); };
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener(PUBLIC_REFRESH_EVENT, refresh);
+    };
   }, [classIds, showLiveResults]);
 
   const dayDocuments = documents.filter(doc => doc.eventId === eventId && doc.eventDate === date && !isGeneralDocumentType(doc.type) && (showResults || doc.type !== 'RESULT'));

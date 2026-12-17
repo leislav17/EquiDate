@@ -1,3 +1,4 @@
+import { PUBLIC_REFRESH_EVENT } from '../../utils/publicRefresh';
 import { useEffect, useState } from 'react';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { supabase } from '../../lib/supabase';
@@ -37,12 +38,14 @@ function useLiveAvailability(classId: string, enabled: boolean) {
       }
     }
     document.addEventListener('visibilitychange', refresh);
+    window.addEventListener(PUBLIC_REFRESH_EVENT, refresh);
     void refresh();
     return () => {
       active = false;
       window.clearTimeout(timer);
       request?.abort();
       document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener(PUBLIC_REFRESH_EVENT, refresh);
     };
   }, [classId, enabled]);
   return enabled && read?.classId === classId ? read.value : undefined;

@@ -1,8 +1,9 @@
 import { CompetitionLabelsProvider } from './components/CompetitionLabels';
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { TransmissionPage } from './components/public/Transmission';
 import { EquestrianProvider, useEquestrian } from './context/EquestrianContext';
 import { Header } from './components/common/Header';
+import { RefreshCw } from 'lucide-react';
 import { CompetitionList } from './components/public/CompetitionList';
 import { CompetitionDetail } from './components/public/CompetitionDetail';
 import { AdminDashboard } from './components/admin/AdminDashboard';
@@ -22,6 +23,7 @@ import { trackPage } from './lib/analytics';
 import { disciplineLabels, listDiscipline } from './utils/disciplines';
 import { eventPath, isCatalogRoute, resourceHash, resourceSuffix } from './utils/navigation';
 import { resolveShareTitle } from './utils/shareMetadata';
+import { createPublicRefresh, PUBLIC_REFRESH_EVENT, watchPublicPullToRefresh } from './utils/publicRefresh';
 
 const AppContent: React.FC = () => {
   const {
@@ -43,7 +45,8 @@ const AppContent: React.FC = () => {
     isCatalogLoading,
     dataError,
     refreshError,
-    refreshData
+    refreshData: refreshVisibleData,
+    isBackendConnected
   } = useEquestrian();
 
   const hash = resourceHash(routeLocation);
@@ -58,6 +61,31 @@ const AppContent: React.FC = () => {
   const startListId = hash.startsWith('#start-list/') ? hash.slice(12) : null;
   const resultsId = hash.startsWith('#results/') ? hash.slice(9) : null;
   const liveResultsId = hash.startsWith('#live-results/') ? hash.slice(14) : null;
+
+  const publicScreen = activeView === 'public';
+  const [isUpdating, setIsUpdating] = useState(false);
+  const refreshOptions = useRef({ publicScreen, catalogPending, isBackendConnected, refreshVisibleData });
+  useEffect(() => {
+    refreshOptions.current = { publicScreen, catalogPending, isBackendConnected, refreshVisibleData };
+  }, [publicScreen, catalogPending, isBackendConnected, refreshVisibleData]);
+  const canRefresh = useMemo(() => () => {
+    const current = refreshOptions.current;
+    return current.publicScreen && current.isBackendConnected && !current.catalogPending && !document.hidden;
+  }, []);
+  const requestRefresh = useMemo(() => createPublicRefresh(
+    () => refreshOptions.current.refreshVisibleData(),
+    canRefresh,
+    () => window.dispatchEvent(new Event(PUBLIC_REFRESH_EVENT)),
+  ), [canRefresh]);
+  useEffect(() => {
+    if (!publicScreen) return;
+    return watchPublicPullToRefresh(document, window, () => {
+      const pending = requestRefresh();
+      if (!pending) return;
+      setIsUpdating(true);
+      void pending.then(() => setIsUpdating(false), () => setIsUpdating(false));
+    }, canRefresh);
+  }, [publicScreen, requestRefresh, canRefresh]);
 
   const validResource = resultsId || startListId || liveResultsId ? classes.some(c => c.id === (resultsId || startListId || liveResultsId) && c.eventId === selectedEventId)
     : viewingDocumentId ? documents.some(d => d.id === viewingDocumentId && d.eventId === selectedEventId)
@@ -88,13 +116,20 @@ const AppContent: React.FC = () => {
     ogTitleMeta.setAttribute('content', resolveShareTitle(routeLocation, events));
   }, [routeLocation, events]);
 
+  const refreshStatus = publicScreen && isUpdating ? (
+    <div role="status" className="pointer-events-none fixed left-1/2 top-[calc(12px+env(safe-area-inset-top,0px))] z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full border border-neutral-200 bg-white px-3 py-2 text-xs font-semibold text-[#123E59] shadow-sm">
+      <RefreshCw size={15} aria-hidden="true" className="motion-safe:animate-spin" />
+      Actualizando…
+    </div>
+  ) : null;
+
   // If a document is selected to be viewed, render ONLY the dedicated document view:
   // - No header "SALTO ECUESTRE / Concursos / Administración"
   // - No competition detail card
   // - No accordions
   // - 100% viewport space dedicated to the document
   if (viewingDocumentId && !isLoading && !dataError) {
-    return <DedicatedDocumentView documentId={viewingDocumentId} />;
+    return <><DedicatedDocumentView documentId={viewingDocumentId} />{refreshStatus}</>;
   }
 
   return (
@@ -108,7 +143,7 @@ const AppContent: React.FC = () => {
           <div className="equidate-container pt-4">
             <div role="alert" className="p-4 bg-red-50 rounded-xl text-sm text-red-800">
               <p>{dataError || refreshError}</p>
-              <button type="button" onClick={() => void refreshData()} className="mt-1 underline min-h-11">
+              <button type="button" onClick={() => void refreshVisibleData()} className="mt-1 underline min-h-11">
                 Reintentar
               </button>
             </div>
@@ -162,6 +197,7 @@ const AppContent: React.FC = () => {
           </p>
         </div>
       </footer>
+      {refreshStatus}
     </div>
   );
 };

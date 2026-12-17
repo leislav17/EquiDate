@@ -1,3 +1,4 @@
+import { PUBLIC_REFRESH_EVENT } from '../../utils/publicRefresh';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { useEffect, useMemo, useState } from 'react';
 import { useEquestrian } from '../../context/EquestrianContext';
@@ -19,6 +20,12 @@ export function RiderSearch({ admin = false }: { admin?: boolean }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  useEffect(() => {
+    if (admin) return;
+    const refresh = () => setReload(value => value + 1);
+    window.addEventListener(PUBLIC_REFRESH_EVENT, refresh);
+    return () => window.removeEventListener(PUBLIC_REFRESH_EVENT, refresh);
+  }, [admin]);
   const { associations, loading, error, setError } = useRiderAssociations(associationScope, reload);
   const [checked, setChecked] = useState<string[]>([]);
   const [reviewSources, setReviewSources] = useState<string[]>([]);

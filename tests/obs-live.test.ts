@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { OBS_SIZE, OBS_JUMP_OFF_SIZE, obsClassId, obsClassificationPages, obsDisplay, obsJumpOffCategoryPages, obsJumpOffParticipants, obsSecondRoundPages, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../src/utils/obsLive.ts';
+import { OBS_SIZE, OBS_JUMP_OFF_SIZE, obsClassId, obsClassificationPages, obsDisplay, obsDoubleRoundFirstClears, obsJumpOffCategoryPages, obsJumpOffParticipants, obsSecondRoundPages, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../src/utils/obsLive.ts';
 
 const row = (position: number, category = '3MY') => ({position, rider: 'Jinete ' + position, horse: 'Caballo ' + position, category});
 const mark = (position: number, time_seconds: number | null, obstacle_faults = 0, phase2_seconds: number | null = null, phase2_faults: number | null = null) =>
@@ -215,4 +215,19 @@ test('jump-off category pages never mix categories and retain order inside group
  assert.deepEqual(pages.slice(0,2).flat().map(r=>r.n),rows.filter((_,i)=>i%2===0).map(r=>r.n));
  assert.deepEqual(pages.slice(2).flat().map(r=>r.n),rows.filter((_,i)=>i%2===1).map(r=>r.n));
  assert.deepEqual(obsJumpOffCategoryPages([]),[]);
+});
+
+test('DR OBS shows completed first-round clears even before confirming second-round qualifiers', () => {
+  const input: ObsData = {...data,entry:{name:'1,30 m · DR'},
+    entries:[row(1),row(2,'3MN'),row(3),row(4),row(5),row(6),row(7),row(8)],
+    marks:[mark(1,61),mark(2,63),mark(3,78),mark(4,null),mark(5,56,4),mark(6,51),mark(7,53)],
+    manual:[{...row(10),...mark(10,65),id:'clear'}],
+    noShows:[7], outcomes:[{entry_key:'p:6',part:1,status:'eliminated',known_faults:null}],
+    combinedOrder:['m:clear','p:1','p:2','p:3','p:4','p:5','p:6','p:7','p:8']};
+  assert.deepEqual(obsDoubleRoundFirstClears(input).map(r=>r.key),['m:clear','p:1','p:2']);
+  assert.deepEqual(obsJumpOffCategoryPages(obsDoubleRoundFirstClears(input)).map(page=>page.map(r=>r.key)),[['m:clear','p:1'],['p:2']]);
+  assert.deepEqual(obsDoubleRoundFirstClears({...input,qualifiers:['p:version:5']}).map(r=>r.key),['m:clear','p:1','p:2']);
+  assert.deepEqual(obsDoubleRoundFirstClears({...input,entry:{name:'1,30 m · 1D'}}),[]);
+  assert.deepEqual(obsDoubleRoundFirstClears({...input,finishedAt:'2026-12-17T16:00:00Z'}),[]);
+  assert.deepEqual(obsDisplay(input),[]);
 });

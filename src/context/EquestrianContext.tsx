@@ -249,6 +249,7 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const catalogOnly = isCatalogRoute(routeLocation);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const hasLoadedData = useRef(false);
+  const hasLoadedCatalog = useRef(false);
   const dataScope = useRef('anonymous');
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
@@ -314,6 +315,7 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         dataScope.current = nextScope;
         requestVersion.current += 1;
         hasLoadedData.current = false;
+        hasLoadedCatalog.current = false;
         setCatalogReady(false);
         setIsLoading(true); setRefreshError(null);
         setEvents([]); setDocuments([]); setDays([]); setClasses([]); setArenas([]); setStreams([]); setSponsors([]); setSponsorCategories([]);
@@ -366,6 +368,7 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           updatedAt: e.updated_at,
         }));
         setEvents(mappedEvents);
+        hasLoadedCatalog.current = true;
         setCatalogReady(true);
       }
 
@@ -599,10 +602,11 @@ export const EquestrianProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     } catch (error) {
       if (version !== requestVersion.current) return;
       console.error('No se pudieron cargar los concursos:', errorMessage(error));
-      if (hasLoadedData.current) {
+      if (hasLoadedData.current || (light && hasLoadedCatalog.current)) {
         setRefreshError('No pudimos actualizar los concursos en este momento. Seguís viendo la última información cargada. Intentá de nuevo más tarde.');
       } else {
         setEvents([]); setDocuments([]); setDays([]); setClasses([]); setArenas([]); setStreams([]); setSponsors([]); setSponsorCategories([]);
+        hasLoadedCatalog.current = false;
         setCatalogReady(false);
         setDataError(contestsUnavailableMessage);
         setStartHeads([]); setStartVersions([]); setResultHeads([]); setResultVersions([]);

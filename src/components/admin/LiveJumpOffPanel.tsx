@@ -4,7 +4,7 @@ import { ChevronDown, GripVertical } from 'lucide-react';
 import { LiveOutcomeControl, phaseWrite, type PhaseWrite, type OutcomeChoice } from './LiveOutcomeControl';
 import type { LiveOutcome } from '../../utils/liveStandings';
 import { moveLivePosition } from '../../utils/liveOrder';
-import { type JumpOffEntry } from '../../utils/liveJumpOffEntry';
+import { liveSecondStageRows, type JumpOffEntry } from '../../utils/liveJumpOffEntry';
 
 type PanelProps = {
   rows: JumpOffEntry[];
@@ -19,6 +19,8 @@ type PanelProps = {
 };
 
 export function LiveJumpOffPanel({ rows, doubleRound = false, onReorder, busy, currentKey, onTracking, blocked, outcome, save }: PanelProps) {
+  const [query, setQuery]=useState('');
+  const filtered=query.trim()!=='';
   const region=useRef<HTMLDivElement>(null);
   const drag=useRef<{ key:string; last:string; x:number; y:number; moved:boolean }|null>(null);
   const [preview, setPreview]=useState<string[]|null>(null);
@@ -26,17 +28,28 @@ export function LiveJumpOffPanel({ rows, doubleRound = false, onReorder, busy, c
   const [dragged, setDragged]=useState<string|null>(null);
   const keys=rows.map(row=>row.key);
   const byKey=new Map(rows.map(row=>[row.key,row]));
-  const visible = preview ? preview.flatMap(key=>byKey.get(key) ?? []) : rows;
+  const arranged = preview ? preview.flatMap(key=>byKey.get(key) ?? []) : rows;
+  const displayRows=liveSecondStageRows(arranged,query,doubleRound);
+  const noMatches=filtered && !displayRows.some(item=>item.matches);
   const clearDrag=()=>{ drag.current=null; previewRef.current=null; setDragged(null); setPreview(null); };
   return <details className="group mt-4 rounded-xl border border-neutral-200 bg-white">
     <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3 font-bold text-[#123E59] focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
       <ChevronDown aria-hidden="true" size={18} className="shrink-0 transition-transform group-open:rotate-180" />
       {doubleRound ? 'Binomios del segundo recorrido' : 'Binomios del desempate'} ({rows.length})
     </summary>
-    {rows.length ? <div ref={region} className="overflow-x-auto"
+    {rows.length ? <>
+      <label className="block border-t border-neutral-200 px-4 py-3 text-sm font-semibold text-[#123E59]">
+        {doubleRound ? 'Buscar en segundo recorrido' : 'Buscar en desempate'}
+        <input type="search" value={query} disabled={dragged!==null}
+          onChange={event=>setQuery(event.target.value)}
+          placeholder="Jinete, caballo o número de ingreso"
+          className="mt-1 block h-10 w-full rounded-lg border border-neutral-300 bg-white px-2 text-sm font-normal" />
+      </label>
+      {noMatches && <p role="status" className="px-4 pb-3 text-sm text-neutral-600">No se encontraron binomios.</p>}
+      <div ref={region} className="overflow-x-auto"
       onPointerMove={event=>{
         const active=drag.current;
-        if(!active||!onReorder)return;
+        if(!active||!onReorder||filtered)return;
         if(!active.moved&&Math.hypot(event.clientX-active.x,event.clientY-active.y)<5)return;
         active.moved=true;
         setDragged(active.key);
@@ -63,10 +76,10 @@ export function LiveJumpOffPanel({ rows, doubleRound = false, onReorder, busy, c
             <th scope="col" className="p-3"><LiveMetricHeading metric="time" /></th><th scope="col" className="p-3">Acción</th></tr>
         </thead>
         <tbody className="block divide-y divide-neutral-200 md:table-row-group">
-          {visible.map((row,index) => <JumpOffRow key={row.key} row={row} doubleRound={doubleRound} busy={busy||dragged!==null}
+          {displayRows.map(({row,roundNumber,matches},index) => <JumpOffRow key={row.key} row={row} roundNumber={roundNumber} hidden={!matches} doubleRound={doubleRound} busy={busy||dragged!==null}
             dragged={dragged===row.key}
-            handle={onReorder && <button type="button" disabled={busy} aria-label={`Mover a ${row.rider} en el segundo recorrido`}
-              title="Arrastrá para mover, o usá las flechas arriba y abajo"
+            handle={onReorder && <button type="button" disabled={busy||filtered} aria-label={`Mover a ${row.rider} en el segundo recorrido`}
+              title={filtered?'Limpiá la búsqueda para reordenar':'Arrastrá para mover, o usá las flechas arriba y abajo'}
               className="min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center text-[#123E59] cursor-grab touch-none select-none disabled:opacity-50"
               onPointerDown={event=>{region.current?.setPointerCapture(event.pointerId);drag.current={key:row.key,last:row.key,x:event.clientX,y:event.clientY,moved:false};}}
               onKeyDown={event=>{
@@ -77,12 +90,12 @@ export function LiveJumpOffPanel({ rows, doubleRound = false, onReorder, busy, c
               }}><GripVertical size={18} aria-hidden="true"/></button>} current={currentKey===row.key} onTracking={checked=>onTracking(row.key,checked)} blocked={blocked(row.key)} outcome={outcome(row.key)} save={save} />)}
         </tbody>
       </table>
-    </div> : <p className="border-t border-neutral-200 px-4 py-3 text-sm text-neutral-600">{doubleRound ? 'Confirmá el corte en «Armar segundo recorrido» para cargar los resultados.' : 'Marcá «Pasa al desempate» en el orden de ingreso para agregar un binomio.'}</p>}
+      </div></> : <p className="border-t border-neutral-200 px-4 py-3 text-sm text-neutral-600">{doubleRound ? 'Confirmá el corte en «Armar segundo recorrido» para cargar los resultados.' : 'Marcá «Pasa al desempate» en el orden de ingreso para agregar un binomio.'}</p>}
   </details>;
 }
 
-function JumpOffRow({ row, doubleRound, busy, current, onTracking, blocked, outcome, save, handle, dragged }: {
-  row: JumpOffEntry; doubleRound: boolean; busy: boolean; current: boolean; onTracking: (checked: boolean) => void; blocked: boolean; outcome?: LiveOutcome; save: PanelProps['save']; handle?: ReactNode; dragged?: boolean;
+function JumpOffRow({ row, doubleRound, busy, current, onTracking, blocked, outcome, save, handle, dragged, roundNumber, hidden }: {
+  row: JumpOffEntry; doubleRound: boolean; busy: boolean; current: boolean; onTracking: (checked: boolean) => void; blocked: boolean; outcome?: LiveOutcome; save: PanelProps['save']; handle?: ReactNode; dragged?: boolean; roundNumber?: number; hidden: boolean;
 }) {
   const phaseLabel = doubleRound ? 'del segundo recorrido' : 'del desempate';
   const [draft, setDraft] = useState<{ faults: string; seconds: string } | null>(null);
@@ -109,10 +122,13 @@ function JumpOffRow({ row, doubleRound, busy, current, onTracking, blocked, outc
       setInvalid(error instanceof Error ? error.message : 'Revisá las faltas y el tiempo.');
     } finally {setSaving(false);}
   };
-  return <tr data-jump-off-key={row.key} className={`grid grid-cols-2 gap-2 p-3 md:table-row md:p-0 ${current ? 'bg-rose-50' : ''} ${dragged ? 'opacity-60 outline-2 outline-[#A61E4D]' : ''}`}>
+  return <tr data-jump-off-key={row.key} hidden={hidden} className={`${hidden ? "hidden" : "grid md:table-row"} grid-cols-2 gap-2 p-3 md:p-0 ${current ? 'bg-rose-50' : ''} ${dragged ? 'opacity-60 outline-2 outline-[#A61E4D]' : ''}`}>
     <td className="col-span-2 min-w-0 md:p-3">
       <div className="flex items-start gap-1">{handle}<div className="min-w-0">
-      <span className="uppercase block font-bold break-words text-[#123E59]">{row.label ? `(${row.label}) ` : ''}{row.rider}</span>
+      <span className="uppercase block font-bold break-words text-[#123E59]">{roundNumber !== undefined
+        ? <><span className="mr-1 rounded bg-[#123E59] px-1.5 py-0.5 text-xs text-white">R2 #{roundNumber}</span>{row.rider}</>
+        : <>{row.label ? `(${row.label}) ` : ''}{row.rider}</>}</span>
+      {roundNumber !== undefined && row.label && <span className="block text-xs text-neutral-600">Ingreso inicial: {row.label}</span>}
       <span className="uppercase block break-words font-bold italic text-neutral-600">{row.horse}</span>
       <label className="inline-flex min-h-9 items-center gap-2 text-xs font-bold text-[#123E59] has-[:disabled]:opacity-50">
         <input type="checkbox" checked={current} disabled={busy || saving || (!current && (!row.completedFirst || row.absent || blocked))}

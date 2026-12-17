@@ -20,7 +20,7 @@ import { SponsorsPage } from './components/public/SponsorsPage';
 import { useNavigationScroll } from './hooks/useNavigationSession';
 import { trackPage } from './lib/analytics';
 import { disciplineLabels, listDiscipline } from './utils/disciplines';
-import { eventPath, resourceHash, resourceSuffix } from './utils/navigation';
+import { eventPath, isCatalogRoute, resourceHash, resourceSuffix } from './utils/navigation';
 import { resolveShareTitle } from './utils/shareMetadata';
 
 const AppContent: React.FC = () => {
@@ -40,12 +40,14 @@ const AppContent: React.FC = () => {
     logoutAdmin,
     isAuthLoading,
     isLoading,
+    isCatalogLoading,
     dataError,
     refreshError,
     refreshData
   } = useEquestrian();
 
   const hash = resourceHash(routeLocation);
+  const catalogPending = isCatalogRoute(routeLocation) ? isCatalogLoading : isLoading;
   const discipline = listDiscipline(routeLocation.pathname);
   const usefulInfo = routeLocation.pathname.replace(/\/+$/, '') === '/informacion-util';
   const usefulAdmin = routeLocation.pathname.replace(/\/+$/, '') === '/admin/informacion-util';
@@ -65,7 +67,7 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     // Wait for the route to resolve; loading/auth refreshes are not pageviews.
-    if (isLoading || dataError || isAuthLoading || activeView === 'admin') return;
+    if (catalogPending || dataError || isAuthLoading || activeView === 'admin') return;
     const entry = classes.find(entry => entry.id === (startListId || resultsId || liveResultsId));
     const doc = documents.find(doc => doc.id === viewingDocumentId);
     const day = days.find(day => day.id === transmissionId?.split('/')[0]);
@@ -78,7 +80,7 @@ const AppContent: React.FC = () => {
     const title = event ? `${screen === 'Concursos' ? '' : screen + ' · '}${event.name} · EquiDate` : `${screen} · EquiDate`;
     document.title = title;
     trackPage(window.location.href);
-  }, [routeLocation, isLoading, isAuthLoading, dataError, activeView, events, documents, classes, days, viewingDocumentId, startListId, resultsId, liveResultsId, transmissionId, selectedEventId, routeNotFound, hash, riderSearch, usefulInfo, sponsorsPage, discipline]);
+  }, [routeLocation, catalogPending, isAuthLoading, dataError, activeView, events, documents, classes, days, viewingDocumentId, startListId, resultsId, liveResultsId, transmissionId, selectedEventId, routeNotFound, hash, riderSearch, usefulInfo, sponsorsPage, discipline]);
 
   useEffect(() => {
     const ogTitleMeta = document.querySelector('meta[property="og:title"]');
@@ -137,7 +139,7 @@ const AppContent: React.FC = () => {
           ) : (
             <AdminLogin />
           )
-        ) : isLoading ? (
+        ) : catalogPending ? (
           <p role="status" className="p-8 text-center">Cargando concursos…</p>
         ) : dataError ? null : selectedEventId ? (
           <CompetitionDetail key={selectedEventId} />

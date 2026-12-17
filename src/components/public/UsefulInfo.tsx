@@ -1,3 +1,4 @@
+import { PUBLIC_REFRESH_EVENT } from '../../utils/publicRefresh';
 import { useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -14,6 +15,12 @@ export function UsefulInfo({ admin = false }: { admin?: boolean }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (admin) return;
+    const refresh = () => setRevision(value => value + 1);
+    window.addEventListener(PUBLIC_REFRESH_EVENT, refresh);
+    return () => window.removeEventListener(PUBLIC_REFRESH_EVENT, refresh);
+  }, [admin]);
   const [editing, setEditing] = useState<Partial<Resource> | null>(null);
   useEffect(() => {
     let active = true;

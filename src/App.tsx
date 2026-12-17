@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { TransmissionPage } from './components/public/Transmission';
 import { EquestrianProvider, useEquestrian } from './context/EquestrianContext';
 import { Header } from './components/common/Header';
+import { PublicRefreshButton } from './components/public/PublicRefreshButton';
 import { CompetitionList } from './components/public/CompetitionList';
 import { CompetitionDetail } from './components/public/CompetitionDetail';
 import { AdminDashboard } from './components/admin/AdminDashboard';
@@ -61,8 +62,7 @@ const AppContent: React.FC = () => {
   const resultsId = hash.startsWith('#results/') ? hash.slice(9) : null;
   const liveResultsId = hash.startsWith('#live-results/') ? hash.slice(14) : null;
 
-  const publicScreen = activeView === 'public' && !viewingDocumentId &&
-    !usefulInfo && !sponsorsPage && !riderSearch;
+  const publicScreen = activeView === 'public';
   const [isUpdating, setIsUpdating] = useState(false);
   const refreshOptions = useRef({ publicScreen, catalogPending, isBackendConnected, refreshVisibleData });
   useEffect(() => {
@@ -118,19 +118,23 @@ const AppContent: React.FC = () => {
     ogTitleMeta.setAttribute('content', resolveShareTitle(routeLocation, events));
   }, [routeLocation, events]);
 
+  const floatingRefresh = publicScreen && isBackendConnected ? (
+    <PublicRefreshButton onRefresh={updatePublicScreen} refreshing={isUpdating} disabled={catalogPending} />
+  ) : null;
+
   // If a document is selected to be viewed, render ONLY the dedicated document view:
   // - No header "SALTO ECUESTRE / Concursos / Administración"
   // - No competition detail card
   // - No accordions
   // - 100% viewport space dedicated to the document
   if (viewingDocumentId && !isLoading && !dataError) {
-    return <DedicatedDocumentView documentId={viewingDocumentId} />;
+    return <DedicatedDocumentView documentId={viewingDocumentId} floatingControls={floatingRefresh} />;
   }
 
   return (
     <div className={`min-h-screen bg-neutral-50 text-neutral-900 flex flex-col font-sans selection:bg-neutral-900 selection:text-white overflow-x-clip ${transmissionId ? 'pb-12 lg:h-dvh lg:min-h-0 lg:pb-0' : 'pb-12'}`}>
       {/* Top Navigation Bar */}
-      <Header onRefresh={publicScreen && isBackendConnected && !catalogPending ? updatePublicScreen : undefined} refreshing={isUpdating} unpinOnMobile={Boolean(transmissionId)} discipline={activeView === 'public' && !selectedEventId && !hash && !routeNotFound ? discipline : undefined} />
+      <Header unpinOnMobile={Boolean(transmissionId)} discipline={activeView === 'public' && !selectedEventId && !hash && !routeNotFound ? discipline : undefined} />
 
       {/* Main Content Router */}
       <main className={`flex-1 w-full min-w-0 ${transmissionId ? 'lg:flex lg:min-h-0 lg:flex-col' : ''}`}>
@@ -192,6 +196,7 @@ const AppContent: React.FC = () => {
           </p>
         </div>
       </footer>
+      {floatingRefresh}
     </div>
   );
 };

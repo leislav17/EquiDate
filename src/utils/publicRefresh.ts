@@ -4,7 +4,7 @@ const AUTO_INTERVAL_MS = 20_000;
 export function createPublicRefresh(
   refresh: () => Promise<void>,
   isAvailable: () => boolean,
-  notifyManual: () => void,
+  notify: () => void,
   now = Date.now,
 ) {
   let pending: Promise<void> | undefined;
@@ -12,7 +12,7 @@ export function createPublicRefresh(
   return (manual = false) => {
     if (pending) return pending;
     if (!isAvailable() || (!manual && now() - lastRefresh < AUTO_INTERVAL_MS)) return;
-    if (manual) notifyManual();
+    notify();
     lastRefresh = now();
     pending = Promise.resolve().then(refresh).finally(() => { pending = undefined; });
     return pending;

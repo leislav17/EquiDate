@@ -14,9 +14,10 @@
   font-size: min(1em, max(0.5625rem, 22cqi));
 }
 .public-list-zoom-clearance { min-height: calc(110px + env(safe-area-inset-bottom, 0px)); }
-.public-list-zoom-controls, .public-refresh-control {
+.public-list-zoom-controls {
   position: fixed;
   z-index: 30;
+  right: calc(12px + env(safe-area-inset-right, 0px));
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
@@ -29,15 +30,13 @@
   color: #123e59;
   box-shadow: 0 2px 8px #123e591a;
 }
-.public-list-zoom-controls { right: calc(12px + env(safe-area-inset-right, 0px)); }
-.public-refresh-control { left: calc(12px + env(safe-area-inset-left, 0px)); }
-.public-list-zoom-controls button, .public-refresh-control button {
+.public-list-zoom-controls button {
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
   border-radius: 8px;
 }
-.public-list-zoom-controls button:not(:disabled):hover, .public-refresh-control button:not(:disabled):hover { background: #edf3f7; }
-.public-list-zoom-controls button:disabled, .public-refresh-control button:disabled { opacity: .4; }
-.public-list-zoom-controls button:focus-visible, .public-refresh-control button:focus-visible { outline: 2px solid #123e59; outline-offset: -3px; }
+.public-list-zoom-controls button:not(:disabled):hover { background: #edf3f7; }
+.public-list-zoom-controls button:disabled { opacity: .4; }
+.public-list-zoom-controls button:focus-visible { outline: 2px solid #123e59; outline-offset: -3px; }

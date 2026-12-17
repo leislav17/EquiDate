@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { TransmissionPage } from './components/public/Transmission';
 import { EquestrianProvider, useEquestrian } from './context/EquestrianContext';
 import { Header } from './components/common/Header';
-import { PublicRefreshButton } from './components/public/PublicRefreshButton';
+import { RefreshCw } from 'lucide-react';
 import { CompetitionList } from './components/public/CompetitionList';
 import { CompetitionDetail } from './components/public/CompetitionDetail';
 import { AdminDashboard } from './components/admin/AdminDashboard';
@@ -23,7 +23,7 @@ import { trackPage } from './lib/analytics';
 import { disciplineLabels, listDiscipline } from './utils/disciplines';
 import { eventPath, isCatalogRoute, resourceHash, resourceSuffix } from './utils/navigation';
 import { resolveShareTitle } from './utils/shareMetadata';
-import { createPublicRefresh, PUBLIC_REFRESH_EVENT, watchPublicAppReturn } from './utils/publicRefresh';
+import { createPublicRefresh, PUBLIC_REFRESH_EVENT, watchPublicPullToRefresh } from './utils/publicRefresh';
 
 const AppContent: React.FC = () => {
   const {
@@ -68,26 +68,24 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     refreshOptions.current = { publicScreen, catalogPending, isBackendConnected, refreshVisibleData };
   }, [publicScreen, catalogPending, isBackendConnected, refreshVisibleData]);
+  const canRefresh = useMemo(() => () => {
+    const current = refreshOptions.current;
+    return current.publicScreen && current.isBackendConnected && !current.catalogPending && !document.hidden;
+  }, []);
   const requestRefresh = useMemo(() => createPublicRefresh(
     () => refreshOptions.current.refreshVisibleData(),
-    () => {
-      const current = refreshOptions.current;
-      return current.publicScreen && current.isBackendConnected && !current.catalogPending && !document.hidden;
-    },
+    canRefresh,
     () => window.dispatchEvent(new Event(PUBLIC_REFRESH_EVENT)),
-  ), []);
+  ), [canRefresh]);
   useEffect(() => {
     if (!publicScreen) return;
-    return watchPublicAppReturn(document, window, () => { void requestRefresh(); }, () =>
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (navigator as Navigator & { standalone?: boolean }).standalone === true);
-  }, [publicScreen, requestRefresh]);
-  const updatePublicScreen = () => {
-    const pending = requestRefresh(true);
-    if (!pending) return;
-    setIsUpdating(true);
-    void pending.then(() => setIsUpdating(false), () => setIsUpdating(false));
-  };
+    return watchPublicPullToRefresh(document, window, () => {
+      const pending = requestRefresh();
+      if (!pending) return;
+      setIsUpdating(true);
+      void pending.then(() => setIsUpdating(false), () => setIsUpdating(false));
+    }, canRefresh);
+  }, [publicScreen, requestRefresh, canRefresh]);
 
   const validResource = resultsId || startListId || liveResultsId ? classes.some(c => c.id === (resultsId || startListId || liveResultsId) && c.eventId === selectedEventId)
     : viewingDocumentId ? documents.some(d => d.id === viewingDocumentId && d.eventId === selectedEventId)
@@ -118,8 +116,11 @@ const AppContent: React.FC = () => {
     ogTitleMeta.setAttribute('content', resolveShareTitle(routeLocation, events));
   }, [routeLocation, events]);
 
-  const floatingRefresh = publicScreen && isBackendConnected ? (
-    <PublicRefreshButton onRefresh={updatePublicScreen} refreshing={isUpdating} disabled={catalogPending} />
+  const refreshStatus = publicScreen && isUpdating ? (
+    <div role="status" className="pointer-events-none fixed left-1/2 top-[calc(12px+env(safe-area-inset-top,0px))] z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full border border-neutral-200 bg-white px-3 py-2 text-xs font-semibold text-[#123E59] shadow-sm">
+      <RefreshCw size={15} aria-hidden="true" className="motion-safe:animate-spin" />
+      Actualizando…
+    </div>
   ) : null;
 
   // If a document is selected to be viewed, render ONLY the dedicated document view:
@@ -128,7 +129,7 @@ const AppContent: React.FC = () => {
   // - No accordions
   // - 100% viewport space dedicated to the document
   if (viewingDocumentId && !isLoading && !dataError) {
-    return <DedicatedDocumentView documentId={viewingDocumentId} floatingControls={floatingRefresh} />;
+    return <><DedicatedDocumentView documentId={viewingDocumentId} />{refreshStatus}</>;
   }
 
   return (
@@ -196,7 +197,7 @@ const AppContent: React.FC = () => {
           </p>
         </div>
       </footer>
-      {floatingRefresh}
+      {refreshStatus}
     </div>
   );
 };

@@ -16,10 +16,9 @@ import {
 
 interface DedicatedDocumentViewProps {
   documentId: string;
-  floatingControls?: React.ReactNode;
 }
 
-export const DedicatedDocumentView: React.FC<DedicatedDocumentViewProps> = ({ documentId, floatingControls }) => {
+export const DedicatedDocumentView: React.FC<DedicatedDocumentViewProps> = ({ documentId }) => {
   const { getDocumentById, setViewingDocumentId, getEventById } = useEquestrian();
 
   const doc = getDocumentById(documentId);
@@ -131,7 +130,6 @@ export const DedicatedDocumentView: React.FC<DedicatedDocumentViewProps> = ({ do
         >
           ← Volver al concurso
         </button>
-        {floatingControls}
       </div>
     );
   }
@@ -141,7 +139,6 @@ export const DedicatedDocumentView: React.FC<DedicatedDocumentViewProps> = ({ do
       ref={containerRef}
       className="fixed inset-0 z-50 bg-neutral-100 flex flex-col overflow-hidden select-none"
     >
-      {floatingControls}
       {/* ======================================================== */}
       {/* 1. DISCRETE FLOATING TOP BAR                            */}
       {/* ======================================================== */}

@@ -101,6 +101,21 @@ export function obsJumpOffParticipants(data: ObsData) {
   });
 }
 
+/** Completed clear first rounds, not the qualified second-round starting order. */
+export function obsDoubleRoundFirstClears(data: ObsData) {
+  const { jumpOff, qualifiedSecond } = liveParts(data.entry);
+  if (jumpOff || !qualifiedSecond || data.finishedAt) return [];
+  const { doubleRoundCandidates } = liveStandings(data.entry, standingsEntriesForObs(data), data.outcomes, data.limits);
+  const clears = new Map(doubleRoundCandidates.flatMap(({ key, rider, horse, category, first }) =>
+    first.faults === 0 && category && categoryKey(category) ? [[key, { key, rider, horse, category }] as const] : []));
+  const order = combinedLiveKeys(orderLiveEntries(data.entries, data.liveOrder).map(row => row.position),
+    data.manual.map(row => row.id), data.combinedOrder);
+  return order.flatMap(key => {
+    const pair = clears.get(key);
+    return pair ? [pair] : [];
+  });
+}
+
 export function obsSecondRoundParticipants(data: ObsData) {
   const { jumpOff, qualifiedSecond } = liveParts(data.entry);
   if (jumpOff) return obsJumpOffParticipants(data);

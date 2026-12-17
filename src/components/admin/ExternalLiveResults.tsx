@@ -414,7 +414,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
           <ObsEntryControls key={chosen.id+':start'} classId={chosen.id} className={chosen.name} eventName={eventName} startOrder />
           <ObsEntryControls key={chosen.id} classId={chosen.id} className={chosen.name} eventName={eventName} categoryHint={obsEntryCategoryHint([...chosen.entries,...(chosen.manual??[])].map(row=>row.category))} />
           {[
-            { title:'Resultados en vivo', path:OBS_PATH, size:jumpOff?OBS_JUMP_OFF_SIZE:OBS_SIZE, preview:'Ver marcador', hint:'Se muestra mientras el vivo está compartido. Aumentá la altura si hay más categorías.' },
+            { title:'Resultados en vivo', path:OBS_PATH, size:(jumpOff||isDouble)?OBS_JUMP_OFF_SIZE:OBS_SIZE, preview:'Ver marcador', hint:'Se muestra mientras el vivo está compartido. Aumentá la altura si hay más categorías.' },
             { title:'Resultados completos', path:OBS_FULL_RESULTS_PATH, size:OBS_START_SIZE, preview:'Ver resultados', hint:'Vista aparte, de ancho completo. Muestra las marcas cargadas en vivo al marcar la prueba como terminada, siempre que el vivo esté compartido.' },
           ].map(({title,path,size,preview,hint}) => {
             const url = new URL(path + chosen.id, window.location.origin);

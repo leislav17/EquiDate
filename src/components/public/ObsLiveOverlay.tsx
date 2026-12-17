@@ -1,3 +1,4 @@
+import { frontendEnvironment } from '../../lib/frontendEnvironment';
 import { useCompetitionLabels } from '../CompetitionLabels';
 import { liveViewReader } from '../../lib/liveViewRevision';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -8,7 +9,6 @@ import { useObsRotation } from './useObsRotation';
 import { liveParts } from '../../utils/livePhases';
 import { OBS_JUMP_OFF_PAGE_MS, OBS_JUMP_OFF_PAGE_SIZE, OBS_REFRESH_MS, obsClassificationPages, obsDisplay, obsJumpOffCategoryPages, obsSecondRoundPages, obsSecondRoundParticipants, obsShowsClassification, type ObsData } from '../../utils/obsLive';
 
-const testOrigin = 'https://slophgtrynlfesjonbzf.supabase.co';
 type DemoPlace = 0 | 1 | 2 | 3;
 type DemoMode = 'changes' | 'build' | 'jump' | 'final';
 const nextDemoPlace = [1, 2, 3, 3] as const;
@@ -84,7 +84,7 @@ function classificationDemoData(finished: boolean): ObsData {
 
 const card = 'rounded-xl bg-[#0c2334]/95 p-3.5 shadow-sm';
 export function ObsLiveOverlay({ classId, preview = false }: { classId: string | null; preview?: boolean }) {
-  const canSimulate = preview && !!classId && import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, '') === testOrigin;
+  const canSimulate = preview && !!classId && frontendEnvironment() === 'test';
   const [demoPlace, setDemoPlace] = useState<DemoPlace | null>(() =>
     canSimulate && new URLSearchParams(window.location.search).has('simular') ? 0 : null
   );

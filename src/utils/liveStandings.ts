@@ -114,9 +114,10 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     const total = totalLiveFaults(faults, seconds, times[`${timeGroup(timingCategory(row), partHeight)}Allowed`]);
     return { faults: total === '' ? null : total, seconds: seconds == null ? null : Number(seconds) };
   };
+  const firstScores = new Map(entries.map(entry => [entry.key, score(entry, 1)]));
   const firstRoundComplete = doubleRound && entries.length > 0 && entries.every(entry => {
     if (entry.absent) return true;
-    const first = score(entry, 1);
+    const first = firstScores.get(entry.key)!;
     return complete(first) || first.status === 'retired' || first.status === 'eliminated';
   });
   const pending: Row[] = [];
@@ -124,7 +125,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   const groups = new Map<string, { label: string; rows: Row[] }>();
   for (const entry of entries) {
     if (entry.absent) continue;
-    const first = score(entry, 1), second = score(entry, 2);
+    const first = firstScores.get(entry.key)!, second = score(entry, 2);
     const label = category(entry);
     const row: Row = { ...entry, category: label, first, second };
     if (!attempted(first) && !attempted(second)) {
@@ -160,7 +161,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   // Sort on the same first-round totals shown publicly (including any time faults).
   const doubleRoundCandidates = doubleRound ? entries.flatMap<Row>(entry => {
     if (entry.absent) return [];
-    const first = score(entry, 1);
+    const first = firstScores.get(entry.key)!;
     if (!complete(first)) return [];
     return [{ ...entry, category: category(entry), first, second: score(entry, 2) }];
   }).sort((a, b) => b.first.faults! - a.first.faults! || b.first.seconds! - a.first.seconds!) : [];
@@ -169,7 +170,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   const secondRoundPublished = firstRoundComplete && secondRoundOrder.length > 0;
   const secondRoundStarted = publicDoubleRound && secondRoundPublished && secondRoundOrder.some(hasSecondResult);
   const secondRoundWaiting = secondRoundStarted ? secondRoundOrder.filter(row=>!hasSecondResult(row)) : [];
-  return { labels, tableC, knockdownSeconds, doubleRoundCandidates, secondRoundOrder, secondRoundPublished, secondRoundStarted, secondRoundWaiting, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || isRegularPhases || jumpOff || againstClock || publicDoubleRound || tableC, pending, groups: [...groups].map(([key, {label, rows}]) => {
+  return { labels, firstScores, tableC, knockdownSeconds, doubleRoundCandidates, secondRoundOrder, secondRoundPublished, secondRoundStarted, secondRoundWaiting, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || isRegularPhases || jumpOff || againstClock || publicDoubleRound || tableC, pending, groups: [...groups].map(([key, {label, rows}]) => {
     const selected = entries.filter(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label));
     const jumping = jumpOff && selected.some(row => attempted(score(row, 2)));
     const eligible = rows.filter(row => isTod ? row.first.faults != null : firstComplete(row.first));

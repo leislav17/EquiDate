@@ -343,7 +343,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
   const byPosition = new Map(chosen?.entries.map(row=>[String(row.position),row]) ?? []);
   const byManualId = new Map((chosen?.manual ?? []).map(row=>[row.id,row]));
   const markByPosition = new Map(chosen?.marks.map(row=>[row.position,row]) ?? []);
-  const roundStandings = chosen && isDouble && !jumpOff ? liveStandings(chosen,
+  const secondStageStandings = chosen && isDouble ? liveStandings(chosen,
     ordered.flatMap<StandingsEntry>(key=>{
       if(key.startsWith('m:')){
         const row=byManualId.get(key.slice(2));
@@ -352,7 +352,8 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
       const row=byPosition.get(key.slice(2));
       return row ? [{...row,key,mark:markByPosition.get(row.position),qualified:confirmedKeys.has(`p:${chosen.versionId}:${row.position}`),
         absent:chosen.tracking?.no_shows.includes(row.position)}] : [];
-    }),outcomes,orderTimeLimits?.classId===chosen.id ? orderTimeLimits.limits : {},{rankDoubleRound:true}) : null;
+    }),outcomes,orderTimeLimits?.classId===chosen.id ? orderTimeLimits.limits : {},{rankDoubleRound:!jumpOff}) : null;
+  const roundStandings = jumpOff ? null : secondStageStandings;
   const confirmRoundCut=async(entries:string[])=>{
     if(!savedRoundOrder || !roundOrderClass || busy!==null) return false;
     const args={target_class:roundOrderClass,start_version:roundOrderVersion||null};
@@ -527,7 +528,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
             || outcomes.some(o=>o.part===2)}
           pendingCount={roundStandings.pending.filter(row=>row.first.faults==null || row.first.seconds==null).length}
           busy={busy!==null || !savedRoundOrder || outcomeState?.classId!==classId || orderTimeLimits?.classId!==classId} onConfirm={confirmRoundCut}/>}
-        {isDouble && <LiveJumpOffPanel key={chosen.id + ':second-round-results'} rows={shownRoundRows} doubleRound={!jumpOff}
+        {isDouble && <LiveJumpOffPanel key={chosen.id + ':second-round-results'} rows={shownRoundRows} doubleRound={!jumpOff} firstScores={secondStageStandings?.firstScores}
           onReorder={!jumpOff && savedRoundOrder ? saveRoundOrder : undefined}
           busy={busy!==null || outcomeState?.classId!==classId}
           currentKey={chosen.manualTracking?.current_manual_id ? 'm:'+chosen.manualTracking.current_manual_id

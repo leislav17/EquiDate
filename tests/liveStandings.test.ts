@@ -303,3 +303,13 @@ test('a DR cutoff can preview every eligible entry before anyone is picked using
   assert.deepEqual(view.doubleRoundCandidates.map(row=>[row.key,row.first.faults]),[['over-time',8],['knockdown',4],['slow',0],['fast',0]]);
   assert.equal(view.secondRoundOrder.length,0);
 });
+
+test('second-stage panels can show the stored first round with time faults and outcomes', () => {
+  const rows=[shot('ready',4,72.13,{qualified:true},[0,41]),shot('unknown',0,null,{mark:null}),shot('retired',0,null)];
+  for (const name of ['1,45 m · DR','1,45 m · 1D']) {
+    const view=liveStandings({name},rows,[{entry_key:'retired',part:1,status:'retired',known_faults:4}],{1:{sharedAllowed:72}});
+    assert.deepEqual(view.firstScores.get('ready'),{faults:5,seconds:72.13});
+    assert.deepEqual(view.firstScores.get('unknown'),{faults:null,seconds:null});
+    assert.deepEqual(view.firstScores.get('retired'),{faults:4,seconds:null,status:'retired'});
+  }
+});

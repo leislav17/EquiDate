@@ -8,6 +8,7 @@ import { AdminUsers } from './AdminUsers';
 import { CompetitionCatalogManager } from './CompetitionCatalogManager';
 import { SponsorManager } from './SponsorManager';
 import { RegistryManager } from './RegistryManager';
+import { adminModules } from '../../utils/accountNavigation';
 
 export const AdminDashboard: React.FC = () => {
   const { routeLocation } = useEquestrian();
@@ -26,14 +27,14 @@ export const AdminDashboard: React.FC = () => {
     onSelectEvent={selectEvent} onNewEvent={() => selectEvent('new')} />;
   const groups = [
     { title: 'Concursos y padrón', links: [
-      { title: 'Gestionar concursos', url: '/admin/concursos', icon: CalendarDays },
-      { title: 'Padrón', url: '/admin/padron', icon: Users },
+      { ...adminModules.contests, icon: CalendarDays },
+      { ...adminModules.roster, icon: Users },
     ]},
     { title: 'Configuración', links: [
-      { title: 'Catálogos de pruebas', url: '/admin/catalogos', icon: Award },
-      { title: 'Usuarios externos', url: '/admin/usuarios', icon: Users },
-      { title: 'Gestionar información útil', url: '/admin/informacion-util', icon: Link },
-      { title: 'Gestionar sponsors', url: '/admin/sponsors', icon: Award },
+      { ...adminModules.catalogs, icon: Award },
+      { ...adminModules.users, icon: Users },
+      { ...adminModules.info, icon: Link },
+      { ...adminModules.sponsors, icon: Award },
     ]},
   ];
   return <div className="equidate-container py-5 sm:py-6 space-y-6">

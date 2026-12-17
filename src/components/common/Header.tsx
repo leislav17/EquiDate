@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronDown, Menu, UserRound, X } from 'lucide-react';
 import type { EventDiscipline } from '../../types/equestrian';
 import { disciplineLabels } from '../../utils/disciplines';
 import { navigate } from '../../utils/navigation';
+import { accountModules,accountRole } from '../../utils/accountNavigation';
 
 export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: boolean }> = ({ discipline, unpinOnMobile = false }) => {
   const { activeView, setActiveView, isAdmin, session, logoutAdmin, routeLocation } = useEquestrian();
@@ -11,12 +12,16 @@ export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: bo
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const userMenu = useRef<HTMLDivElement>(null);
-  const isExternal = !isAdmin && session?.user?.app_metadata?.equidate_external === true;
-  useEffect(() => { setOpen(false); setUserMenuOpen(false); }, [routeLocation]);
+  const hasAccount = Boolean(session?.user);
+  const role = accountRole(isAdmin, session?.user?.app_metadata);
+  const modules = accountModules(role);
+  const accountButton = useRef<HTMLButtonElement>(null);
+  const [signingOut, setSigningOut] = useState(false);
+  useEffect(() => { setOpen(false); setUserMenuOpen(false); }, [routeLocation, session?.user?.id]);
   useEffect(() => {
     if (!userMenuOpen) return;
     const closeOutside = (event: PointerEvent) => { if (!userMenu.current?.contains(event.target as Node)) setUserMenuOpen(false); };
-    const closeEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setUserMenuOpen(false); };
+    const closeEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') { setUserMenuOpen(false); accountButton.current?.focus(); } };
     document.addEventListener('pointerdown', closeOutside);
     document.addEventListener('keydown', closeEscape);
     return () => { document.removeEventListener('pointerdown', closeOutside); document.removeEventListener('keydown', closeEscape); };
@@ -28,6 +33,13 @@ export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: bo
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = previous; };
   }, [open]);
+  const signOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try { await logoutAdmin(); setOpen(false); setUserMenuOpen(false); }
+    catch { window.alert('No pudimos cerrar la sesión. Reintentá.'); }
+    finally { setSigningOut(false); }
+  };
   const go = (url: string) => {
     setOpen(false);
     navigate(url);
@@ -35,23 +47,23 @@ export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: bo
   };
   return <header className={`${unpinOnMobile ? 'relative lg:sticky' : 'sticky'} top-0 z-40 shrink-0 bg-[#123E59] text-white shadow-sm border-b ${discipline && discipline !== 'training' ? 'border-neutral-200/90' : 'border-[#0e3247]'}`}>
     <div className="relative equidate-container h-16 flex items-center justify-between">
-      <button type="button" aria-label="Abrir menú" aria-expanded={open} aria-controls="main-menu" onClick={() => setOpen(true)} className="min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-white/10 shrink-0"><Menu size={24} /></button>
-      <button type="button" onClick={() => go('/')} title="EquiDate — Inicio" aria-label="EquiDate — Inicio" className={`${isExternal ? 'flex-1 min-w-0 justify-center sm:absolute sm:left-1/2 sm:-translate-x-1/2' : 'absolute left-1/2 -translate-x-1/2'} min-h-11 flex items-center gap-1.5 sm:gap-3 rounded-lg focus-visible:ring-2 focus-visible:ring-white/30 hover:opacity-90`}>
-        <svg viewBox="630 761 4075 3618" className={isExternal ? 'w-8 sm:w-14 h-12 shrink-0' : 'w-11 sm:w-14 h-12 shrink-0'} aria-hidden="true">
+      <button type="button" aria-label="Abrir menú" aria-expanded={open} aria-controls="main-menu" onClick={() => { setUserMenuOpen(false); setOpen(true); }} className="min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-white/10 shrink-0"><Menu size={24} /></button>
+      <button type="button" onClick={() => go('/')} title="EquiDate — Inicio" aria-label="EquiDate — Inicio" className={`${hasAccount ? 'flex-1 min-w-0 justify-center lg:absolute lg:left-1/2 lg:-translate-x-1/2' : 'absolute left-1/2 -translate-x-1/2'} min-h-11 flex items-center gap-1.5 sm:gap-3 rounded-lg focus-visible:ring-2 focus-visible:ring-white/30 hover:opacity-90`}>
+        <svg viewBox="630 761 4075 3618" className={hasAccount ? 'w-8 sm:w-14 h-12 shrink-0' : 'w-11 sm:w-14 h-12 shrink-0'} aria-hidden="true">
           <image href="/equidate-symbol.png" width="5225" height="5225" />
         </svg>
         <span className="w-[2px] h-8 shrink-0 rounded-full bg-[#A61E4D]" aria-hidden="true" />
-        <svg viewBox="153 1806 4787 1596" className={isExternal ? 'w-20 sm:w-44 h-12 shrink-0' : 'w-28 sm:w-44 h-12 shrink-0'} aria-hidden="true">
+        <svg viewBox="153 1806 4787 1596" className={hasAccount ? 'w-20 sm:w-44 h-12 shrink-0' : 'w-28 sm:w-44 h-12 shrink-0'} aria-hidden="true">
           <image href="/equidate-wordmark.png" width="5225" height="5225" />
         </svg>
       </button>
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
-        {isExternal && <div ref={userMenu} className="relative">
-          <button type="button" aria-label={`Cuenta de ${session?.user?.email || 'usuario externo'}`} aria-expanded={userMenuOpen} aria-controls="external-user-menu" onClick={() => setUserMenuOpen(value => !value)} className="min-h-11 flex items-center gap-1 px-1 sm:px-2 rounded-lg text-xs font-bold hover:bg-white/10">
+        {hasAccount && <div ref={userMenu} className="relative">
+          <button type="button" ref={accountButton} aria-label={`Cuenta de ${session?.user?.email || 'EquiDate'}`} aria-expanded={userMenuOpen} aria-controls="account-user-menu" onClick={() => setUserMenuOpen(value => !value)} className="min-h-11 flex items-center gap-1 px-1 sm:px-2 rounded-lg text-xs font-bold hover:bg-white/10">
             <UserRound className="w-4 h-4 shrink-0" /><span className="max-w-[65px] sm:max-w-[160px] truncate">{session?.user?.email || 'Usuario'}</span><ChevronDown className="w-3.5 h-3.5 shrink-0" />
           </button>
-          {userMenuOpen && <div id="external-user-menu" className="absolute right-0 top-full mt-1 min-w-44 bg-white text-neutral-800 border border-neutral-200 rounded-xl shadow-lg p-1 z-50">
-            <button type="button" onClick={() => { setUserMenuOpen(false); void logoutAdmin().catch(() => window.alert('No pudimos cerrar la sesión. Reintentá.')); }} className="w-full text-left px-4 py-3 rounded-lg text-sm hover:bg-neutral-100">Cerrar sesión</button>
+          {userMenuOpen && <div id="account-user-menu" className="absolute right-0 top-full mt-1 min-w-44 bg-white text-neutral-800 border border-neutral-200 rounded-xl shadow-lg p-1 z-50">
+            <button type="button" disabled={signingOut} onClick={() => void signOut()} className="w-full text-left px-4 py-3 rounded-lg text-sm hover:bg-neutral-100">{signingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}</button>
           </div>}
         </div>}
         {activeView === 'admin' && <button type="button" onClick={() => setActiveView('public')} aria-label="Ver Sitio Público" className="min-h-11 min-w-11 flex items-center justify-center gap-1.5 px-3 rounded-lg text-xs font-bold bg-white/10 hover:bg-white/20">
@@ -86,14 +98,21 @@ export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: bo
           <button aria-label="Cerrar menú" onClick={() => setOpen(false)} className="absolute right-0 top-0 min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-white/10"><X /></button>
         </div>
         <nav aria-label="Menú principal" className="mt-6 flex flex-col gap-2">
-          <p className="px-3 text-xs uppercase tracking-wider text-white/60">Público</p>
+          {hasAccount && <>
+            <p className="px-3 text-xs uppercase tracking-wider text-white/60">{role === 'admin' ? 'Administración' : 'Mi cuenta'}</p>
+            {modules.map(({title,url}) => <button key={url} type="button" onClick={() => go(url)}
+              className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">{title}</button>)}
+            <button type="button" disabled={signingOut} onClick={() => void signOut()} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">
+              {signingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
+            </button>
+          </>}
+          <p className={`px-3 text-xs uppercase tracking-wider text-white/60 ${hasAccount?'mt-4 pt-4 border-t border-white/20':''}`}>Público</p>
           <button onClick={() => go('/')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Inicio</button>
           <button onClick={() => go('/training')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Pasadas</button>
           <button onClick={() => go('/buscar/jinetes')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Buscar jinetes</button>
           <button onClick={() => go('/informacion-util')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Información útil</button>
           <button onClick={() => go('/sponsors')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Sponsors EquiDate</button>
-          {!isAdmin && session?.user?.app_metadata?.equidate_external === true && <><p className="px-3 mt-4 pt-4 border-t border-white/20 text-xs uppercase tracking-wider text-white/60">Mi cuenta</p><button onClick={() => go('/admin/mis-concursos')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Mis concursos</button><button onClick={() => { void logoutAdmin().then(() => setOpen(false)).catch(() => window.alert('No pudimos cerrar la sesión. Reintentá.')); }} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Cerrar sesión</button></>}
-          {isAdmin && <><p className="px-3 mt-4 pt-4 border-t border-white/20 text-xs uppercase tracking-wider text-white/60">Administración</p><button onClick={() => go('/admin')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Panel de administración</button><button onClick={() => go('/admin/concursos')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Gestionar concursos</button><button onClick={() => go('/admin/padron')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Padrón</button><button onClick={() => go('/admin/informacion-util')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Gestionar información útil</button><button onClick={() => go('/admin/sponsors')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Gestionar sponsors</button><button onClick={() => { void logoutAdmin().then(() => setOpen(false)).catch(() => window.alert('No pudimos cerrar la sesión. Reintentá.')); }} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Cerrar sesión</button></>}
+
         </nav>
       </div>
     </dialog>

@@ -2,7 +2,6 @@ import { CompactLabel,useCompetitionLabels } from '../CompetitionLabels';
 import { ArrowDown,ArrowUp,ArrowUpDown } from 'lucide-react';
 import { nextRosterSort,rosterEditorOrder,rosterSortColumns,type RosterSort } from '../../utils/rosterTable';
 import { useEffect,useState,type FormEvent } from 'react';
-import { useEquestrian } from '../../context/EquestrianContext';
 import { supabase } from '../../lib/supabase';
 import { rosterButton,rosterPrimary,rosterInput,RosterDialog } from './RosterControls';
 import type { Profile,RegistryFields } from '../../utils/numberedRegistry';
@@ -12,7 +11,6 @@ const PAGE=30;
 const blank:RegistryFields={name:'',club:null,category:null};
 const labels={name:'Nombre',club:'Club',category:'Categoría'};
 export function RosterEditorWorkspace() {
- const {logoutAdmin}=useEquestrian();
  const [kind,setKind]=useState<RegistryKind>('rider');
  const [term,setTerm]=useState('');
  const [page,setPage]=useState(0);
@@ -72,7 +70,7 @@ export function RosterEditorWorkspace() {
  }
  const columns=kind==='rider'?['number','name','club','category'] as const:['number','name','club'] as const;
  return <section className="equidate-container space-y-4 py-6">
-   <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="font-display text-2xl font-black text-[#123E59]">Padrón</h1><p className="text-sm text-slate-600">Editor de padrón</p></div><button className={rosterButton} onClick={()=>void logoutAdmin().catch(e=>setError(e.message))}>Cerrar sesión</button></header>
+   <header><h1 className="font-display text-2xl font-black text-[#123E59]">Padrón</h1><p className="text-sm text-slate-600">Editor de padrón</p></header>
    {canEdit===null&&<p role="status">Verificando permiso…</p>}
    {canEdit===false&&<p role="alert">Esta cuenta ya no tiene acceso de edición al padrón.</p>}
    {error&&<p role="alert" className="text-red-700">{error}</p>}

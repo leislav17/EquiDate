@@ -7,7 +7,7 @@ import { readQualificationLimits } from '../utils/liveQualificationLimits';
 export type ObsLiveView = { status: 'loading' | 'hidden' | 'error' } | { status: 'live'; data: ObsData };
 
 // The full-results scene is sourced exclusively from the completed live scoring session.
-export async function readLive(classId: string, signal: AbortSignal, mode: 'scoreboard' | 'finished-live' = 'scoreboard'): Promise<ObsLiveView> {
+export async function readLive(classId: string, signal: AbortSignal, mode: 'scoreboard' | 'finished-live' | 'start-order' = 'scoreboard'): Promise<ObsLiveView> {
   const useOfficialGate = mode === 'scoreboard';
   const [entry, snapshot, official, officialPdf] = await Promise.all([
     supabase.from('competition_classes').select('name,description,catalog,live_format').eq('id', classId).abortSignal(signal).maybeSingle(),
@@ -29,7 +29,7 @@ export async function readLive(classId: string, signal: AbortSignal, mode: 'scor
     supabase.from('live_second_round_qualifiers').select('entry_key').eq('class_id', classId).abortSignal(signal),
     supabase.from('live_time_limits').select('settings').eq('class_id', classId).abortSignal(signal).maybeSingle(),
     supabase.from('live_result_outcomes').select('entry_key,part,status,known_faults,recorded_order').eq('class_id', classId).abortSignal(signal),
-    jumpOff ? versionId
+    (jumpOff || (qualifiedSecond && mode !== 'finished-live')) ? versionId
       ? supabase.from('live_combined_order').select('entries').eq('class_id', classId).eq('start_version_id', versionId).abortSignal(signal).maybeSingle()
       : supabase.from('live_manual_only_order').select('entries').eq('class_id', classId).abortSignal(signal).maybeSingle()
       : { data: null, error: null },

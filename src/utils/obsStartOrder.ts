@@ -1,6 +1,7 @@
 import { makeDisplayCatalog } from './displayCatalog.ts';
 import { parseLiveEntryLabel } from './liveEntryPosition.ts';
 import { competitionCategoryLabel } from './competitionCategories.ts';
+import { obsConfirmedDoubleRoundOrder, type ObsData } from './obsLive.ts';
 
 export const OBS_FULL_RESULTS_PATH = '/obs/resultados/';
 export const OBS_START_PATH = '/obs/orden/';
@@ -23,6 +24,12 @@ export function obsStartRows(value: unknown): ObsStartRow[] {
     try { if(typeof entry_label==='string')label=parseLiveEntryLabel(entry_label); } catch { /* Legacy data still has its internal position. */ }
     return [{ position, ...(label?{entry_label:label}:{}), rider: clean(rider), horse: clean(horse), category: competitionCategoryLabel(clean(category)), club: clean(club) }];
   }).sort((a, b) => a.position - b.position);
+}
+
+export function obsSecondRoundStartRows(data: ObsData): ObsStartRow[] {
+  return obsStartRows(obsConfirmedDoubleRoundOrder(data).map((row,index)=>({
+    position:index+1, rider:row.rider, horse:row.horse, category:row.category, club:row.club,
+  })));
 }
 
 export function obsStartPage<T>(rows: T[], page: number): T[] {

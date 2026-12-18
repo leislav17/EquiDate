@@ -1,10 +1,11 @@
 import { useCompetitionLabels } from '../CompetitionLabels';
 import { normalizeObsEventLogos, obsTableLogoSlot } from '../../utils/obsEventLogos';
 import { liveViewReader } from '../../lib/liveViewRevision';
+import { liveParts } from '../../utils/livePhases';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { isObsEntryLogo, OBS_LOGO_BUCKET, obsUploadedLogoFilename, obsUploadedLogoName, obsUploadedLogoPath } from '../../utils/obsEntry';
-import { OBS_START_PAGE_MS, OBS_START_PAGE_SIZE, obsOrderLogoBox, obsStartPage, obsStartRows, type ObsStartRow } from '../../utils/obsStartOrder';
+import { OBS_START_PAGE_MS, OBS_START_PAGE_SIZE, obsOrderLogoBox, obsSecondRoundStartRows, obsStartPage, obsStartRows, type ObsStartRow } from '../../utils/obsStartOrder';
 import { obsFinishedLiveRows, obsResultPlace, type ObsFullRow } from '../../utils/obsFullResults';
 import { readLive } from '../../lib/obsLiveData';
 import { useObsRotation } from './useObsRotation';
@@ -117,8 +118,22 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
       const timeout=setTimeout(()=>controller.abort(),8000);
       try {
         const value=await readChanged(signal, async():Promise<State>=>{
+          const classRead=supabase.from('competition_classes').select('name,description,catalog,live_format,event_id').eq('id',classId).abortSignal(signal).maybeSingle().then(value=>value);
           const loadEntries = async () => {
             if (fullResults) return readFullResults(classId, signal);
+            const {data: cls,error}=await classRead;
+            if(error)throw error;
+            if(cls){
+              const {qualifiedSecond,jumpOff}=liveParts({...cls,liveFormat:cls.live_format});
+              if(qualifiedSecond&&!jumpOff){
+                const live=await readLive(classId,signal,'start-order');
+                if(live.status==='error')throw new Error('No se pudo consultar el segundo recorrido.');
+                if(live.status==='live'){
+                  const entries=obsSecondRoundStartRows(live.data);
+                  if(entries.length)return {entries,heading:'Orden de ingreso · 2° recorrido'};
+                }
+              }
+            }
             const result = await supabase.from('start_lists').select('version:start_list_versions!start_lists_class_id_version_id_fkey(entries)').eq('class_id',classId).abortSignal(signal).maybeSingle();
             if (result.error) throw result.error;
             const joined = result.data?.version;
@@ -126,7 +141,7 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
           };
           const [listData,cls,settings]=await Promise.all([
             loadEntries(),
-            supabase.from('competition_classes').select('name,event_id').eq('id',classId).abortSignal(signal).maybeSingle(),
+            classRead,
             supabase.from('obs_start_order_settings').select('class_title,event_title').eq('class_id',classId).abortSignal(signal).maybeSingle(),
           ]);
           if(cls.error||settings.error)return {status:'error'};
@@ -154,7 +169,7 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
   const shown:State=demo?{status:'ready',entries:fullResults ? demoEntries.map(row=>({...row,place:obsResultPlace(row.position),marks:'0 / 64,21 / 4 / 52,80'})) : demoEntries,heading:fullResults?'Resultados':'Orden de ingreso',title:fullResults?'1,30 m · DR · FINAL':'1,00 m · 1D · FINAL',eventName:'COPA CAE',logo:null}:state;
   const entries=shown.status==='ready'?shown.entries:[];
   const pageCount=Math.ceil(entries.length/OBS_START_PAGE_SIZE);
-  const {list,current}=useObsRotation<HTMLOListElement>(pageCount,nextPage,false,OBS_START_PAGE_MS);
+  const {list,current}=useObsRotation<HTMLOListElement>(pageCount,nextPage,false,OBS_START_PAGE_MS,shown.status==='ready'?shown.heading:undefined);
   if(shown.status!=='ready')return preview?<p className="obs-order-status" role="status">
     {!classId?'Enlace de prueba inválido.':!isSupabaseConfigured()||shown.status==='error'
       ? fullResults?'No pudimos consultar los resultados.':'No pudimos consultar el orden de ingreso.'

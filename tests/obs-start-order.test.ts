@@ -47,3 +47,22 @@ test('OBS sponsor panel follows portrait and landscape aspect ratios within safe
   assert.ok(obsOrderLogoBox(0.01).height <= 16.4);
   assert.deepEqual(obsOrderLogoBox(NaN), obsOrderLogoBox(1.25));
 });
+
+test('OBS switches to numbered R2 rows only after R1 is complete and the cut is confirmed', async () => {
+  const {obsSecondRoundStartRows}=await import('../src/utils/obsStartOrder.ts');
+  const data: import('../src/utils/obsLive.ts').ObsData={
+    entry:{name:'1,50 m · DR'},versionId:'v',
+    entries:[
+      {position:2,rider:'Un jinete',horse:'Un caballo',category:'Primera',club:'CHA'},
+      {position:6,rider:'Otro jinete',horse:'Otro caballo',category:'Primera',club:'CAE'},
+      {position:7,rider:'No pasa',horse:'Caballo C',category:'Primera',club:'CHA'},
+    ],
+    marks:[2,6,7].map(position=>({position,obstacle_faults:position===7?12:0,time_seconds:61,phase2_faults:null,phase2_seconds:null})),
+    manual:[],noShows:[],manualNoShows:[],outcomes:[],limits:{doubleRoundMode:'faults_only'},
+    qualifiers:['p:v:2','p:v:6'],doubleRoundOrder:['p:6','p:2'],
+  };
+  assert.deepEqual(obsSecondRoundStartRows({...data,qualifiers:[]}),[]);
+  assert.deepEqual(obsSecondRoundStartRows({...data,marks:data.marks.slice(0,2)}),[]);
+  assert.deepEqual(obsSecondRoundStartRows({...data,entry:{name:'1D'}}),[]);
+  assert.deepEqual(obsSecondRoundStartRows(data).map(r=>[r.position,r.rider,r.club]),[[1,'Otro jinete','CAE'],[2,'Un jinete','CHA']]);
+});

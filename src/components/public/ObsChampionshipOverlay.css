@@ -149,3 +149,6 @@
 .obs-championship__demo {
   margin: 0 0 .65rem;
 }
+
+.obs-championship__band h1{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.12em .65em;}
+.obs-championship__category{font-size:.72em;line-height:1.16;white-space:normal;text-align:right;}

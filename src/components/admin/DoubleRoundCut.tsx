@@ -59,10 +59,10 @@ export function DoubleRoundCut({ rows, savedCount, busy, locked, pendingCount, s
     <div className="border-t border-neutral-200 p-3 sm:p-4">
       {locked ? <p className="text-sm text-neutral-600">El corte ya no se puede cambiar porque hay resultados del segundo recorrido o la prueba está terminada.</p>
       : rows.length ? <>
-        <p className="text-sm text-neutral-600">{faultsOnly ? 'Elegí el corte por faltas. Los confirmados entran en el mismo orden del primer recorrido.' : 'Del peor al mejor resultado del primer recorrido. Elegí el primer binomio que pasa; pasan también todos los que siguen.'}</p>
-        {!faultsOnly && <button type="button" className={button+' mt-3 bg-[#A61E4D] text-white hover:bg-[#8B1940]'} disabled={busy} onClick={openCustomOrder}>
+        <p className="text-sm text-neutral-600">{faultsOnly ? 'Entran de más a menos faltas. Si empatan en faltas, conservan su orden de ingreso del primer recorrido.' : 'Del peor al mejor resultado del primer recorrido. Elegí el primer binomio que pasa; pasan también todos los que siguen.'}</p>
+        <button type="button" className={button+' mt-3 bg-[#A61E4D] text-white hover:bg-[#8B1940]'} disabled={busy} onClick={openCustomOrder}>
           Orden personalizado
-        </button>}
+        </button>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-[#123E59] text-white"><tr><th scope="col" className="p-2">Binomio</th><th scope="col" className="p-2 text-right">Faltas</th><th scope="col" className="p-2 text-right">Tiempo</th><th scope="col"><span className="sr-only">Corte</span></th></tr></thead>

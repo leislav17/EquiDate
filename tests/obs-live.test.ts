@@ -247,3 +247,15 @@ test('DR OBS shows first-round clears then the full confirmed second-round order
   assert.equal(confirmed.byCategory,false);
   assert.equal(obsPreTopThreeRoster({...input,entry:{name:'1,40 m · 1D'}}).title,'Participantes del desempate');
 });
+
+test('DR Solo faltas OBS follows the first-round running order inside ties and honors a manual override', () => {
+  const dr: ObsData = {
+    ...data, entry:{name:'1,50 m · DR'}, entries:[row(1),row(2),row(3),row(4)],
+    marks:[mark(1,64,0),mark(2,56,4),mark(3,61,0),mark(4,63,4)],
+    qualifiers:[1,2,3,4].map(i=>'p:version:'+i),
+    combinedOrder:['p:4','p:3','p:2','p:1'], limits:{doubleRoundMode:'faults_only'},
+  };
+  assert.deepEqual(obsSecondRoundParticipants(dr).map(r=>r.key),['p:4','p:2','p:3','p:1']);
+  assert.deepEqual(obsSecondRoundParticipants({...dr,doubleRoundOrder:['p:2','p:1','p:4','p:3']}).map(r=>r.key),
+    ['p:2','p:1','p:4','p:3']);
+});

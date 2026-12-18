@@ -314,7 +314,7 @@ test('second-stage panels can show the stored first round with time faults and o
   }
 });
 
-test('DR Solo faltas preserves the first entry order and gives equal totals equal places', () => {
+test('DR Solo faltas starts worst to best, keeps R1 order within tied faults, and shares places', () => {
   const rows=[
     shot('p:8',0,68,{qualified:true},[0,40]),
     shot('p:2',0,51,{qualified:true},[0,32]),
@@ -324,7 +324,12 @@ test('DR Solo faltas preserves the first entry order and gives equal totals equa
     shot('p:1',8,53),
   ];
   const view=liveStandings({name:'1,40 m · DR'},rows,[],{doubleRoundMode:'faults_only'},{rankDoubleRound:true});
-  assert.deepEqual(view.secondRoundOrder.map(x=>x.key),['p:8','p:2','p:5','p:3']);
+  assert.deepEqual(view.doubleRoundCandidates.map(x=>x.key),['p:7','p:1','p:5','p:8','p:2','p:3']);
+  assert.deepEqual(view.secondRoundOrder.map(x=>x.key),['p:5','p:8','p:2','p:3']);
+  const customized=liveStandings({name:'1,40 m · DR'},rows,[],{doubleRoundMode:'faults_only'},{
+    rankDoubleRound:true,doubleRoundOrder:['p:3','p:2','p:8','p:5'],
+  });
+  assert.deepEqual(customized.secondRoundOrder.map(x=>x.key),['p:3','p:2','p:8','p:5']);
   assert.deepEqual(view.groups[0].ranked.map(x=>[x.key,x.rank]),[['p:8',1],['p:2',1],['p:5',3],['p:3',3]]);
   assert.deepEqual(view.groups[0].initial.map(x=>[x.key,x.rank]),[['p:7',5],['p:1',5]]);
   const standard=liveStandings({name:'1,40 m · DR'},rows,[],{},{rankDoubleRound:true});

@@ -174,7 +174,7 @@ export function obsDisplay(data: ObsData) {
       }
       const rank = isJumpOff ? jumpOffRank : row.rank;
       if (rank == null || rank > 3) return [];
-      const stage = isJumpOff ? 'Desempate' : doubleRound ? 'Total · Recorrido 2' : specialPhases ? 'Total · Fase 2' : regularPhases ? 'Fase 2' : undefined;
+      const stage = isJumpOff ? 'Desempate' : doubleRound ? 'Total' : specialPhases ? 'Total · Fase 2' : regularPhases ? 'Fase 2' : undefined;
       return [{ key: row.key, rider: row.rider, horse: row.horse, rank, faults, seconds: score.seconds, stage, ...(standings.tableC ? { timeOnly: true } : {}) }];
     });
     if (leaders.length) categories.set(key, { label, leaders });

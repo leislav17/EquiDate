@@ -132,14 +132,13 @@ function JumpOffRow({ row, doubleRound, busy, current, onTracking, blocked, outc
       <span className="uppercase block font-bold break-words text-[#123E59]">{roundNumber !== undefined
         ? <><span className="mr-1 rounded bg-[#123E59] px-1.5 py-0.5 text-xs text-white">R2 #{roundNumber}</span>{row.rider}</>
         : <>{row.label ? `(${row.label}) ` : ''}{row.rider}</>}</span>
-      {roundNumber !== undefined && row.label && <span className="block text-xs text-neutral-600">Ingreso inicial: {row.label}</span>}
       <span className="uppercase block break-words font-bold italic text-neutral-600">{row.horse}</span>
       <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-neutral-700">
-        <span className="font-semibold text-[#123E59]">{doubleRound ? 'Recorrido 1' : 'Recorrido inicial'}</span>
+        <span className="whitespace-nowrap font-semibold text-[#123E59]">{doubleRound ? (row.label ? 'R1 #'+row.label : 'R1') : 'Recorrido inicial'}</span>
         {row.absent ? <span>No se presentó</span> : firstScore?.status
           ? <span>{liveStatusLabels[firstScore.status]}{firstScore.faults != null ? ` · Faltas: ${firstScore.faults}` : ''}</span>
           : firstScore?.faults != null || firstScore?.seconds != null
-            ? <><span>Faltas: {firstScore.faults ?? '—'}</span><span className="whitespace-nowrap">Tiempo: {firstScore.seconds == null ? '—' : `${formatSeconds.format(firstScore.seconds)} s`}</span></>
+            ? <><span className="whitespace-nowrap">Faltas: {firstScore.faults ?? '—'}</span><span className="whitespace-nowrap">Tiempo: {firstScore.seconds == null ? '—' : `${formatSeconds.format(firstScore.seconds)} s`}</span></>
             : <span>Sin resultado</span>}
       </p>
       <label className="inline-flex min-h-9 items-center gap-2 text-xs font-bold text-[#123E59] has-[:disabled]:opacity-50">

@@ -1,0 +1,151 @@
+.obs-championship {
+  --u: calc(100vw / 1920);
+  --obs-ink: #0c2334;
+  --obs-burgundy: #a61e4d;
+  --obs-pink: #f9bad3;
+  --obs-pale: #d6e3eb;
+  position: fixed;
+  inset: auto calc(75 * var(--u)) calc(77 * var(--u));
+  font-family: 'Plus Jakarta Sans', Arial, sans-serif;
+  color: white;
+}
+
+.obs-championship__cta {
+  display: grid;
+  grid-template-columns: calc(113 * var(--u)) minmax(0, 1fr) calc(111 * var(--u));
+  align-items: center;
+  justify-items: center;
+  gap: calc(19 * var(--u));
+  width: calc(641 * var(--u));
+  min-height: calc(141 * var(--u));
+  padding: calc(13 * var(--u)) calc(17 * var(--u)) calc(13 * var(--u)) calc(20 * var(--u));
+  margin-bottom: calc(15 * var(--u));
+  border-radius: calc(17 * var(--u));
+  background: #162a39;
+}
+
+.obs-championship__cta p {
+  margin: 0;
+  max-width: calc(300 * var(--u));
+  font-size: calc(22 * var(--u));
+  line-height: 1.22;
+  color: var(--obs-pale);
+  text-align: center;
+}
+
+.obs-championship__cta strong {
+  display: block;
+  font-size: calc(25 * var(--u));
+  font-weight: 800;
+  color: var(--obs-pink);
+}
+
+.obs-championship__logo {
+  display: block;
+  width: calc(113 * var(--u));
+  height: calc(113 * var(--u));
+  object-fit: contain;
+}
+
+.obs-championship__qr {
+  display: block;
+  width: calc(111 * var(--u));
+  height: calc(111 * var(--u));
+  background: white;
+}
+
+.obs-championship__band {
+  overflow: hidden;
+  border-radius: calc(21 * var(--u));
+  background: var(--obs-ink);
+}
+
+.obs-championship__band h1 {
+  display: flex;
+  align-items: center;
+  min-height: calc(69 * var(--u));
+  padding: 0 calc(29 * var(--u));
+  margin: 0;
+  background: var(--obs-burgundy);
+  color: white;
+  font: 800 calc(31 * var(--u))/1.1 'Plus Jakarta Sans', Arial, sans-serif;
+  letter-spacing: -.02em;
+}
+
+.obs-championship__podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.obs-championship__place {
+  position: relative;
+  min-width: 0;
+  min-height: calc(208 * var(--u));
+  padding: calc(27 * var(--u)) calc(31 * var(--u)) calc(30 * var(--u));
+}
+
+.obs-championship__place + .obs-championship__place::before {
+  content: '';
+  position: absolute;
+  top: calc(26 * var(--u));
+  bottom: calc(32 * var(--u));
+  left: 0;
+  width: calc(2 * var(--u));
+  background: #4a6273;
+}
+
+.obs-championship__place h2 {
+  margin: 0 0 calc(19 * var(--u));
+  color: var(--obs-pink);
+  font: 800 calc(27 * var(--u))/1.2 'Plus Jakarta Sans', Arial, sans-serif;
+  letter-spacing: -.015em;
+}
+
+.obs-championship__rider,
+.obs-championship__horse {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+}
+
+.obs-championship__rider {
+  font-size: calc(40 * var(--u));
+  line-height: 1.12;
+  font-weight: 800;
+  color: white;
+}
+
+.obs-championship__horse {
+  margin-top: calc(12 * var(--u));
+  font-size: calc(28 * var(--u));
+  line-height: 1.14;
+  font-weight: 700;
+  font-style: italic;
+  color: var(--obs-pale);
+}
+
+.obs-championship__status,
+.obs-championship__demo {
+  width: fit-content;
+  max-width: calc(100vw - 2rem);
+  padding: .65rem .9rem;
+  border-radius: .6rem;
+  background: #0c2334;
+  color: #d6e3eb;
+  font: 600 .925rem/1.4 'Plus Jakarta Sans', Arial, sans-serif;
+}
+
+.obs-championship__status {
+  margin: 1rem;
+}
+
+.obs-championship__demo {
+  margin: 0 0 .65rem;
+}

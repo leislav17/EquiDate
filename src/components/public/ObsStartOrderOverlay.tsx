@@ -82,7 +82,7 @@ function OrderHeading({eventName,title,headingText,subtitle,logo,demo}:{eventNam
         if(currentTarget.naturalHeight) setLogoSize({url:logo.url,aspect:currentTarget.naturalWidth/currentTarget.naturalHeight});
       }}/>:<span>LOGO</span>}
     </div>}
-    <h1 className="obs-order-heading-slot" data-round-heading={subtitle==='2° recorrido'?'':undefined}>
+    <h1 className="obs-order-heading-slot" data-round-heading={subtitle==='2° RECORRIDO'?'':undefined}>
       <span className="obs-order-heading-copy">{headingText}</span>
       {subtitle && <span className="obs-order-heading-copy obs-order-heading-note">{subtitle}</span>}
     </h1>
@@ -133,7 +133,7 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
                 if(live.status==='error')throw new Error('No se pudo consultar el segundo recorrido.');
                 if(live.status==='live'){
                   const entries=obsSecondRoundStartRows(live.data);
-                  if(entries.length)return {entries,heading:'Orden de ingreso',subtitle:'2° recorrido'};
+                  if(entries.length)return {entries,heading:'Orden de ingreso',subtitle:'2° RECORRIDO'};
                 }
               }
             }

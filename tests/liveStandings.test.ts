@@ -19,8 +19,8 @@ test('1D ranks completed jump-off separately, keeps waiters unranked and initial
   assert.deepEqual(view.groups[0].waiting.map(r=>[r.key,r.rank]),[['c',undefined]]);
   assert.equal(view.groups[0].initial[0].rank,4);
   const retired=liveStandings({name:'1,45 m · 1D'},rows,[{entry_key:'b',part:2,status:'retired',known_faults:null}],{});
-  assert.equal(retired.groups[0].terminal[0].first.seconds,66);
-  assert.equal(retired.groups[0].terminal[0].rank,5);
+  assert.equal(retired.groups[0].secondTerminal?.[0].first.seconds,66);
+  assert.equal(retired.groups[0].secondTerminal?.[0].rank,3);
 });
 
 test('missing category, explicit pending and RET/ELIM do not acquire a scored position',()=>{
@@ -254,13 +254,13 @@ test('public DR hides ranks until round two starts and preserves cutoff position
   assert.equal(liveStandings(rules,initial,[],{}).groups[0].ranked[0].rank,undefined);
 });
 
-test('a recorded DR retirement opens round two without giving the retired binomio a place', () => {
+test('a DR retirement opens round two and reserves the last qualifying place', () => {
   const rows = [shot('retired',0,54,{qualified:true}),shot('waiting',0,55,{qualified:true}),shot('outside',8,60)];
   const view=liveStandings({name:'DR'},rows,[{entry_key:'retired',part:2,status:'retired',known_faults:null}],{},{rankDoubleRound:true});
   assert.equal(view.secondRoundStarted,true);
   assert.deepEqual(view.secondRoundWaiting.map(row=>row.key),['waiting']);
   assert.deepEqual(view.groups[0].initial.map(row=>row.rank),[3]);
-  assert.deepEqual(view.groups[0].terminal.map(row=>[row.key,row.rank]),[['retired',undefined]]);
+  assert.deepEqual(view.groups[0].secondTerminal?.map(row=>[row.key,row.rank]),[['retired',2]]);
 });
 
 test('TC ranks only by adjusted time, with an explicit penalty of 3 or 4 seconds per knockdown', () => {
@@ -337,7 +337,7 @@ test('DR Solo faltas starts worst to best, keeps R1 order within tied faults, an
   assert.deepEqual(standard.groups[0].ranked.map(x=>[x.key,x.rank]),[['p:2',1],['p:8',2],['p:5',3],['p:3',4]]);
 });
 
-test('NSP has no place or marks and counts as a completed stage, including R2', () => {
+test('NSP counts as a completed stage, with a place only for a qualified R2', () => {
   const rows = [shot('p:1',0,60,{qualified:true},[0,35]),shot('p:2',0,52,{qualified:true}),shot('p:3',0,0,{mark:null})];
   const outcomes:LiveOutcome[]=[
     {entry_key:'p:3',part:1,status:'no_show',known_faults:null},
@@ -347,8 +347,30 @@ test('NSP has no place or marks and counts as a completed stage, including R2', 
   assert.equal(results.secondRoundStarted,true);
   assert.deepEqual(results.secondRoundWaiting,[]);
   assert.deepEqual(results.groups[0].ranked.map(row=>[row.key,row.rank]),[['p:1',1]]);
-  assert.deepEqual(results.groups[0].terminal.map(row=>[row.key,row.rank]),[['p:2',undefined],['p:3',undefined]]);
+  assert.deepEqual(results.groups[0].terminal.map(row=>[row.key,row.rank]),[['p:3',undefined]]);
+  assert.deepEqual(results.groups[0].secondTerminal?.map(row=>[row.key,row.rank]),[['p:2',2]]);
   const direct=liveStandings({name:'TD'},rows,outcomes.filter(row=>row.part===1),{});
   assert.equal(direct.groups[0].terminal[0].rank,undefined);
   assert.deepEqual(direct.groups[0].terminal[0].first,{faults:null,seconds:null,status:'no_show'});
+});
+
+test('DR and 1D put R2 ELIM, RET and NSP at the last qualifying place, before nonqualifiers',()=>{
+  for(const name of ['1,50 m · DR','1,50 m · 1D']){
+    const rows = Array.from({length:20},(_,i)=>i<17
+      ? shot('q'+i,0,64,{qualified:true},[0,45+i])
+      : shot('q'+i,0,64,{qualified:true}));
+    rows.push(shot('outside',4,66));
+    for(const doubleRoundMode of [undefined,'faults_only'] as const){
+      const outcomes:LiveOutcome[] = [
+        {entry_key:'q17',part:2,status:'eliminated',known_faults:null},
+        {entry_key:'q18',part:2,status:'retired',known_faults:null},
+        {entry_key:'q19',part:2,status:'no_show',known_faults:null},
+      ];
+      const {groups:[g]}=liveStandings({name},rows,outcomes,{doubleRoundMode},{rankDoubleRound:true});
+      assert.deepEqual(g.secondTerminal?.map(row=>[row.key,row.rank,row.second.status]),
+        [['q17',20,'eliminated'],['q18',20,'retired'],['q19',20,'no_show']]);
+      assert.deepEqual(g.initial.map(row=>[row.key,row.rank]),[['outside',21]]);
+      assert.deepEqual(g.terminal,[]);
+    }
+  }
 });

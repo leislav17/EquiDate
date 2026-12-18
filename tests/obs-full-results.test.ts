@@ -62,3 +62,22 @@ test('OBS uses one compact score cell without mixing format rules',()=>{
   assert.equal(obsResultMarks({name:'1D'},first,second),'4 / 0 / 42,12');
   assert.equal(obsResultMarks({name:'2FE'},first,second),'4 / 42,12');
 });
+
+test('OBS keeps the R2 terminal status next to the last qualifier place, before nonqualifiers',()=>{
+  const data:ObsData = {
+    entry:{name:'1,50 m · DR'},versionId:'demo',finishedAt:'2026-12-18',
+    entries:[1,2,3].map(position=>({position,rider:'Jinete '+position,horse:'Caballo '+position,category:'PRIMERA'})),
+    marks:[
+      {position:1,obstacle_faults:0,time_seconds:60,phase2_faults:0,phase2_seconds:59},
+      {position:2,obstacle_faults:0,time_seconds:61,phase2_faults:null,phase2_seconds:null},
+      {position:3,obstacle_faults:4,time_seconds:62,phase2_faults:null,phase2_seconds:null},
+    ],
+    manual:[],noShows:[],manualNoShows:[],qualifiers:['p:demo:1','p:demo:2'],limits:{},
+    outcomes:[{entry_key:'p:2',part:2,status:'no_show',known_faults:null}],
+  };
+  for (const name of ['1,50 m · DR','1,50 m · 1D']){
+    const rows=obsFinishedLiveRows({...data,entry:{name}});
+    assert.deepEqual(rows.map(r=>[r.rider,r.place]),[['Jinete 1','1°'],['Jinete 2','2°'],['Jinete 3','3°']]);
+    assert.equal(rows[1].marks,'0 / 61,00 / NSP');
+  }
+});

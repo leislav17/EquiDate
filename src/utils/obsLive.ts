@@ -116,10 +116,9 @@ export function obsDoubleRoundFirstClears(data: ObsData) {
   });
 }
 
-export function obsSecondRoundParticipants(data: ObsData) {
+export function obsConfirmedDoubleRoundOrder(data: ObsData) {
   const { jumpOff, qualifiedSecond } = liveParts(data.entry);
-  if (jumpOff) return obsJumpOffParticipants(data);
-  if (!qualifiedSecond) return [];
+  if (jumpOff || !qualifiedSecond) return [];
   const entries = standingsEntriesForObs(data);
   const byKey = new Map(entries.map(row => [row.key, row]));
   const r1Order = combinedLiveKeys(orderLiveEntries(data.entries, data.liveOrder).map(row => row.position),
@@ -130,8 +129,12 @@ export function obsSecondRoundParticipants(data: ObsData) {
   const { secondRoundOrder, secondRoundPublished } = liveStandings(data.entry, orderedEntries, data.outcomes, data.limits, {
     doubleRoundOrder: data.doubleRoundOrder ?? undefined,
   });
-  if (!secondRoundPublished) return [];
-  return secondRoundOrder.flatMap(({ key, rider, horse, category }) =>
+  return secondRoundPublished ? secondRoundOrder : [];
+}
+
+export function obsSecondRoundParticipants(data: ObsData) {
+  if (liveParts(data.entry).jumpOff) return obsJumpOffParticipants(data);
+  return obsConfirmedDoubleRoundOrder(data).flatMap(({ key, rider, horse, category }) =>
     category && categoryKey(category) ? [{ key, rider, horse, category }] : []);
 }
 
@@ -171,7 +174,7 @@ export function obsDisplay(data: ObsData) {
       }
       const rank = isJumpOff ? jumpOffRank : row.rank;
       if (rank == null || rank > 3) return [];
-      const stage = isJumpOff ? 'Desempate' : doubleRound ? 'Total · Recorrido 2' : specialPhases ? 'Total · Fase 2' : regularPhases ? 'Fase 2' : undefined;
+      const stage = isJumpOff ? 'Desempate' : doubleRound ? 'Total' : specialPhases ? 'Total · Fase 2' : regularPhases ? 'Fase 2' : undefined;
       return [{ key: row.key, rider: row.rider, horse: row.horse, rank, faults, seconds: score.seconds, stage, ...(standings.tableC ? { timeOnly: true } : {}) }];
     });
     if (leaders.length) categories.set(key, { label, leaders });

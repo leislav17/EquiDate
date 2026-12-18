@@ -52,16 +52,18 @@ export function obsFinishedLiveRows(data: ObsData): ObsFullRow[] {
   const rows = standings.groups.flatMap(group => {
     const rest = provisional.groups.find(other => other.label === group.label)?.ranked
       .filter(row => !group.ranked.some(ranked => ranked.key === row.key)) ?? [];
+    const secondTerminalKeys=new Set(group.secondTerminal?.map(row=>row.key));
     const classified = [
       ...group.ranked.map(row => ({ ...row, place: obsResultPlace(row.rank) })),
       ...group.waiting.map(row => ({ ...row, place: '–' })),
+      ...(group.secondTerminal ?? []).map(row => ({ ...row, place: obsResultPlace(row.rank) })),
       ...group.initial.map(row => ({ ...row, place: obsResultPlace(row.rank) })),
       ...rest.map(row => ({ ...row, place: '–' })),
       ...group.terminal.map(row => ({ ...row, place: obsResultPlace(
         row.second.status ? liveStatusLabels[row.second.status] : row.first.status ? liveStatusLabels[row.first.status] : null,
       ) })),
     ].map(row=>({position:0,rider:row.rider,horse:row.horse,category:row.category ?? '',club:row.club ?? '',place:row.place,
-      marks:obsResultMarks(data.entry,row.first,row.second)}));
+      marks:[obsResultMarks(data.entry,row.first,row.second),secondTerminalKeys.has(row.key) && row.second.status ? liveStatusLabels[row.second.status] : ''].filter(Boolean).join(' / ')}));
     const key=categoryKey(group.label === 'Sin categoría' ? '' : group.label);
     const absent=absentByCategory.get(key) ?? [];
     absentByCategory.delete(key);

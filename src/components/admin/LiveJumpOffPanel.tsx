@@ -10,6 +10,7 @@ type PanelProps = {
   rows: JumpOffEntry[];
   doubleRound?: boolean;
   firstScores?: ReadonlyMap<string, LiveScore>;
+  podiumControl?: (row: JumpOffEntry) => ReactNode;
   onReorder?: (entries: string[]) => Promise<boolean>;
   busy: boolean;
   currentKey: string | null;
@@ -19,7 +20,7 @@ type PanelProps = {
   save: (key: string, phase: PhaseWrite) => Promise<boolean>;
 };
 
-export function LiveJumpOffPanel({ rows, doubleRound = false, firstScores, onReorder, busy, currentKey, onTracking, blocked, outcome, save }: PanelProps) {
+export function LiveJumpOffPanel({ rows, doubleRound = false, firstScores, podiumControl, onReorder, busy, currentKey, onTracking, blocked, outcome, save }: PanelProps) {
   const [query, setQuery]=useState('');
   const filtered=query.trim()!=='';
   const region=useRef<HTMLDivElement>(null);
@@ -77,7 +78,7 @@ export function LiveJumpOffPanel({ rows, doubleRound = false, firstScores, onReo
             <th scope="col" className="p-3"><LiveMetricHeading metric="time" /></th><th scope="col" className="p-3">Acción</th></tr>
         </thead>
         <tbody className="block divide-y divide-neutral-200 md:table-row-group">
-          {displayRows.map(({row,roundNumber,matches},index) => <JumpOffRow key={row.key} row={row} firstScore={firstScores?.get(row.key)} roundNumber={roundNumber} hidden={!matches} doubleRound={doubleRound} busy={busy||dragged!==null}
+          {displayRows.map(({row,roundNumber,matches},index) => <JumpOffRow key={row.key} row={row} podium={podiumControl?.(row)} firstScore={firstScores?.get(row.key)} roundNumber={roundNumber} hidden={!matches} doubleRound={doubleRound} busy={busy||dragged!==null}
             dragged={dragged===row.key}
             handle={onReorder && <button type="button" disabled={busy||filtered} aria-label={`Mover a ${row.rider} en el segundo recorrido`}
               title={filtered?'Limpiá la búsqueda para reordenar':'Arrastrá para mover, o usá las flechas arriba y abajo'}
@@ -97,8 +98,8 @@ export function LiveJumpOffPanel({ rows, doubleRound = false, firstScores, onReo
 
 const formatSeconds = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-function JumpOffRow({ row, doubleRound, busy, current, onTracking, blocked, outcome, save, handle, dragged, roundNumber, hidden, firstScore }: {
-  row: JumpOffEntry; doubleRound: boolean; busy: boolean; current: boolean; onTracking: (checked: boolean) => void; blocked: boolean; outcome?: LiveOutcome; save: PanelProps['save']; handle?: ReactNode; dragged?: boolean; roundNumber?: number; hidden: boolean; firstScore?: LiveScore;
+function JumpOffRow({ row, doubleRound, busy, current, onTracking, blocked, outcome, save, handle, dragged, roundNumber, hidden, firstScore, podium }: {
+  row: JumpOffEntry; doubleRound: boolean; busy: boolean; current: boolean; onTracking: (checked: boolean) => void; blocked: boolean; outcome?: LiveOutcome; save: PanelProps['save']; handle?: ReactNode; dragged?: boolean; roundNumber?: number; hidden: boolean; firstScore?: LiveScore; podium?: ReactNode;
 }) {
   const phaseLabel = doubleRound ? 'del segundo recorrido' : 'del desempate';
   const [draft, setDraft] = useState<{ faults: string; seconds: string } | null>(null);
@@ -131,14 +132,13 @@ function JumpOffRow({ row, doubleRound, busy, current, onTracking, blocked, outc
       <span className="uppercase block font-bold break-words text-[#123E59]">{roundNumber !== undefined
         ? <><span className="mr-1 rounded bg-[#123E59] px-1.5 py-0.5 text-xs text-white">R2 #{roundNumber}</span>{row.rider}</>
         : <>{row.label ? `(${row.label}) ` : ''}{row.rider}</>}</span>
-      {roundNumber !== undefined && row.label && <span className="block text-xs text-neutral-600">Ingreso inicial: {row.label}</span>}
       <span className="uppercase block break-words font-bold italic text-neutral-600">{row.horse}</span>
       <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-neutral-700">
-        <span className="font-semibold text-[#123E59]">{doubleRound ? 'Recorrido 1' : 'Recorrido inicial'}</span>
+        <span className="whitespace-nowrap font-semibold text-[#123E59]">{doubleRound ? (row.label ? 'R1 #'+row.label : 'R1') : 'Recorrido inicial'}</span>
         {row.absent ? <span>No se presentó</span> : firstScore?.status
           ? <span>{liveStatusLabels[firstScore.status]}{firstScore.faults != null ? ` · Faltas: ${firstScore.faults}` : ''}</span>
           : firstScore?.faults != null || firstScore?.seconds != null
-            ? <><span>Faltas: {firstScore.faults ?? '—'}</span><span className="whitespace-nowrap">Tiempo: {firstScore.seconds == null ? '—' : `${formatSeconds.format(firstScore.seconds)} s`}</span></>
+            ? <><span className="whitespace-nowrap">Faltas: {firstScore.faults ?? '—'}</span><span className="whitespace-nowrap">Tiempo: {firstScore.seconds == null ? '—' : `${formatSeconds.format(firstScore.seconds)} s`}</span></>
             : <span>Sin resultado</span>}
       </p>
       <label className="inline-flex min-h-9 items-center gap-2 text-xs font-bold text-[#123E59] has-[:disabled]:opacity-50">
@@ -149,6 +149,7 @@ function JumpOffRow({ row, doubleRound, busy, current, onTracking, blocked, outc
       {!row.completedFirst && <span className="block text-xs text-neutral-600">Guardá primero el recorrido inicial.</span>}
       {row.absent && <span className="block text-xs text-neutral-600">No se presentó.</span>}
       {blocked && <span className="block text-xs text-neutral-600">El recorrido inicial tiene un estado especial.</span>}
+      {!blocked&&podium}
       </div></div>
     </td>
     <td className="min-w-0 md:w-28 md:align-top md:p-3">

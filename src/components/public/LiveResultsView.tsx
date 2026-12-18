@@ -265,7 +265,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
     (beforeSecondRound ? group.ranked.length : group.initial.length) || group.terminal.length);
   const qualifiedKeys = liveQualifiedKeys(qualificationResults?.groups ?? [], snap?.qualificationLimits ?? {});
   const hasResults = !!results && (results.secondRoundOrder.length > 0 || results.groups.some(group =>
-    group.ranked.length + group.waiting.length + group.initial.length + group.terminal.length > 0));
+    group.ranked.length + group.waiting.length + (group.secondTerminal?.length ?? 0) + group.initial.length + group.terminal.length > 0));
   const trackStatus = snap?.finishedAt ? 'Prueba terminada' : snap?.stopped ? 'Prueba detenida'
     : snap?.maintenance ? 'Acondicionamiento de pista' : null;
   const card='rounded-xl border border-neutral-200 px-3 py-4 sm:px-5';
@@ -303,6 +303,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
               const rows = [
                 ...group.ranked,
                 ...group.waiting.map((row, i) => ({ ...row, awaitingSecondRound: true, section: i === 0 ? 'Pasan al desempate' : undefined })),
+                ...(group.secondTerminal ?? []),
                 ...(separateRounds ? [] : [...group.initial, ...group.terminal]),
               ];
               return rows.length ? <div className="mt-4" key={group.label}>

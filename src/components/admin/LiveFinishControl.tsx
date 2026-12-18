@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 
-export function LiveFinishControl({ eventId, classId, toolbarButtonClass }: { eventId: string; classId: string; toolbarButtonClass?: string }) {
+export function LiveFinishControl({ eventId, classId, toolbarButtonClass, onFinishedChange }: { eventId: string; classId: string; toolbarButtonClass?: string; onFinishedChange?: () => void }) {
   const [finishedAt, setFinishedAt] = useState<string | null | undefined>(undefined);
   const [started, setStarted] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -26,7 +26,7 @@ export function LiveFinishControl({ eventId, classId, toolbarButtonClass }: { ev
       target_event: eventId, target_class: classId, mark_finished: !finishedAt,
     });
     if (error) setError('No se pudo actualizar el estado de la prueba.');
-    else setFinishedAt(data?.finished_at ?? null);
+    else { setFinishedAt(data?.finished_at ?? null); onFinishedChange?.(); }
     setBusy(false);
   };
 

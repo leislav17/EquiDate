@@ -7,6 +7,7 @@ import { DEFAULT_TIME_ZONE, sortClasses, sortArenas, formatClassSchedule } from 
 import { CompetitionCatalogFields } from './CompetitionCatalogFields';
 import { catalogSelection, type CatalogSelection } from '../../utils/competitionCatalog';
 import { DayProgram } from '../public/DayProgram';
+import { ChampionshipFinalCheckbox } from './LiveChampionshipControls';
 
 const field = 'block w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm mt-1 bg-white min-h-11';
 const button = 'min-h-11 px-4 py-2 rounded-lg bg-[#123E59] text-white text-sm font-bold disabled:opacity-50';
@@ -678,6 +679,7 @@ export function ClassForm({
             <option value="double_round">Doble recorrido</option>
           </select>
         </label>}
+        {supportsCatalog && isEditingExisting && entry && <ChampionshipFinalCheckbox key={entry.id} classId={entry.id} />}
         {/* Date selection */}
         {isEditingExisting ? (
           <div>

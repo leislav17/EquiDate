@@ -153,8 +153,8 @@ test('DR OBS switches to per-category Top 3 of valid finalists by combined fault
     marks:[mark(1,58,0,39,4),mark(2,59,4,38,0),mark(3,60,0,35,0),mark(4,60,0,31,0),mark(5,59,0,27,0),mark(6,61,0,36,0)],
     outcomes:[{entry_key:'p:4',part:2,status:'eliminated',known_faults:null}]};
   assert.deepEqual(obsDisplay(input).map(g=>g.leaders.map(r=>[r.rank,r.key,r.faults,r.seconds,r.stage])),
-    [[[1,'p:3',0,35,'Total · Recorrido 2'],[2,'p:2',4,38,'Total · Recorrido 2'],[3,'p:1',4,39,'Total · Recorrido 2']],
-     [[1,'p:6',0,36,'Total · Recorrido 2']]]);
+    [[[1,'p:3',0,35,'Total'],[2,'p:2',4,38,'Total'],[3,'p:1',4,39,'Total']],
+     [[1,'p:6',0,36,'Total']]]);
 });
 
 test('Tabla C OBS orders by adjusted time, not by raw time or knockdowns alone', () => {

@@ -175,12 +175,15 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
   const secondRoundStarted = publicDoubleRound && secondRoundPublished && secondRoundOrder.some(hasSecondResult);
   const secondRoundWaiting = secondRoundStarted ? secondRoundOrder.filter(row=>!hasSecondResult(row)) : [];
   return { labels, firstScores, tableC, knockdownSeconds, doubleRoundCandidates, secondRoundOrder, secondRoundPublished, secondRoundStarted, secondRoundWaiting, twoPhases: twoPhases || isSpecialPhases, isTod, todUsesOptimal, optimalTimes, configured: isSpecialPhases || isRegularPhases || jumpOff || againstClock || publicDoubleRound || tableC, pending, groups: [...groups].map(([key, {label, rows}]) => {
-    const selected = entries.filter(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label));
-    const jumping = jumpOff && selected.some(row => attempted(score(row, 2)));
+    const jumping = jumpOff && entries.some(row => row.qualified && !row.absent && categoryKey(category(row)) === categoryKey(label) && attempted(score(row, 2)));
     const eligible = rows.filter(row => isTod ? row.first.faults != null : firstComplete(row.first));
-    const lastRows = (count: number) => {
+    const secondTerminalRows = (lastPlace: number, accepts: (row: Row) => boolean) =>
+      (terminal.get(key)?.entries ?? []).filter(({row})=>isTerminalLiveStatus(row.second.status) && !row.first.status && accepts(row))
+        .sort((a,b)=>a.order-b.order).map(({row})=>({...row,rank:lastPlace}));
+    const lastRows = (count: number, excluded: readonly Row[] = []) => {
       let rank=count;
-      return (terminal.get(key)?.entries ?? []).sort((a,b) => a.order-b.order).map(({row})=>
+      const excludedKeys=new Set(excluded.map(row=>row.key));
+      return (terminal.get(key)?.entries ?? []).filter(({row})=>!excludedKeys.has(row.key)).sort((a,b) => a.order-b.order).map(({row})=>
         label && (jumpOff || againstClock) && row.first.status!=='no_show' && row.second.status!=='no_show'
           ? { ...row, rank: ++rank } : row);
     };
@@ -195,9 +198,13 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
       const finalists = secondRoundOrder.filter(row=>categoryKey(row.category ?? '')===key);
       const ranked = label ? rankBy(finalists.filter(row=>complete(row.second)), faultsOnly
         ? (a,b)=>(a.first.faults!+a.second.faults!)-(b.first.faults!+b.second.faults!) : compareSpecialPhases) : [];
+      const finalistKeys=new Set(finalists.map(row=>row.key));
+      const secondTerminal = label ? secondTerminalRows(finalists.length,row=>finalistKeys.has(row.key)) : [];
+      const secondTerminalKeys=new Set(secondTerminal.map(row=>row.key));
       // Reserve all qualifying places even before every finalist has a second result.
-      const initial = rankBy(eligible.filter(row=>!row.qualified), compareFirst, selected.length);
-      return { label: label || 'Sin categoría', jumping: false, ranked, waiting: [], initial, terminal: terminalRows };
+      const initial = rankBy(eligible.filter(row=>!row.qualified), compareFirst, finalists.length);
+      return { label: label || 'Sin categoría', jumping: false, ranked, waiting: [], initial, secondTerminal,
+        terminal: terminalRows.filter(row=>!secondTerminalKeys.has(row.key)) };
     }
     if (jumpOff) {
       const clearCount = entries.filter(row => {
@@ -212,12 +219,14 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
       }
       const clear = eligible.filter(row => row.first.faults === 0);
       const remaining = eligible.filter(row => row.first.faults !== 0);
+      const secondTerminal = label && jumping
+        ? secondTerminalRows(clearCount,row=>!!row.qualified && complete(row.first) && row.first.faults===0) : [];
       return {
         label: label || 'Sin categoría', jumping,
         ranked: sortAndRank(clear.filter(row => row.qualified && complete(row.second)), 'second'),
         waiting: clear.filter(row => !row.qualified || !complete(row.second)),
         initial: sortAndRank(remaining, 'first', clearCount),
-        terminal: lastRows(clearCount + remaining.length),
+        secondTerminal, terminal: lastRows(clearCount + remaining.length,secondTerminal),
       };
     }
     if (isRegularPhases) {

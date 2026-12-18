@@ -10,6 +10,7 @@ import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { publicLiveRiderName } from '../../utils/publicLiveNames';
 import { effectiveObsEntryOptions, sameObsEntryOptions, isObsEntryLogo, obsEntryActivePair, obsEntryLabels, OBS_ENTRY_REFRESH_MS, OBS_LOGO_BUCKET, obsUploadedLogoPath, obsUploadedLogoFilename, obsUploadedLogoName, readObsEntryOptions, type ObsEntryLogo, type ObsEntryPair } from '../../utils/obsEntry';
 import { isLiveTrackState, liveTrackStateLabel, type LiveTrackState } from '../../utils/liveTrackState';
+import { previewObsFaults } from '../../utils/obsEntryFaultPreview';
 import './obsEntry.css';
 
 type View = { status:'loading'|'hidden'|'error' } | { status:'visible'; name:string; category:string; trackState?:LiveTrackState; pair:(ObsEntryPair & { key:string }) | null };
@@ -72,6 +73,15 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
   const [demo,setDemo]=useState<number|null>(()=>canDemo&&new URLSearchParams(window.location.search).has('simular')?0:null);
   const [demoTrack,setDemoTrack]=useState<LiveTrackState>('active');
   const simulating=demo!==null;
+  const faultPreview=canDemo&&new URLSearchParams(window.location.search).has('faltas');
+  const [previewRound,setPreviewRound]=useState<1|2>(1);
+  const [previewFaultDraft,setPreviewFaultDraft]=useState('0');
+  const [previewTimeDraft,setPreviewTimeDraft]=useState('');
+  const [previewSaved,setPreviewSaved]=useState<{faults:number;seconds:number|null}|null>(null);
+  const previewFaults=simulating&&faultPreview
+    ? previewObsFaults(previewSaved?.faults??null,previewSaved?.seconds??null,65,previewRound===2?4:0) : null;
+  const resetPreviewFaults=()=>{setPreviewSaved(null);setPreviewFaultDraft('0');setPreviewTimeDraft('');};
+
   const [view,setView]=useState<View>({status:'loading'});
   const [logos,setLogos]=useState<ObsEntryLogo[]>([]);
   const [logoEvent,setLogoEvent]=useState<string|null>(null);
@@ -87,6 +97,7 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
   },[opts]);
   useEffect(()=>{
     setView({status:'loading'});
+    if(faultPreview&&simulating)return;
     if(!classId||!isSupabaseConfigured()){setView({status:'error'});return;}
     let active=true;
     let timer:ReturnType<typeof setTimeout>;
@@ -128,19 +139,34 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
     };
     void run();
     return ()=>{active=false;clearTimeout(timer);controller?.abort();};
-  },[classId,legacyOpts,simulating]);
+  },[classId,faultPreview,legacyOpts,simulating]);
   const sample=demo===null?null:examples[demo];
   const shown:View=demo===null?view:{
-    status:'visible',name:'1,00 m · 1D · FINAL',category:competitionCategoryLabel(sample?.category)||'Tercera',
+    status:'visible',name:faultPreview?'1,50 m · DR':'1,00 m · 1D · FINAL',category:faultPreview?'Primera':competitionCategoryLabel(sample?.category)||'Tercera',
     trackState:demoTrack,pair:sample&&demoTrack==='active'?{...sample,key:'demo:'+demo}:null,
   };
   const logo=(key:'broadcaster'|'club')=>{
+    if(faultPreview&&simulating)return key==='broadcaster'?<img src="/equidate-logo.png" alt="EquiDate"/>:null;
     const path=logoEvent?obsUploadedLogoPath(logoEvent,opts[key]):'';
     const item=path?{name:obsUploadedLogoName(obsUploadedLogoFilename(opts[key])),image_url:supabase.storage.from(OBS_LOGO_BUCKET).getPublicUrl(path).data.publicUrl}
       :logos.find(x=>x.id===opts[key]);
     return item?<img src={item.image_url} referrerPolicy="no-referrer" alt={item.name}/>:null;
   };
-  const controls=canDemo&&<div className="obs-entry-demo">
+  const controls=faultPreview&&simulating ? <form className="obs-entry-demo obs-fault-demo" onSubmit={e=>{
+    e.preventDefault();
+    const faults=Number(previewFaultDraft), seconds=previewTimeDraft.trim()?Number(previewTimeDraft.replace(',','.')):null;
+    if(!Number.isInteger(faults)||faults<0||faults>999||(seconds!=null&&(!Number.isFinite(seconds)||seconds<0)))return;
+    setPreviewSaved({faults,seconds});
+  }}>
+    <strong>Simulación · no guarda resultados reales</strong>
+    <label>Recorrido <select value={previewRound} onChange={e=>{resetPreviewFaults();setPreviewRound(e.target.value==='2'?2:1);}}>
+      <option value="1">Primero</option><option value="2">Segundo · trae 4 faltas</option>
+    </select></label>
+    <label>Faltas <input type="number" min="0" max="999" step="1" required value={previewFaultDraft} onChange={e=>setPreviewFaultDraft(e.target.value)}/></label>
+    <label>Tiempo (TA: 65 s) <input inputMode="decimal" placeholder="Opcional" value={previewTimeDraft} onChange={e=>setPreviewTimeDraft(e.target.value)}/></label>
+    <button type="submit">Guardar en simulación</button>
+    <button type="button" onClick={resetPreviewFaults}>Reiniciar</button>
+  </form> : canDemo&&<div className="obs-entry-demo">
     <button type="button" onClick={()=>{setDemoTrack('active');setDemo(d=>d===null?0:(d+1)%examples.length);}}>{simulating?'Simular siguiente binomio':'Simular binomio en pista'}</button>
     {simulating&&<>
       <button type="button" onClick={()=>{setDemoTrack('active');setDemo(examples.length);}}>Simular pista vacía</button>
@@ -158,7 +184,7 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
     {shown.status!=='visible' && preview && <p className="obs-entry-status">{shown.status==='loading'?'Buscando binomio en pista…':shown.status==='error'?'No se pudo consultar el vivo.':'El zócalo aparece al compartir el vivo.'}</p>}
     {shown.status==='visible' && label && <div className="obs-entry-stage">
       <AnimatePresence mode="wait" initial={false}>
-        {(pair||notice)&&<motion.div className="obs-entry-band obs-entry-left"
+        {(pair||notice)&&<motion.div className={`obs-entry-band obs-entry-left${pair&&previewFaults!=null?' obs-entry-has-faults':''}`}
           key={notice||[pair?.key,pair?.rider,pair?.horse].join('|')}
           initial={{x:reducedMotion?0:'-102%'}} animate={{x:0}} exit={{x:reducedMotion?0:'-102%'}}
           transition={{duration:reducedMotion?0:.30,ease:'easeInOut'}}>
@@ -168,6 +194,14 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
               <strong title={pair.rider}>{publicLiveRiderName(pair.rider).toLocaleUpperCase('es-AR')}</strong>
               <em title={pair.horse}>{pair.horse.toLocaleUpperCase('es-AR')}</em>
             </FitCopy>}
+          {pair&&previewFaults!=null&&<div className="obs-entry-fault-slot">
+            <motion.div className="obs-entry-fault-card" initial={reducedMotion?false:{x:'-100%',opacity:0}}
+              animate={{x:0,opacity:1}} transition={{duration:.22,ease:'easeOut'}}>
+              <span>FALTAS</span>
+              <motion.strong key={previewFaults} initial={reducedMotion?false:{opacity:.65,y:5}}
+                animate={{opacity:1,y:0}} transition={{duration:.18}} aria-live="polite">{previewFaults}</motion.strong>
+            </motion.div>
+          </div>}
         </motion.div>}
       </AnimatePresence>
       <div className="obs-entry-band obs-entry-right">

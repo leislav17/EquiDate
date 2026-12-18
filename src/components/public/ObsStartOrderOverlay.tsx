@@ -2,10 +2,11 @@ import { frontendEnvironment } from '../../lib/frontendEnvironment';
 import { useCompetitionLabels } from '../CompetitionLabels';
 import { normalizeObsEventLogos, obsTableLogoSlot } from '../../utils/obsEventLogos';
 import { liveViewReader } from '../../lib/liveViewRevision';
+import { liveParts } from '../../utils/livePhases';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { isObsEntryLogo, OBS_LOGO_BUCKET, obsUploadedLogoFilename, obsUploadedLogoName, obsUploadedLogoPath } from '../../utils/obsEntry';
-import { OBS_START_PAGE_MS, OBS_START_PAGE_SIZE, obsOrderLogoBox, obsStartPage, obsStartRows, type ObsStartRow } from '../../utils/obsStartOrder';
+import { OBS_START_PAGE_MS, OBS_START_PAGE_SIZE, obsOrderLogoBox, obsSecondRoundStartRows, obsStartPage, obsStartRows, type ObsStartRow } from '../../utils/obsStartOrder';
 import { obsFinishedLiveRows, obsResultPlace, type ObsFullRow } from '../../utils/obsFullResults';
 import { readLive } from '../../lib/obsLiveData';
 import { useObsRotation } from './useObsRotation';
@@ -13,7 +14,7 @@ import './obsStartOrder.css';
 
 type OrderLogo={url:string;name:string};
 type State = { status: 'loading' | 'hidden' | 'error' } | {
-  status: 'ready'; entries: (ObsStartRow | ObsFullRow)[]; heading: string; title: string; eventName: string; logo:OrderLogo|null;
+  status: 'ready'; entries: (ObsStartRow | ObsFullRow)[]; heading: string; subtitle?: string; title: string; eventName: string; logo:OrderLogo|null;
 };
 const demoEntries=obsStartRows(Array.from({length:12},(_,i)=>({
   position:i+1,
@@ -59,9 +60,12 @@ function OrderHeading({eventName,title,headingText,subtitle,logo,demo}:{eventNam
     if(!node)return;
     const lines=Array.from(node.querySelectorAll<HTMLElement>('.obs-order-heading-copy'));
     const fit=()=>{
-      const scale=Math.min(1,...lines.map(line=>
+      const scale=(items:HTMLElement[])=>Math.min(1,...items.map(line=>
         Math.max(0,(line.parentElement!.clientWidth-2)/Math.max(1,line.offsetWidth))));
-      node.style.setProperty('--obs-header-scale',String(scale));
+      const roundTitle=node.querySelector<HTMLElement>('[data-round-heading]');
+      const titleLines=roundTitle ? lines.filter(line=>roundTitle.contains(line)) : [];
+      node.style.setProperty('--obs-header-scale',String(scale(lines.filter(line=>!titleLines.includes(line)))));
+      roundTitle?.style.setProperty('--obs-header-scale',String(scale(titleLines)));
     };
     const observer=new ResizeObserver(fit);
     for(const line of lines){observer.observe(line);observer.observe(line.parentElement!);}
@@ -78,7 +82,7 @@ function OrderHeading({eventName,title,headingText,subtitle,logo,demo}:{eventNam
         if(currentTarget.naturalHeight) setLogoSize({url:logo.url,aspect:currentTarget.naturalWidth/currentTarget.naturalHeight});
       }}/>:<span>LOGO</span>}
     </div>}
-    <h1 className="obs-order-heading-slot">
+    <h1 className="obs-order-heading-slot" data-round-heading={subtitle==='2° RECORRIDO'?'':undefined}>
       <span className="obs-order-heading-copy">{headingText}</span>
       {subtitle && <span className="obs-order-heading-copy obs-order-heading-note">{subtitle}</span>}
     </h1>
@@ -117,8 +121,22 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
       const timeout=setTimeout(()=>controller.abort(),8000);
       try {
         const value=await readChanged(signal, async():Promise<State>=>{
+          const classRead=supabase.from('competition_classes').select('name,description,catalog,live_format,event_id').eq('id',classId).abortSignal(signal).maybeSingle().then(value=>value);
           const loadEntries = async () => {
             if (fullResults) return readFullResults(classId, signal);
+            const {data: cls,error}=await classRead;
+            if(error)throw error;
+            if(cls){
+              const {qualifiedSecond,jumpOff}=liveParts({...cls,liveFormat:cls.live_format});
+              if(qualifiedSecond&&!jumpOff){
+                const live=await readLive(classId,signal,'start-order');
+                if(live.status==='error')throw new Error('No se pudo consultar el segundo recorrido.');
+                if(live.status==='live'){
+                  const entries=obsSecondRoundStartRows(live.data);
+                  if(entries.length)return {entries,heading:'Orden de ingreso',subtitle:'2° RECORRIDO'};
+                }
+              }
+            }
             const result = await supabase.from('start_lists').select('version:start_list_versions!start_lists_class_id_version_id_fkey(entries)').eq('class_id',classId).abortSignal(signal).maybeSingle();
             if (result.error) throw result.error;
             const joined = result.data?.version;
@@ -126,7 +144,7 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
           };
           const [listData,cls,settings]=await Promise.all([
             loadEntries(),
-            supabase.from('competition_classes').select('name,event_id').eq('id',classId).abortSignal(signal).maybeSingle(),
+            classRead,
             supabase.from('obs_start_order_settings').select('class_title,event_title').eq('class_id',classId).abortSignal(signal).maybeSingle(),
           ]);
           if(cls.error||settings.error)return {status:'error'};
@@ -154,7 +172,7 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
   const shown:State=demo?{status:'ready',entries:fullResults ? demoEntries.map(row=>({...row,place:obsResultPlace(row.position),marks:'0 / 64,21 / 4 / 52,80'})) : demoEntries,heading:fullResults?'Resultados':'Orden de ingreso',title:fullResults?'1,30 m · DR · FINAL':'1,00 m · 1D · FINAL',eventName:'COPA CAE',logo:null}:state;
   const entries=shown.status==='ready'?shown.entries:[];
   const pageCount=Math.ceil(entries.length/OBS_START_PAGE_SIZE);
-  const {list,current}=useObsRotation<HTMLOListElement>(pageCount,nextPage,false,OBS_START_PAGE_MS);
+  const {list,current}=useObsRotation<HTMLOListElement>(pageCount,nextPage,false,OBS_START_PAGE_MS,shown.status==='ready'?shown.heading+' '+(shown.subtitle??''):undefined);
   if(shown.status!=='ready')return preview?<p className="obs-order-status" role="status">
     {!classId?'Enlace de prueba inválido.':!isSupabaseConfigured()||shown.status==='error'
       ? fullResults?'No pudimos consultar los resultados.':'No pudimos consultar el orden de ingreso.'
@@ -162,7 +180,7 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
       : fullResults?'Los resultados cargados en vivo se muestran al marcar la prueba como terminada, si el vivo está compartido.':'Todavía no hay un orden de ingreso publicado para esta prueba.'}
   </p>:null;
 
-  const subtitle=fullResults?'(NO OFICIALES)':undefined;
+  const subtitle=fullResults?'(NO OFICIALES)':shown.subtitle;
   return <div className={`obs-order-stage ${preview?'obs-order-preview':''}`}>
     {preview&&pageCount>1&&<button type="button" onClick={()=>setNextPage(page=>page+1)} className="obs-order-next">Siguientes {OBS_START_PAGE_SIZE}</button>}
     <main aria-label={subtitle ? shown.heading+' '+subtitle : shown.heading} className="obs-order-board" style={pageLayout}>

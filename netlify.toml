@@ -25,7 +25,7 @@
   VITE_SUPABASE_URL = "https://slophgtrynlfesjonbzf.supabase.co"
   VITE_SUPABASE_ANON_KEY = "sb_publishable_nHYglVaPIHmH02I9oew7iA_lUhgmqUg"
 
-# PROD uses the verified recovery database. This is a browser-publishable key.
+# PROD uses the original EquiDate database. This is a browser-publishable key.
 [context.production.environment]
-  VITE_SUPABASE_URL = "https://slophgtrynlfesjonbzf.supabase.co"
-  VITE_SUPABASE_ANON_KEY = "sb_publishable_nHYglVaPIHmH02I9oew7iA_lUhgmqUg"
+  VITE_SUPABASE_URL = "https://jfeyddnaiwlcmwykkwwe.supabase.co"
+  VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpmZXlkZG5haXdsY213eWtrd3dlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTExMzcxMDksImV4cCI6MjEwNjcxMzEwOX0.Qe3y4Ea9vouD0sRpq7BjxW2UlmDDv1_pa3jsRvguV0o"

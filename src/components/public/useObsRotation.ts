@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-export function useObsRotation<T extends HTMLElement>(pageCount: number, nextTanda: number, paused: boolean, intervalMs: number) {
+export function useObsRotation<T extends HTMLElement>(pageCount: number, nextTanda: number, paused: boolean, intervalMs: number, resetKey?: string) {
   const [page, setPage] = useState(0);
   const current = Math.max(0, Math.min(page, pageCount - 1));
   const list = useRef<T>(null);
   const animation = useRef<Animation | null>(null);
   const enterPending = useRef(false);
   const seenTanda = useRef(nextTanda);
+
+  useLayoutEffect(() => { setPage(0); }, [resetKey]);
 
   const advance = useCallback(() => {
     if (paused || pageCount < 2 || animation.current?.playState === 'running' || animation.current?.pending) return;
@@ -30,7 +32,7 @@ export function useObsRotation<T extends HTMLElement>(pageCount: number, nextTan
     animation.current?.cancel();
     animation.current = null;
     enterPending.current = false;
-  }, [pageCount, paused]);
+  }, [pageCount, paused, resetKey]);
 
   useLayoutEffect(() => {
     if (!enterPending.current || !list.current) return;
@@ -51,7 +53,7 @@ export function useObsRotation<T extends HTMLElement>(pageCount: number, nextTan
     if (paused || pageCount < 2) return;
     const timer = setInterval(advance, intervalMs);
     return () => clearInterval(timer);
-  }, [advance, nextTanda, pageCount, paused, intervalMs]);
+  }, [advance, nextTanda, pageCount, paused, intervalMs, resetKey]);
 
   return { list, current };
 }

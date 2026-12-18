@@ -120,7 +120,14 @@ export function obsSecondRoundParticipants(data: ObsData) {
   const { jumpOff, qualifiedSecond } = liveParts(data.entry);
   if (jumpOff) return obsJumpOffParticipants(data);
   if (!qualifiedSecond) return [];
-  const { secondRoundOrder, secondRoundPublished } = liveStandings(data.entry, standingsEntriesForObs(data), data.outcomes, data.limits, {
+  const entries = standingsEntriesForObs(data);
+  const byKey = new Map(entries.map(row => [row.key, row]));
+  const r1Order = combinedLiveKeys(orderLiveEntries(data.entries, data.liveOrder).map(row => row.position),
+    data.manual.map(row => row.id), data.combinedOrder);
+  const orderedEntries = data.limits.doubleRoundMode === 'faults_only'
+    ? r1Order.flatMap(key => { const row = byKey.get(key); return row ? [row] : []; })
+    : entries;
+  const { secondRoundOrder, secondRoundPublished } = liveStandings(data.entry, orderedEntries, data.outcomes, data.limits, {
     doubleRoundOrder: data.doubleRoundOrder ?? undefined,
   });
   if (!secondRoundPublished) return [];

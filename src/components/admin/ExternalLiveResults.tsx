@@ -361,7 +361,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     setBusy(-1);setError('');setMessage('');
     try {
       const {data,error}=await supabase.rpc('equidate_confirm_double_round_cut',{
-        ...args,expected_revision:savedRoundOrder.revision,new_entries:faultsOnlyRound ? ordered.filter(key=>entries.includes(key)) : entries,
+        ...args,expected_revision:savedRoundOrder.revision,new_entries:entries,
       });
       if(error || !Array.isArray(data?.entries) || !Number.isInteger(data?.revision)){
         const fresh=await supabase.rpc('equidate_double_round_order',args);
@@ -533,7 +533,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
           pendingCount={roundStandings.pending.filter(row=>row.first.faults==null || row.first.seconds==null).length}
           busy={busy!==null || !savedRoundOrder || outcomeState?.classId!==classId || orderTimeLimits?.classId!==classId} onConfirm={confirmRoundCut}/>}
         {isDouble && <LiveJumpOffPanel key={chosen.id + ':second-round-results'} rows={shownRoundRows} doubleRound={!jumpOff} firstScores={secondStageStandings?.firstScores}
-          onReorder={!jumpOff && !faultsOnlyRound && savedRoundOrder ? saveRoundOrder : undefined}
+          onReorder={!jumpOff && savedRoundOrder ? saveRoundOrder : undefined}
           busy={busy!==null || outcomeState?.classId!==classId}
           currentKey={chosen.manualTracking?.current_manual_id ? 'm:'+chosen.manualTracking.current_manual_id
             : chosen.tracking?.current_position != null ? 'p:'+chosen.tracking.current_position : null}

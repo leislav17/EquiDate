@@ -168,9 +168,7 @@ export function liveStandings(rules: Rules, entries: StandingsEntry[], outcomes:
     if (!complete(first)) return [];
     return [{ ...entry, category: category(entry), first, second: score(entry, 2) }];
   }).sort((a, b) => compareFirst(b, a)) : [];
-  const entryOrder = new Map(entries.map((entry,index)=>[entry.key,index]));
   const qualifiers = doubleRoundCandidates.filter(row=>row.qualified);
-  if (faultsOnly) qualifiers.sort((a,b)=>entryOrder.get(a.key)!-entryOrder.get(b.key)!);
   const secondRoundOrder=mergeSecondRoundOrder(qualifiers,doubleRoundOrder);
   const hasSecondResult = (row: Row) => complete(row.second) || isTerminalLiveStatus(row.second.status);
   const secondRoundPublished = firstRoundComplete && secondRoundOrder.length > 0;

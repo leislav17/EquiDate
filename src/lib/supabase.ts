@@ -19,6 +19,17 @@ export const supabase = createClient(
   supabaseAnonKey || 'placeholder'
 );
 
+let anonymousClient: typeof supabase | undefined;
+
+/** An operator preview must obey the same read permissions as a signed-out visitor. */
+export function publicReadClient() {
+  return anonymousClient ??= createClient(
+    supabaseUrl || 'https://placeholder.supabase.co',
+    supabaseAnonKey || 'placeholder',
+    { accessToken: async () => null },
+  );
+}
+
 export const BUCKET_NAME = 'event-documents';
 
 /**

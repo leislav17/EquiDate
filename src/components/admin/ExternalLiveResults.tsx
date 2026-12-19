@@ -1,3 +1,4 @@
+import { LiveResultsView } from '../public/LiveResultsView';
 import { LiveMetricHeading, LiveStageHeading } from '../LiveMetricHeading';
 import { CompactLabel, useCompetitionLabels } from '../CompetitionLabels';
 import { DoubleRoundCut } from './DoubleRoundCut';
@@ -19,7 +20,7 @@ import {LiveEntryImport} from './LiveEntryImport';
 import {ManualLiveRow} from './ManualLiveRow';
 import {ManualEntryForm, type LiveEntryEdit} from './ManualEntryForm';
 import {type ManualEntry} from '../../utils/liveMatches';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, ChevronDown, Copy, ExternalLink, FileUp, GripVertical, Image as ImageIcon, Pencil, Play, Pause, Plus, Trash2 } from 'lucide-react';
 import { LiveFinishControl } from './LiveFinishControl';
 import { supabase } from '../../lib/supabase';
@@ -33,8 +34,17 @@ import { combinedLiveKeys, mergeSecondRoundOrder, moveLivePosition, orderLiveEnt
 type Participant = {position:number; entry_label?:string|null; rider:string; horse:string; category?:string; club?:string|null};
 type Mark = {position:number; obstacle_faults:number; time_seconds:number|null; phase2_faults:number|null; phase2_seconds:number|null};
 type LiveClass = {catalog?: ClassCatalog | null; started:boolean;publicVisible:boolean;liveFormat:'double_round'|null;roundQualifiers:string[];manual?:ManualEntry[];manualTracking:{current_manual_id:string|null;no_shows:string[]}|null;combined:{entries:string[];revision:number}|null;id:string; number:string; name:string; description:string; event_date:string; versionId:string; entries:Participant[]; marks:Mark[]; tracking:{current_position:number|null; no_shows:number[]; live_order:number[]|null}|null};
+const desktopPreviewQuery = '(min-width: 1280px) and (hover: hover) and (pointer: fine)';
+const isDesktopPreview = () => window.matchMedia(desktopPreviewQuery).matches;
+function subscribeDesktopPreview(change: () => void) {
+  const query = window.matchMedia(desktopPreviewQuery);
+  query.addEventListener('change', change);
+  return () => query.removeEventListener('change', change);
+}
+
 export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; onBack:()=>void}> = ({eventId,eventName,onBack}) => {
   const labels=useCompetitionLabels();
+  const showDesktopPreview=useSyncExternalStore(subscribeDesktopPreview,isDesktopPreview,()=>false);
   const [classes,setClasses]=useState<LiveClass[]>([]);
   const [obsLogoScreen,setObsLogoScreen]=useState(false);
   const [obsLogoVisited,setObsLogoVisited]=useState(false);
@@ -422,7 +432,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     <p className="text-sm text-neutral-600 break-words">{eventName}</p>
     <ObsEventLogoControls key={eventId} eventId={eventId} />
   </section>}
-  <section hidden={obsLogoScreen} className="equidate-container py-6 sm:py-8 space-y-5">
+  <section hidden={obsLogoScreen} className={`equidate-container py-6 sm:py-8 space-y-5${showDesktopPreview && started ? ' !max-w-[112rem]' : ''}`}>
     <button onClick={onBack} className="inline-flex items-center gap-2 text-sm font-semibold text-[#123E59] min-h-11"><ArrowLeft size={18}/>Volver al concurso</button>
     <h1 className="text-2xl font-display font-black text-[#123E59]">Resultados en vivo</h1>
     <p className="text-sm text-neutral-600 break-words">{eventName} · Las marcas se publican como provisorias.</p>
@@ -473,7 +483,10 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
       </details>
       {!classes.length && <p className="text-sm text-neutral-600">No hay pruebas con orden de ingreso publicado.</p>}
       {chosen && !chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs"><button type="button" disabled={starting} onClick={()=>void startLive()} className="inline-flex items-center gap-2 bg-[#A61E4D] text-white px-4 min-h-11 rounded-lg font-bold disabled:opacity-50"><Play size={18}/>{starting?'Iniciando…':'Iniciar carga de resultados en vivo'}</button></div>}
-      {chosen && chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs min-w-0">
+      {chosen && chosen.started && <div className={showDesktopPreview
+        ? 'grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-start gap-4' : ''}>
+      <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs min-w-0">
+        {showDesktopPreview && <h2 className="mb-4 font-display text-xl font-extrabold text-[#123E59]">Carga en vivo</h2>}
         <div className="mb-4">
           <div className="flex flex-wrap items-stretch gap-2" role="group" aria-label="Controles de la prueba">
             <button type="button" disabled={visibilityBusy} onClick={()=>void toggleVisibility()} className={chosen.publicVisible ? liveActionButton+' bg-[#A61E4D] hover:bg-[#85163c]' : liveBlueButton}>
@@ -523,7 +536,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
           onPointerMove={e=>{const d=drag.current;if(!d||!chosen)return;if(Math.hypot(e.clientX-d.startX,e.clientY-d.startY)>5){d.moved=true;setDragging(d.position);} if(!d.moved)return;const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-live-key]');const target=el?.getAttribute('data-live-key');if(target && target!==d.position && target!==d.target){d.target=target;setPreviewOrder(current=>moveLivePosition(current ?? ordered,d.position,target));}}}
           onPointerUp={e=>{const d=drag.current;drag.current=null;setDragging(null);if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);if(d?.moved && d.target!==d.position)void move(d.position,d.target).finally(()=>setPreviewOrder(null));else setPreviewOrder(null);}}
           onPointerCancel={()=>{drag.current=null;setDragging(null);setPreviewOrder(null);}} ref={tableRegion}>
-          <table className="block w-full md:table md:min-w-[780px] text-sm text-left md:border-separate md:border-spacing-0">
+          <table className={`block w-full md:table text-sm text-left md:border-separate md:border-spacing-0 ${showDesktopPreview && !inlineSecond ? 'md:min-w-[585px]' : 'md:min-w-[780px]'}`}>
             <thead className="hidden md:table-header-group md:sticky md:top-0 md:z-10 bg-[#123E59] text-white">
               <tr><th rowSpan={2} scope="col" className="p-3">Orden / binomio</th><th colSpan={2} scope="colgroup" className="p-2 text-center border-l border-white/20"><LiveStageHeading label={jumpOff?'Recorrido':isDouble?'Recorrido 1':twoPhases?'Fase 1':'Resultado'} /></th>{inlineSecond && <th colSpan={2} scope="colgroup" className="p-2 text-center border-l border-white/20"><LiveStageHeading label={jumpOff?'Desempate':isDouble?'Recorrido 2':'Fase 2'} /></th>}<th rowSpan={2} scope="col" className="p-3">Acción</th></tr>
               <tr><th scope="col" className="px-3 pb-2 border-l border-white/20">{tableC ? 'Derribos' : <LiveMetricHeading metric="faults" />}</th><th scope="col" className="px-3 pb-2"><LiveMetricHeading metric="time" /></th>{inlineSecond&&<><th scope="col" className="px-3 pb-2 border-l border-white/20"><LiveMetricHeading metric="faults" /></th><th scope="col" className="px-3 pb-2"><LiveMetricHeading metric="time" /></th></>}</tr>
@@ -586,6 +599,21 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
             const row=key.startsWith('m:')?byManualId.get(key.slice(2)):byPosition.get(key.slice(2));
             return row?[[key,{key,rider:row.rider,horse:row.horse,label:row.entry_label??row.position?.toString()??''}] as const]:[];
           }))} />}
+      </div>
+      {showDesktopPreview && !obsLogoScreen && <aside aria-label="Vista del público" className="sticky top-20 max-h-[calc(100dvh-6rem)] min-w-0 space-y-3 overflow-y-auto [scrollbar-gutter:stable]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <h2 className="font-display text-xl font-extrabold text-[#123E59]">Vista del público</h2>
+          {chosen.publicVisible && <a href={`/${encodeURIComponent(eventId)}/live-results/${encodeURIComponent(chosen.id)}`}
+            target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1.5 text-sm font-bold text-[#123E59] hover:underline">
+            Abrir vista pública <ExternalLink size={15} aria-hidden="true"/>
+          </a>}
+        </div>
+        {chosen.publicVisible
+          ? <LiveResultsView key={chosen.id} classId={chosen.id} embedded hideBack operatorPreview/>
+          : <p className="rounded-2xl border border-neutral-200 bg-white p-4 text-sm text-neutral-700">
+            Los resultados de esta prueba no se están compartiendo.
+          </p>}
+      </aside>}
       </div>}
     </>}
     {error&&<p role="alert" className="text-red-700 text-sm">{error}</p>}{message&&<p role="status" className="text-green-700 text-sm">{message}</p>}

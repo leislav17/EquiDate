@@ -7,9 +7,9 @@ export function BinomialSponsorLogos({ logos, prominent = false }: {
 }) {
   if (!logos?.length) return null;
   return <span role="group" aria-label="Sponsors del binomio"
-    className="flex max-w-[38%] shrink-0 flex-wrap items-center justify-end gap-1">
+    className="flex max-w-[45%] shrink-0 flex-wrap items-center justify-end gap-1">
     {logos.map(logo => <span key={logo.id} title={logo.name}
-      className={`flex shrink-0 items-center justify-center overflow-hidden rounded border border-neutral-200 bg-white p-0.5 ${prominent ? 'h-9 w-9 sm:h-10 sm:w-10' : 'h-7 w-7 sm:h-8 sm:w-8'}`}>
+      className={`flex aspect-square max-w-full shrink-0 items-center justify-center overflow-hidden rounded-md border border-neutral-200 bg-white p-1 ${prominent ? 'w-16 sm:w-[4.5rem]' : 'w-[3.75rem] sm:w-16'}`}>
       <img src={logo.image_url} alt={logo.name} loading={prominent ? undefined : 'lazy'} decoding="async"
         referrerPolicy="no-referrer" className="h-full w-full object-contain" />
     </span>)}

@@ -1,4 +1,6 @@
 import { ClubCategoryLine } from '../CompetitionLabels';
+import { BinomialSponsorLogos } from './BinomialSponsorLogos';
+import type { BinomialSponsorRows } from '../../utils/binomialSponsors';
 import type { ReactNode } from 'react';
 import type { ResultRowsEdit } from './ResultsView';
 import { ChevronDown } from 'lucide-react';
@@ -6,10 +8,11 @@ import { displayDressagePercentage, dressageFinalKey, isJudgeScoreColumn, type R
 
 const summaryGrid = 'grid grid-cols-[2.25rem_minmax(0,1fr)_4.75rem_1rem] items-start gap-x-2 px-3';
 
-function Binomial({ row }: { row: ResultEntry }) {
+function Binomial({ row, sponsors }: { row: ResultEntry; sponsors?: BinomialSponsorRows }) {
   return <span className="min-w-0 [overflow-wrap:anywhere]">
     <span className="uppercase block font-bold text-[#123E59]">{row.rider}</span>
     <span className="uppercase block text-neutral-700">{row.horse}</span>
+    <BinomialSponsorLogos logos={sponsors?.get(String(row.position))}/>
     {(row.club || row.category) && <span className="uppercase mt-0.5 block text-xs text-neutral-500">
       <ClubCategoryLine club={row.club} category={row.category} clubFirst/>
     </span>}
@@ -25,7 +28,7 @@ function JudgeMark({ row, judge }: { row: ResultEntry; judge: ResultColumn }) {
   </>;
 }
 
-export function DressageResultRows({ entries, columns, edit, pencil }: { entries: ResultEntry[]; columns: ResultColumn[]; edit?: ResultRowsEdit; pencil?: (row: ResultEntry) => ReactNode }) {
+export function DressageResultRows({ entries, columns, edit, pencil, sponsors }: { entries: ResultEntry[]; columns: ResultColumn[]; edit?: ResultRowsEdit; pencil?: (row: ResultEntry) => ReactNode; sponsors?: BinomialSponsorRows }) {
   const judges = columns.filter(isJudgeScoreColumn);
   const final = (row: ResultEntry) => displayDressagePercentage(row.values?.[dressageFinalKey]) || '—';
   return <>
@@ -41,7 +44,7 @@ export function DressageResultRows({ entries, columns, edit, pencil }: { entries
             .some(value => value?.trim() && !/^[-–—]+$/.test(value.trim())));
           const marks = <>
             <span className="tabular-nums text-neutral-600">{row.rank || '—'}</span>
-            <Binomial row={row} />
+            <Binomial row={row} sponsors={sponsors} />
             <span className="text-right font-bold tabular-nums text-[#123E59]">{final(row)}</span>
           </>;
           if (!available.length) return <div key={row.position}><div className={`${summaryGrid} py-3 text-sm`}>{marks}</div>{editButton}</div>;
@@ -72,7 +75,7 @@ export function DressageResultRows({ entries, columns, edit, pencil }: { entries
         <tbody className="divide-y divide-neutral-200">
           {entries.map(row => edit?.position === row.position ? <tr key={row.position}><td colSpan={judges.length + 3} className="p-2">{edit.editor}</td></tr> : <tr key={row.position} className="align-top">
             <td className="px-3 py-3 tabular-nums text-neutral-600">{row.rank || '—'}</td>
-            <td className="px-3 py-3"><Binomial row={row} />{pencil?.(row)}</td>
+            <td className="px-3 py-3"><Binomial row={row} sponsors={sponsors} />{pencil?.(row)}</td>
             <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums text-[#123E59]">{final(row)}</td>
             {judges.map(judge => <td key={judge.key} className="whitespace-nowrap px-3 py-3 text-right tabular-nums"><JudgeMark row={row} judge={judge} /></td>)}
           </tr>)}

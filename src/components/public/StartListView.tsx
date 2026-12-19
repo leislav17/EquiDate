@@ -9,6 +9,9 @@ import { useCanonicalRiderNames } from '../../hooks/useCanonicalRiderNames';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { publishedStartList, startEntryLabel, startPdf, StartEntry } from '../../utils/startLists';
 import { SponsorSection } from './SponsorSection';
+import { BinomialSponsorLogos } from './BinomialSponsorLogos';
+import type { BinomialSponsorRows } from '../../utils/binomialSponsors';
+import { useBinomialSponsors } from '../../hooks/useBinomialSponsors';
 
 const startGrid = (showTime: boolean) => showTime
   ? 'grid-cols-[4rem_minmax(0,1fr)] @min-[36rem]:grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.7fr)_minmax(0,0.6fr)]'
@@ -19,8 +22,8 @@ export function StartListHeader({ showTime }: { showTime: boolean }) {
 }
 
 export type StartListEditableField = 'rider' | 'horse' | 'category' | 'club';
-export function StartListRows({ entries, showTime = entries.some(row => row.scheduledTime), isEditing, renderField, renderActions }: {
-  entries: StartEntry[]; showTime?: boolean;
+export function StartListRows({ entries, showTime = entries.some(row => row.scheduledTime), isEditing, renderField, renderActions, sponsors }: {
+  entries: StartEntry[]; showTime?: boolean; sponsors?: BinomialSponsorRows;
   isEditing?: (row: StartEntry) => boolean;
   renderField?: (row: StartEntry, field: StartListEditableField) => ReactNode;
   renderActions?: (row: StartEntry) => ReactNode;
@@ -35,7 +38,7 @@ export function StartListRows({ entries, showTime = entries.some(row => row.sche
         {showTime && row.scheduledTime && <time dateTime={row.scheduledTime} className="block text-sm font-semibold text-[#123E59]">{row.scheduledTime}</time>}
       </span>
       <span className="uppercase col-start-2 row-start-1 font-bold text-[#123E59] break-words [overflow-wrap:anywhere]">{editing ? renderField?.(row, 'rider') : row.rider}</span>
-      <span className="uppercase col-start-2 row-start-2 @min-[36rem]:col-start-3 @min-[36rem]:row-start-1 font-bold italic text-neutral-600 break-words [overflow-wrap:anywhere]">{editing ? renderField?.(row, 'horse') : row.horse}</span>
+      <span className="uppercase col-start-2 row-start-2 @min-[36rem]:col-start-3 @min-[36rem]:row-start-1 font-bold italic text-neutral-600 break-words [overflow-wrap:anywhere]">{editing ? renderField?.(row, 'horse') : <>{row.horse}<BinomialSponsorLogos logos={sponsors?.get(String(row.position))}/></>}</span>
       {!editing && (row.category || row.club) && <span className="uppercase col-start-2 row-start-3 @min-[36rem]:hidden text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{<ClubCategoryLine category={row.category} club={row.club} container/>}</span>}
       <span className={`uppercase text-sm text-neutral-500 break-words [overflow-wrap:anywhere] ${editing ? 'col-start-2 row-start-3 @min-[36rem]:col-start-4 @min-[36rem]:row-start-1' : 'hidden @min-[36rem]:block col-start-4 row-start-1'}`}>{editing ? renderField?.(row, 'category') : labels.category(row.category).name}</span>
       <span className={`uppercase text-sm text-neutral-500 break-words [overflow-wrap:anywhere] ${editing ? 'col-start-2 row-start-4 @min-[36rem]:col-start-5 @min-[36rem]:row-start-1' : 'hidden @min-[36rem]:block col-start-5 row-start-1'}`}>{editing ? renderField?.(row, 'club') : labels.club(row.club).name}</span>
@@ -51,6 +54,7 @@ export function StartListView({ classId, onBack, embedded = false, hideBack = fa
   const entry = classes.find(c => c.id === classId);
   const event = events.find(item => item.id === entry?.eventId);
   const list = publishedStartList(classId, startHeads, startVersions);
+  const sponsors = useBinomialSponsors(classId, 'start', !!entry && !!list?.entries.length && !startListsError, list?.id ?? null);
   const showTime = list?.entries.some(row => row.scheduledTime) ?? false;
   const pdf = startPdf(documents, classId);
   const orderDoc = documents.find(doc => doc.classId === classId && doc.type === 'START_LIST');
@@ -86,7 +90,7 @@ export function StartListView({ classId, onBack, embedded = false, hideBack = fa
         <h2 className="font-semibold mt-5">Orden de ingreso <span className="text-neutral-500 font-normal">· {list.entries.length} participantes</span></h2>
         <label className="flex items-center gap-2 border border-neutral-200 rounded-lg px-3 mt-5 mb-3"><Search size={18} className="text-neutral-400" /><input aria-label="Buscar jinete, caballo, categoría, club u horario" value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar jinete, caballo, categoría o club" className="min-h-11 w-full min-w-0 bg-transparent text-sm outline-none" /></label>
         <StartListHeader showTime={showTime} />
-        <StartListRows entries={rows} showTime={showTime} />
+        <StartListRows entries={rows} showTime={showTime} sponsors={sponsors} />
         {!list.entries.length && <p className="py-8 text-neutral-500">Listado publicado sin participantes.</p>}
         {!!list.entries.length && !rows.length && <p className="py-8 text-neutral-500">No hay coincidencias.</p>}
       </PublicListZoom>}

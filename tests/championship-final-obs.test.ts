@@ -160,5 +160,35 @@ test('championship OBS is scoped, validates eligible current binomios, and publi
    assert.equal(await obs(td),null);
    await db.exec('RESET ROLE');
    assert.equal((await db.query<{count:number}>('SELECT count(*)::int count FROM live_result_starts')).rows[0]?.count,4);
+
+
+   // Upgrade the same database to prove the new migration preserves existing state.
+   await db.exec(migration('20261219105000_championship_jump_off_eligibility'));
+   await db.query('UPDATE live_start_snapshots SET finished_at=NULL WHERE class_id=$1',[tie]);
+   await db.query(`UPDATE live_start_snapshots SET entries=entries || '[{"position":8,"rider":"Alba","horse":"Lago","category":"3MY"},{"position":9,"rider":"Eva","horse":"Luz","category":"3MY"}]'::jsonb WHERE class_id=$1`,[tie]);
+   await db.query(`INSERT INTO live_second_round_qualifiers
+     SELECT class_id, 'p:'||version_id::text||':'||p FROM live_start_snapshots CROSS JOIN unnest(ARRAY[3,8]) p WHERE class_id=$1`,[tie]);
+   await db.query(`INSERT INTO live_tracking SELECT class_id,version_id,ARRAY[6] FROM live_start_snapshots WHERE class_id=$1`,[tie]);
+   const scoring=()=>db.query('SELECT * FROM provisional_live_results ORDER BY class_id,position').then(r=>r.rows);
+   const scoringBefore=await scoring();
+   await login('authenticated',operator);
+   assert.equal((await obs(tie) as {category:string}).category,'INICIADOS MENOR');
+   const currentCandidates=(await state(tie)).categories.find(c=>c.key==='terceramayor')!.entries;
+   // More than two qualifiers and no finish: a valid completed first-round rider can be champion.
+   assert.deepEqual(currentCandidates,['p:1','p:3','p:8','p:2']);
+   await assert.rejects(state(tie,'save',null,{champion:'p:4'}),{code:'22023'}); // recorded status
+   await assert.rejects(state(tie,'save',null,{champion:'p:9'}),{code:'22023'}); // no result
+   await assert.rejects(state(tie,'save',null,{champion:'p:6'},'iniciadosmenor'),{code:'22023'}); // no-show
+   await assert.rejects(state(tie,'save',null,{champion:'p:5'}),{code:'22023'}); // other category
+   await state(tie,'publish',null,{champion:'p:2',runner_up:'p:8',third:'p:1'});
+   assert.deepEqual((await obs(tie) as {champion:{rider:string;horse:string}}).champion,{rider:'Paz',horse:'Luna'});
+   assert.ok((await state(tie)).categories.find(c=>c.key==='iniciadosmenor')?.entries.includes('p:5')); // no qualifiers in category
+   await assert.rejects(state(dr,'save',null,{champion:'p:2'}),{code:'22023'}); // DR cut unchanged
+   await login('authenticated',outsider);
+   await assert.rejects(state(tie,'publish',null,{champion:'p:2',runner_up:'p:8',third:'p:1'}),{code:'42501'});
+   await login('anon');
+   assert.equal((await obs(tie) as {category:string}).category,'TERCERA MAYOR');
+   await db.exec('RESET ROLE');
+   assert.deepEqual(await scoring(),scoringBefore);
  }finally{await db.close();}
 });

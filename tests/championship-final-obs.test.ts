@@ -190,5 +190,18 @@ test('championship OBS is scoped, validates eligible current binomios, and publi
    assert.equal((await obs(tie) as {category:string}).category,'TERCERA MAYOR');
    await db.exec('RESET ROLE');
    assert.deepEqual(await scoring(),scoringBefore);
+   await db.exec(migration('20261219105800_championship_all_jump_off_entries'));
+   await login('authenticated',operator);
+   const allCandidates=(await state(tie)).categories.find(c=>c.key==='terceramayor')!.entries;
+   assert.ok(allCandidates.includes('p:9')); // registered, no mark, and not in the jump-off
+   assert.ok(allCandidates.includes('p:4')); // recorded status does not decide a championship
+   const fullList=await state(tie,'save',null,{champion:'p:9',runner_up:'p:4',third:'p:8'});
+   assert.equal((fullList.selections as Record<string,{champion:string}>).terceramayor.champion,'p:9');
+   await assert.rejects(state(tie,'save',null,{champion:'p:5'}),{code:'22023'}); // cross-category stays invalid
+   await assert.rejects(state(dr,'save',null,{champion:'p:2'}),{code:'22023'}); // DR eligibility untouched
+   assert.deepEqual((await obs(tie) as {champion:{rider:string;horse:string}}).champion,{rider:'Paz',horse:'Luna'});
+   await db.exec('RESET ROLE');
+   assert.deepEqual(await scoring(),scoringBefore);
+
  }finally{await db.close();}
 });

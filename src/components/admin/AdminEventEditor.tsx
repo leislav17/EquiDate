@@ -167,7 +167,7 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
 
   return (
     <div className="w-full bg-[#f8fafc] min-h-[calc(100vh-64px)] pb-16">
-      <div className="equidate-container py-5 sm:py-6 space-y-4">
+      <div className={`equidate-container py-5 sm:py-6 space-y-4${visibleTab === 'live' ? ' equidate-live-workspace' : ''}`}>
         {/* ======================================================== */}
         {/* ENCABEZADO DEDICADO DEL CONCURSO                         */}
         {/* ======================================================== */}

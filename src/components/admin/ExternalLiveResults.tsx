@@ -21,7 +21,7 @@ import {ManualLiveRow} from './ManualLiveRow';
 import {ManualEntryForm, type LiveEntryEdit} from './ManualEntryForm';
 import {type ManualEntry} from '../../utils/liveMatches';
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, ChevronDown, Copy, ExternalLink, FileUp, GripVertical, Image as ImageIcon, Pencil, Play, Pause, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Copy, ExternalLink, FileUp, GripVertical, RefreshCw, Image as ImageIcon, Pencil, Play, Pause, Plus, Trash2 } from 'lucide-react';
 import { LiveFinishControl } from './LiveFinishControl';
 import { supabase } from '../../lib/supabase';
 import { liveParts } from '../../utils/livePhases';
@@ -77,13 +77,22 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
   const [importOpen,setImportOpen]=useState(false);
   const tableRegion=useRef<HTMLDivElement>(null);
   const drag=useRef<{position:string;target:string;startX:number;startY:number;moved:boolean}|null>(null);
-  const load=async()=>{
-    const [result,sharing,rounds]=await Promise.all([supabase.functions.invoke('external-assignments',{body:{action:'live_list',eventId}}),supabase.functions.invoke('live-visibility',{body:{action:'list',eventId}}),supabase.functions.invoke('double-round',{body:{action:'list',eventId}})]);
-    if(result.error || !Array.isArray(result.data?.classes) || sharing.error || !Array.isArray(sharing.data?.classes) || rounds.error || !Array.isArray(rounds.data?.classes) || !Array.isArray(rounds.data?.qualifiers)) { setError('No se pudieron cargar las pruebas. Verificá que tu acceso siga vigente.'); setLoading(false); return; }
+  const loadGeneration=useRef(0);
+  const readClasses=useCallback(async(signal?:AbortSignal)=>{
+    const [result,sharing,rounds]=await Promise.all([supabase.functions.invoke('external-assignments',{body:{action:'live_list',eventId},signal}),supabase.functions.invoke('live-visibility',{body:{action:'list',eventId},signal}),supabase.functions.invoke('double-round',{body:{action:'list',eventId},signal})]);
+    if(result.error || !Array.isArray(result.data?.classes) || sharing.error || !Array.isArray(sharing.data?.classes) || rounds.error || !Array.isArray(rounds.data?.classes) || !Array.isArray(rounds.data?.qualifiers)) return null;
     const visibility=new Map<string,boolean>(sharing.data.classes.map((c:{class_id:string;public_visible:boolean})=>[c.class_id,c.public_visible]));
     const formats=new Map<string,'double_round'|null>(rounds.data.classes.map((c:{id:string;live_format:'double_round'|null})=>[c.id,c.live_format]));
     const next: LiveClass[] = result.data.classes.map((c:LiveClass)=>({...c,publicVisible:visibility.get(c.id)??false,liveFormat:formats.get(c.id)??null,roundQualifiers:rounds.data.qualifiers.filter((q:{class_id:string})=>q.class_id===c.id).map((q:{entry_key:string})=>q.entry_key)}));
-    setClasses(next); setLoading(false);
+    return next;
+  },[eventId]);
+  const load=async()=>{
+    const generation=++loadGeneration.current;
+    const next=await readClasses();
+    if(generation!==loadGeneration.current)return;
+    setLoading(false);
+    if(!next){setError('No se pudieron cargar las pruebas. Verificá que tu acceso siga vigente.');return;}
+    setClasses(next);
     return next;
   };
   useEffect(()=>{void load();},[eventId]);
@@ -312,7 +321,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     else {await load();setMessage('Orden del vivo actualizado.');}
     setBusy(null);
   };
-  const changeClass=(id:string)=>{setCopiedObsUrl(null);setQuery('');setStatusDrafts({});setTrackStatus(null);setPreviewOrder(null);setClassId(id);setImportOpen(false);setEditing(null);setDrafts({});setError('');setMessage('');};
+  const changeClass=(id:string)=>{setCopiedObsUrl(null);setTableRefreshError('');setTableRefreshStatus('');setQuery('');setStatusDrafts({});setTrackStatus(null);setPreviewOrder(null);setClassId(id);setImportOpen(false);setEditing(null);setDrafts({});setError('');setMessage('');};
   const change=(pos:number,key:keyof MarkDraft,value:string,initial:MarkDraft)=>setDrafts(current=>({...current,[pos]:{...(current[pos] || initial),[key]:value}}));
   const liveActionButton='inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-center text-sm font-bold text-white disabled:opacity-50';
   const liveBlueButton=liveActionButton+' bg-[#123E59] hover:bg-[#0d324a]';
@@ -352,6 +361,83 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     });
     return ()=>{active=false;};
   },[roundOrderClass,roundOrderVersion]);
+  const [manualRefreshing,setManualRefreshing]=useState(false);
+  const [tableRefreshError,setTableRefreshError]=useState('');
+  const [tableRefreshStatus,setTableRefreshStatus]=useState('');
+  const [tableReadRevision,setTableReadRevision]=useState(0);
+  const refreshTable=useRef<(() => void)|null>(null);
+  const refreshPaused=busy!==null || trackBusy || visibilityBusy || rosterBusy || dragging!==null;
+  useEffect(()=>{
+    if(!classId || !started || obsLogoScreen || refreshPaused)return;
+    let request:AbortController|undefined;
+    let active=true;
+    let last:{token:string;at:number}|undefined;
+    const refresh=async(force=false)=>{
+      if(!active || document.hidden || drag.current)return;
+      const prior=request;
+      if(prior && !force)return;
+      prior?.abort();
+      if(force){setManualRefreshing(true);setTableRefreshError('');setTableRefreshStatus('');}
+      const call=new AbortController();
+      request=call;
+      const generation=loadGeneration.current;
+      const stillCurrent=()=>active && request===call && !call.signal.aborted && generation===loadGeneration.current && !drag.current;
+      const timeout=window.setTimeout(()=>call.abort(),9000);
+      try {
+        let token:string|undefined;
+        if(!force){
+          const {data,error}=await supabase.from('live_view_revisions').select('revision').eq('class_id',classId).abortSignal(call.signal).maybeSingle();
+          if(!error && typeof data?.revision==='string') token=data.revision;
+          if(!stillCurrent() || (token && last?.token===token && Date.now()-last.at<60000))return;
+        }
+        const [fresh,status,track]=await Promise.all([
+          readClasses(call.signal),
+          supabase.rpc('equidate_live_outcome',{target_class:classId}).abortSignal(call.signal),
+          supabase.rpc('equidate_live_track_state',{target_class:classId}).abortSignal(call.signal),
+        ]);
+        if(!stillCurrent())return;
+        const current=fresh?.find(row=>row.id===classId);
+        if(!current || status.error || !Array.isArray(status.data) || track.error || !isLiveTrackState(track.data))
+          throw new Error('Live table refresh failed');
+        const parts=liveParts(current);
+        const version=current.versionId ?? '';
+        if(current.started && parts.qualifiedSecond && !parts.jumpOff){
+          const round=await supabase.rpc('equidate_double_round_order',{target_class:classId,start_version:version||null}).abortSignal(call.signal);
+          if(!stillCurrent())return;
+          if(round.error || !Array.isArray(round.data?.entries) || !Number.isInteger(round.data?.revision))
+            throw new Error('Second round refresh failed');
+          setManualRoundOrder({classId,version,entries:round.data.entries,revision:round.data.revision});
+        }
+        setClasses(previous=>previous.map(row=>row.id===classId?current:row));
+        setOutcomeState({classId,rows:status.data as LiveOutcome[]});
+        setTrackStatus({classId,state:track.data});
+        setTableReadRevision(n=>n+1);
+        last=token?{token,at:Date.now()}:undefined;
+        setTableRefreshError('');
+        if(force)setTableRefreshStatus('Tabla actualizada.');
+      } catch {
+        if(active && request===call && generation===loadGeneration.current)
+          setTableRefreshError('No se pudo actualizar la tabla. Se mantienen los últimos datos.');
+      } finally {
+        clearTimeout(timeout);
+        if(request===call){request=undefined;if(active)setManualRefreshing(false);}
+      }
+    };
+    refreshTable.current=()=>void refresh(true);
+    const timer=window.setInterval(()=>void refresh(),5000);
+    const onVisible=()=>{if(!document.hidden)void refresh();};
+    document.addEventListener('visibilitychange',onVisible);
+    window.addEventListener('online',onVisible);
+    return ()=>{
+      active=false;
+      request?.abort();
+      setManualRefreshing(false);
+      refreshTable.current=null;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange',onVisible);
+      window.removeEventListener('online',onVisible);
+    };
+  },[classId,started,obsLogoScreen,refreshPaused,readClasses]);
   const savedRoundOrder = manualRoundOrder?.classId===roundOrderClass && manualRoundOrder.version===roundOrderVersion ? manualRoundOrder : null;
   const saveRoundOrder = async(entries:string[])=>{
     if(!savedRoundOrder || !roundOrderClass || busy!==null)return false;
@@ -432,7 +518,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
     <p className="text-sm text-neutral-600 break-words">{eventName}</p>
     <ObsEventLogoControls key={eventId} eventId={eventId} />
   </section>}
-  <section hidden={obsLogoScreen} className={`equidate-container py-6 sm:py-8 space-y-5${showDesktopPreview && started ? ' !max-w-[112rem]' : ''}`}>
+  <section hidden={obsLogoScreen} className={`equidate-container py-6 sm:py-8 space-y-5${showDesktopPreview && started ? ' !max-w-none' : ''}`}>
     <button onClick={onBack} className="inline-flex items-center gap-2 text-sm font-semibold text-[#123E59] min-h-11"><ArrowLeft size={18}/>Volver al concurso</button>
     <h1 className="text-2xl font-display font-black text-[#123E59]">Resultados en vivo</h1>
     <p className="text-sm text-neutral-600 break-words">{eventName} · Las marcas se publican como provisorias.</p>
@@ -484,7 +570,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
       {!classes.length && <p className="text-sm text-neutral-600">No hay pruebas con orden de ingreso publicado.</p>}
       {chosen && !chosen.started && <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs"><button type="button" disabled={starting} onClick={()=>void startLive()} className="inline-flex items-center gap-2 bg-[#A61E4D] text-white px-4 min-h-11 rounded-lg font-bold disabled:opacity-50"><Play size={18}/>{starting?'Iniciando…':'Iniciar carga de resultados en vivo'}</button></div>}
       {chosen && chosen.started && <div className={showDesktopPreview
-        ? 'grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-start gap-4' : ''}>
+        ? 'grid grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] items-start gap-4' : ''}>
       <div className="bg-white border border-neutral-200/80 rounded-2xl p-4 shadow-xs min-w-0">
         {showDesktopPreview && <h2 className="mb-4 font-display text-xl font-extrabold text-[#123E59]">Carga en vivo</h2>}
         <div className="mb-4">
@@ -498,10 +584,17 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
               {currentTrackStatus?.state===state?<Play size={16} aria-hidden="true"/>:<Pause size={16} aria-hidden="true"/>}
               {currentTrackStatus?.state===state?'Reanudar prueba':liveTrackStateLabel(state)}
             </button>)}
-            <LiveFinishControl key={chosen.id} eventId={eventId} classId={chosen.id} toolbarButtonClass={liveBlueButton} onFinishedChange={()=>setChampionshipRefresh(v=>v+1)}/>
+            <LiveFinishControl key={chosen.id} eventId={eventId} classId={chosen.id} toolbarButtonClass={liveBlueButton} refreshRevision={tableReadRevision} onFinishedChange={()=>setChampionshipRefresh(v=>v+1)}
+              adjacentAction={<button type="button" className={liveBlueButton} aria-label="Actualizar tabla de resultados"
+              title="Actualizar tabla de resultados" disabled={manualRefreshing || refreshPaused}
+              onClick={()=>refreshTable.current?.()}>
+              <RefreshCw size={18} aria-hidden="true" className={manualRefreshing?'motion-safe:animate-spin':''}/>
+            </button>}/>
+            <span className="sr-only" role="status">{manualRefreshing?'Actualizando tabla…':tableRefreshStatus}</span>
           </div>
           <p className="mt-2 text-sm text-neutral-600">{chosen.publicVisible?'Los resultados en vivo son visibles en el sitio público.':'Los resultados en vivo no se comparten. Los datos siguen guardados.'}</p>
           {currentTrackStatus && currentTrackStatus.state!=='active' && <p role="status" className="text-sm font-semibold text-[#A61E4D]">{liveTrackStateLabel(currentTrackStatus.state)}</p>}
+          {tableRefreshError && <p className="mt-2 text-xs text-red-700" role="status">{tableRefreshError}</p>}
         </div>
         <LiveTimeLimitsForm key={chosen.id} eventId={eventId} classId={chosen.id} tableC={tableC} onLimitsChange={onLimitsChange}
           doubleRound={!jumpOff && isDouble} doubleRoundLocked={busy!==null || confirmedKeys.size>0

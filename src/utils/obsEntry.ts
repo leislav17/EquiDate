@@ -85,8 +85,9 @@ export function effectiveObsEntryOptions(saved:unknown,legacy:ObsEntryOptions):O
   return saved==null?legacy:normalizeObsEntryOptions(saved);
 }
 
-export function obsEntryLabels(opts: ObsEntryOptions, className: string, category: string) {
-  return { title: opts.title || className.trim(), categories: (opts.categories || category).toLocaleUpperCase('es-AR') };
+export function obsEntryLabels(opts: ObsEntryOptions, className: string, category: string,
+  formatAutomaticCategory = (value: string) => value.toLocaleUpperCase('es-AR')) {
+  return { title: opts.title || className.trim(), categories: opts.categories || formatAutomaticCategory(category) };
 }
 
 export function obsEntryActivePair<T extends ObsEntryPair, U extends ObsEntryPair>(

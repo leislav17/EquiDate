@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { compactCategoryList } from '../src/utils/displayCatalog.ts';
 import { isObsEntryLogo, normalizeObsEntryOptions, obsEntryActivePair, effectiveObsEntryOptions, obsEntryLabels, obsEntrySourceUrl, obsEntryUrl, obsLogoFilename, obsUploadedLogoChoice, obsUploadedLogoPath, readObsEntryOptions } from '../src/utils/obsEntry.ts';
 
 const classId='de96a7ca-0f26-4648-a4c5-81732f13b6ca';
@@ -51,4 +52,12 @@ test('saved values, including a reset, override any legacy link without changing
   assert.deepEqual(effectiveObsEntryOptions(empty,legacy),empty);
   assert.equal(effectiveObsEntryOptions({...empty,title:'Texto nuevo'},legacy).title,'Texto nuevo');
   assert.equal(obsEntrySourceUrl('https://test.example',classId).href,'https://test.example/obs/zocalo/'+classId);
+});
+
+test('OBS zócalo displays saved or legacy manual category text without abbreviating it',()=>{
+  const legacy=readObsEntryOptions(new URLSearchParams({categorias:'PRIMERA'}));
+  assert.equal(obsEntryLabels(effectiveObsEntryOptions(null,legacy),'Prueba','Segunda',compactCategoryList).categories,'PRIMERA');
+  const saved=effectiveObsEntryOptions({categories:'Primera / Invitados · Copa'},legacy);
+  assert.equal(obsEntryLabels(saved,'Prueba','Segunda',compactCategoryList).categories,'Primera / Invitados · Copa');
+  assert.equal(obsEntryLabels(normalizeObsEntryOptions({}), 'Prueba','Segunda',compactCategoryList).categories,'2DA');
 });

@@ -29,6 +29,7 @@ import {
 import { disciplineLabels, eventDiscipline } from '../../utils/disciplines';
 import { EquestrianEvent, EventDiscipline } from '../../types/equestrian';
 import { SponsorSection } from './SponsorSection';
+import { HomeLiveStreams, useHomeLiveStreams } from './HomeLiveStreams';
 
 function HomeScreenShortcut() {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -121,7 +122,13 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
 
   // Current Argentina date
   const events = useMemo(() => allEvents.filter(event => eventDiscipline(event) === discipline), [allEvents, discipline]);
-  const argentinaTodayStr = useMemo(() => getArgentinaTodayStr(), []);
+  const [argentinaTodayStr,setArgentinaTodayStr] = useState(getArgentinaTodayStr);
+  useEffect(()=>{
+    const update=()=>setArgentinaTodayStr(getArgentinaTodayStr());
+    const timer=window.setInterval(update,60000);
+    window.addEventListener('focus',update);
+    return ()=>{window.clearInterval(timer);window.removeEventListener('focus',update);};
+  },[]);
   const argentinaDate = useMemo(() => getArgentinaDate(), []);
 
   // View mode: 'list' (default for mobile) | 'calendar'
@@ -191,9 +198,10 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
     return events.filter(
       (evt) =>
         evt.status === 'published' &&
-        getEventTemporalStatus(evt.startDate, evt.endDate) === 'ACTUAL'
+        getEventTemporalStatus(evt.startDate, evt.endDate, argentinaTodayStr) === 'ACTUAL'
     );
-  }, [events]);
+  }, [events,argentinaTodayStr]);
+  const homeStreams=useHomeLiveStreams(currentEvents.map(event=>event.id).sort().join(','),argentinaTodayStr);
 
   const [activeEventId, setActiveEventId] = useState<string | null>(null);
 
@@ -397,6 +405,7 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                 aria-label="Carrusel de concursos en curso"
                 aria-roledescription="carousel"
                 onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
                   if (currentEvents.length > 1) {
                     if (e.key === 'ArrowLeft') {
                       e.preventDefault();
@@ -512,6 +521,7 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                             </button>
                           </div>
                         </div>
+                        <HomeLiveStreams options={homeStreams?.get(evt.id) ?? []}/>
                       </div>
                     </div>
                   ))}

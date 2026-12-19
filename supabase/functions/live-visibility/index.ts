@@ -36,7 +36,14 @@ Deno.serve(async(req:Request)=>{
       : await service.from('external_event_assignments').select('event:events(id,end_date,discipline)').eq('user_id',auth.user.id).eq('event_id',body.eventId).maybeSingle();
     const event = eventResult.data && ('event' in eventResult.data ? eventResult.data.event : eventResult.data);
     if(eventResult.error||!event||(!adminLive&&!isCurrent(event.end_date))||(event.discipline&&event.discipline!=='jumping'))return reply({error:'Concurso no autorizado.'},403);
-    const {data:classes,error:classesError}=await service.from('competition_classes').select('id').eq('event_id',body.eventId);
+    const classScope = body.classId;
+    if (classScope !== undefined && (typeof classScope !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(classScope))) {
+      return reply({error:'Prueba inválida.'},400);
+    }
+    const classesQuery = service.from('competition_classes').select('id').eq('event_id',body.eventId);
+    if (classScope !== undefined) classesQuery.eq('id',classScope);
+    const {data:classes,error:classesError} = await classesQuery;
     if(classesError)return reply({error:'No se pudo consultar la visibilidad.'},500);
     const ids=(classes??[]).map((c:{id:string})=>c.id);
     if(!ids.length)return reply({classes:[]});

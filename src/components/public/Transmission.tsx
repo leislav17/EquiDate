@@ -13,6 +13,8 @@ import type { ClassView } from './ClassViewSelector';
 import { LiveResultsView } from './LiveResultsView';
 import { DocumentViewer } from '../viewer/DocumentViewer';
 import { useTransmissionLabel } from './TransmissionButton';
+import { StreamSponsorStrip } from './StreamSponsorStrip';
+import { resolveSponsorsForSlot } from '../../utils/sponsors';
 
 const signature = (ids: string[]) => ids.sort().join(',');
 
@@ -77,7 +79,7 @@ function useTrackResultPublications(eventId: string, date: string, arenaId?: str
 }
 
 function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: string; youtubeUrl: string }) {
-  const { arenas, streams, classes, documents, getEventById, setSelectedEventId, setActiveView } = useEquestrian();
+  const { arenas, streams, classes, documents, sponsors, sponsorsAvailable, getEventById, setSelectedEventId, setActiveView } = useEquestrian();
   useTrackResultPublications(day.eventId, day.date, arenaId);
   const [selectedList, setSelectedList] = useSessionListSelection(`event:${day.eventId}:player:${day.id}:${arenaId || 'primary'}`, selection => selection.kind !== 'document'
     ? classes.some(c => c.id === selection.id && c.eventId === day.eventId && c.date === day.date && (!arenaId || c.arenaId === arenaId))
@@ -106,6 +108,10 @@ function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: s
   const event = getEventById(day.eventId);
   const label = useTransmissionLabel(day);
   const videoId = getYouTubeId(youtubeUrl);
+  const streamSponsors = sponsorsAvailable ? resolveSponsorsForSlot(sponsors, {
+    slot: 'event_detail', eventId: day.eventId, hideGlobalSponsors: event?.hideGlobalSponsors,
+  }) : [];
+  const hasStreamSponsors = streamSponsors.length > 0;
   const arena = arenas.find(item => item.id === arenaId);
   const eventArenas = arenas.filter(item => item.eventId === day.eventId);
   const multiple = eventArenas.length > 1;
@@ -139,11 +145,14 @@ function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: s
       </p>
     </div>
     {videoId ? <div ref={videoRef} className="sticky top-0 z-30 bg-black lg:static lg:z-auto lg:bg-transparent lg:col-start-1 lg:row-start-2 lg:min-h-0 lg:[container-type:size]">
-      <div className="aspect-video max-h-[50svh] w-full overflow-hidden bg-black lg:max-h-none lg:w-[min(100%,177.777cqh)]">
+      <div className={hasStreamSponsors ? 'w-full lg:w-[min(100%,max(0px,calc(177.777cqh-180px)))]' : 'w-full lg:w-[min(100%,177.777cqh)]'}>
+        <div className="aspect-video max-h-[50svh] w-full overflow-hidden bg-black lg:max-h-none">
         <iframe key={videoId} src={'https://www.youtube-nocookie.com/embed/' + videoId + '?playsinline=1'}
           title={'Transmisión de ' + event?.name + ' · ' + day.date + (arena ? ' · ' + arena.name : '')}
           className="w-full h-full border-0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
+        </div>
+        {hasStreamSponsors && <StreamSponsorStrip items={streamSponsors}/>}
       </div>
     </div> : <p className="px-4 sm:px-6 lg:px-0 py-4 lg:col-start-1 lg:row-start-2">Transmisión aún no disponible.</p>}
     <section ref={listsRef} className="px-4 sm:px-6 py-4 min-w-0 lg:p-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:flex lg:min-h-0 lg:flex-col" aria-label={agendaTitle}>

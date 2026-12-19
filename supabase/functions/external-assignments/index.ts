@@ -145,7 +145,14 @@ Deno.serve(async (req: Request) => {
       });
       return error ? reply({ error: 'No se pudo agregar el binomio.' }, 400) : reply({ success: true });
     }
-    const { data: classes, error: classesError } = await service.from('competition_classes').select('id,number,name,description,event_date,arena_id,sort_order,catalog').eq('event_id', body.eventId).order('event_date').order('sort_order');
+    const classScope = body.classId;
+    if (classScope !== undefined && (typeof classScope !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(classScope))) {
+      return reply({error:'Prueba inválida.'},400);
+    }
+    const classesQuery = service.from('competition_classes').select('id,number,name,description,event_date,arena_id,sort_order,catalog').eq('event_id', body.eventId).order('event_date').order('sort_order');
+    if (classScope !== undefined) classesQuery.eq('id',classScope);
+    const { data: classes, error: classesError } = await classesQuery;
     if (classesError) return reply({ error: 'No se pudieron consultar las pruebas.' }, 500);
     const ids = (classes || []).map((c: {id:string}) => c.id);
     if (!ids.length) return reply({ classes: [] });

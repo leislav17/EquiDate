@@ -15,7 +15,7 @@ interface SponsorSectionProps {
   className?: string;
 }
 
-export const SponsorCardTile: React.FC<{ sponsor: SponsorItem }> = ({ sponsor }) => {
+export const SponsorCardTile: React.FC<{ sponsor: SponsorItem; compact?: boolean }> = ({ sponsor, compact = false }) => {
   const hasLink = safeSponsorUrl(sponsor.targetUrl);
   const desktopImg = sponsor.imageUrl;
   const mobileImg = sponsor.mobileImageUrl || sponsor.imageUrl;
@@ -27,7 +27,7 @@ export const SponsorCardTile: React.FC<{ sponsor: SponsorItem }> = ({ sponsor })
 
   const cardInner = (
     <div
-      className={`w-16 h-16 sm:w-20 sm:h-20 bg-white rounded-2xl overflow-hidden border border-neutral-200/80 flex items-center justify-center shrink-0 transition-colors duration-150 ${
+      className={`${compact ? 'size-[52px] rounded-[13px]' : 'size-16 rounded-2xl sm:size-20'} bg-white overflow-hidden border border-neutral-200/80 flex items-center justify-center shrink-0 transition-colors duration-150 ${
         hasLink ? 'hover:border-[#123E59]/50 cursor-pointer' : ''
       }`}
     >

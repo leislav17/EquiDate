@@ -12,7 +12,7 @@ import { dressageFinalKey, publishedResults, resultPdf, resultColumnGroups, type
 import { resultDisplayColumns, resultDisplayValue } from '../../utils/resultDisplay';
 import { DressageResultRows } from './DressageResultRows';
 import { SponsorSection } from './SponsorSection';
-import { BinomialSponsorLogos } from './BinomialSponsorLogos';
+import { BinomialWithSponsors } from './BinomialSponsorLogos';
 import type { BinomialSponsorRows } from '../../utils/binomialSponsors';
 import { useBinomialSponsors } from '../../hooks/useBinomialSponsors';
 import { resultPlaqueData, type ResultPlaque, type ResultPlaqueContext } from '../../utils/resultPlaque';
@@ -116,7 +116,7 @@ function JumpingResultRows({ entries, columns: sourceColumns, plaqueContext, edi
           const plaque = plaqueContext ? resultPlaqueData(plaqueContext, row) : null;
           return <tr key={row.position} className={`group ${index > 0 && competitionCategoryLabel(row.category).toLocaleLowerCase() !== competitionCategoryLabel(entries[index - 1].category).toLocaleLowerCase() ? 'result-category-start' : ''}`}>
           <td className={`result-place result-frozen-cell tabular-nums ${row.qualified === true ? 'text-[#A61E4D] font-bold' : 'text-neutral-500'}`} aria-label={row.qualified === true ? `Puesto ${row.rank || ''}, clasificado` : undefined}>{row.rank || ''}</td>
-          <td className="result-person result-frozen-cell"><div className="grid gap-y-0.5"><div className="relative"><p className={`uppercase font-bold text-[#123E59] [overflow-wrap:anywhere] ${plaque ? 'pr-8' : ''}`}>{row.rider}</p>{plaque && <PlaqueDownload plaque={plaque} />}</div><p className="uppercase text-neutral-700 [overflow-wrap:anywhere]">{row.horse}</p><BinomialSponsorLogos logos={sponsors?.get(String(row.position))}/>{(row.club || row.category) && <p className="uppercase mt-0.5 text-[10px] sm:text-[11px] text-neutral-500 [overflow-wrap:anywhere]"><ClubCategoryLine club={row.club} category={row.category} clubFirst/></p>}<ResultRowPencil row={row} edit={edit} /></div></td>
+          <td className="result-person result-frozen-cell"><div className="grid gap-y-0.5"><BinomialWithSponsors logos={sponsors?.get(String(row.position))}><div className="relative"><p className={`uppercase font-bold text-[#123E59] [overflow-wrap:anywhere] ${plaque ? 'pr-8' : ''}`}>{row.rider}</p>{plaque && <PlaqueDownload plaque={plaque} />}</div><p className="uppercase text-neutral-700 [overflow-wrap:anywhere]">{row.horse}</p></BinomialWithSponsors>{(row.club || row.category) && <p className="uppercase mt-0.5 text-[10px] sm:text-[11px] text-neutral-500 [overflow-wrap:anywhere]"><ClubCategoryLine club={row.club} category={row.category} clubFirst/></p>}<ResultRowPencil row={row} edit={edit} /></div></td>
           {columns.map(col => <td key={col.key} className="result-metric-cell tabular-nums" title={col.label}>{value(row, col.key)}</td>)}
         </tr>; })}</tbody>
       </table>

@@ -9,7 +9,7 @@ import { useCanonicalRiderNames } from '../../hooks/useCanonicalRiderNames';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { publishedStartList, startEntryLabel, startPdf, StartEntry } from '../../utils/startLists';
 import { SponsorSection } from './SponsorSection';
-import { BinomialSponsorLogos } from './BinomialSponsorLogos';
+import { BinomialSponsorLogos, BinomialWithSponsors } from './BinomialSponsorLogos';
 import type { BinomialSponsorRows } from '../../utils/binomialSponsors';
 import { useBinomialSponsors } from '../../hooks/useBinomialSponsors';
 
@@ -37,8 +37,22 @@ export function StartListRows({ entries, showTime = entries.some(row => row.sche
         {startEntryLabel(row)}.
         {showTime && row.scheduledTime && <time dateTime={row.scheduledTime} className="block text-sm font-semibold text-[#123E59]">{row.scheduledTime}</time>}
       </span>
-      <span className="uppercase col-start-2 row-start-1 font-bold text-[#123E59] break-words [overflow-wrap:anywhere]">{editing ? renderField?.(row, 'rider') : row.rider}</span>
-      <span className="uppercase col-start-2 row-start-2 @min-[36rem]:col-start-3 @min-[36rem]:row-start-1 font-bold italic text-neutral-600 break-words [overflow-wrap:anywhere]">{editing ? renderField?.(row, 'horse') : <>{row.horse}<BinomialSponsorLogos logos={sponsors?.get(String(row.position))}/></>}</span>
+      {editing ? <>
+        <span className="uppercase col-start-2 row-start-1 font-bold text-[#123E59] [overflow-wrap:anywhere]">{renderField?.(row, 'rider')}</span>
+        <span className="uppercase col-start-2 row-start-2 @min-[36rem]:col-start-3 @min-[36rem]:row-start-1 font-bold italic text-neutral-600 [overflow-wrap:anywhere]">{renderField?.(row, 'horse')}</span>
+      </> : <>
+        <span className="col-start-2 row-start-1 row-span-2 min-w-0 @min-[36rem]:hidden">
+          <BinomialWithSponsors logos={sponsors?.get(String(row.position))}>
+            <span className="block uppercase font-bold text-[#123E59] [overflow-wrap:anywhere]">{row.rider}</span>
+            <span className="mt-1 block uppercase font-bold italic text-neutral-600 [overflow-wrap:anywhere]">{row.horse}</span>
+          </BinomialWithSponsors>
+        </span>
+        <span className="hidden uppercase col-start-2 row-start-1 font-bold text-[#123E59] [overflow-wrap:anywhere] @min-[36rem]:block">{row.rider}</span>
+        <span className="hidden col-start-3 row-start-1 min-w-0 items-center justify-between gap-2 @min-[36rem]:flex">
+          <span className="min-w-0 uppercase font-bold italic text-neutral-600 [overflow-wrap:anywhere]">{row.horse}</span>
+          <BinomialSponsorLogos logos={sponsors?.get(String(row.position))}/>
+        </span>
+      </>}
       {!editing && (row.category || row.club) && <span className="uppercase col-start-2 row-start-3 @min-[36rem]:hidden text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{<ClubCategoryLine category={row.category} club={row.club} container/>}</span>}
       <span className={`uppercase text-sm text-neutral-500 break-words [overflow-wrap:anywhere] ${editing ? 'col-start-2 row-start-3 @min-[36rem]:col-start-4 @min-[36rem]:row-start-1' : 'hidden @min-[36rem]:block col-start-4 row-start-1'}`}>{editing ? renderField?.(row, 'category') : labels.category(row.category).name}</span>
       <span className={`uppercase text-sm text-neutral-500 break-words [overflow-wrap:anywhere] ${editing ? 'col-start-2 row-start-4 @min-[36rem]:col-start-5 @min-[36rem]:row-start-1' : 'hidden @min-[36rem]:block col-start-5 row-start-1'}`}>{editing ? renderField?.(row, 'club') : labels.club(row.club).name}</span>

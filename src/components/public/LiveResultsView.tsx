@@ -20,7 +20,7 @@ import { ClassViewSelector, type OpenClassView } from './ClassViewSelector';
 import { LiveTrackStatus } from './LiveTrackStatus';
 import { publishedResults } from '../../utils/results';
 import { SponsorSection } from './SponsorSection';
-import { BinomialSponsorLogos } from './BinomialSponsorLogos';
+import { BinomialWithSponsors } from './BinomialSponsorLogos';
 import { useBinomialSponsors } from '../../hooks/useBinomialSponsors';
 import { liveSponsorIdentity, type BinomialSponsorRows } from '../../utils/binomialSponsors';
 
@@ -92,9 +92,10 @@ function CurrentPairCard({ pair, sponsors }: { pair: StandingsEntry; sponsors: B
   const category=pair.category;
   const club=pair.club;
   return <LiveTrackStatus title="En pista">
-    <p className="mt-2.5 text-base leading-tight font-extrabold uppercase text-[#123E59] sm:text-lg">{pair.rider}</p>
+    <div className="mt-2.5"><BinomialWithSponsors logos={sponsors.get(pair.key)} prominent>
+    <p className="text-base leading-tight font-extrabold uppercase text-[#123E59] sm:text-lg">{pair.rider}</p>
     <p className="mt-1 text-sm leading-snug font-bold uppercase italic text-neutral-600 sm:text-base">{pair.horse}</p>
-    <BinomialSponsorLogos logos={sponsors.get(pair.key)} prominent/>
+    </BinomialWithSponsors></div>
     {(category || club) && <p className="mt-1.5 text-xs leading-snug uppercase tracking-wide text-neutral-600 sm:text-sm">
       <ClubCategoryLine category={category} club={club} fullCategory/>
     </p>}
@@ -156,6 +157,7 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly, showTot
         {row.section && <tr><th colSpan={timeOnly ? 2 : twoPhases ? (showTotal ? 6 : 5) : 3} className="bg-neutral-100 px-2 py-2 text-xs text-[#123E59]">{row.section}</th></tr>}
         <tr className={row.awaitingSecondRound ? 'bg-neutral-100' : ''}>
         <td className="px-2 py-5 border-b border-neutral-200 align-top text-sm sm:text-base leading-snug break-words [overflow-wrap:anywhere]">
+          <BinomialWithSponsors logos={sponsors.get(row.key)}>
           <span className="block uppercase font-bold text-[#123E59]">
             {(qualifiedKeys?.has(row.key) || row.rank != null) && <span className="mr-1 inline-flex items-center gap-1 align-middle text-[#A61E4D]">
               {qualifiedKeys?.has(row.key) && <span role="img" aria-label="Clasificado" title="Clasificado" className="inline-flex">
@@ -166,7 +168,7 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly, showTot
             {row.rider}
           </span>
           <span className="uppercase block mt-1 font-bold italic text-neutral-600">{row.horse}</span>
-          <BinomialSponsorLogos logos={sponsors.get(row.key)}/>
+          </BinomialWithSponsors>
           {row.category && <span className="uppercase block mt-1 text-xs sm:text-sm text-neutral-500">{catalogLabels.category(row.category).name.toLocaleUpperCase('es-AR')}</span>}
           {row.club?.trim() && <span className="uppercase block mt-1 text-xs sm:text-sm text-neutral-500"><CompactLabel label={catalogLabels.club(row.club)}/></span>}
           {row.reason && row.reason !== row.category && row.reason !== 'Sin resultado' && <span className="block mt-1 text-xs font-semibold text-[#A61E4D]">{row.reason}</span>}

@@ -1,5 +1,5 @@
 import { ClubCategoryLine } from '../CompetitionLabels';
-import { BinomialSponsorLogos } from './BinomialSponsorLogos';
+import { BinomialWithSponsors } from './BinomialSponsorLogos';
 import type { BinomialSponsorRows } from '../../utils/binomialSponsors';
 import type { ReactNode } from 'react';
 import type { ResultRowsEdit } from './ResultsView';
@@ -10,9 +10,10 @@ const summaryGrid = 'grid grid-cols-[2.25rem_minmax(0,1fr)_4.75rem_1rem] items-s
 
 function Binomial({ row, sponsors }: { row: ResultEntry; sponsors?: BinomialSponsorRows }) {
   return <span className="min-w-0 [overflow-wrap:anywhere]">
+    <BinomialWithSponsors logos={sponsors?.get(String(row.position))}>
     <span className="uppercase block font-bold text-[#123E59]">{row.rider}</span>
     <span className="uppercase block text-neutral-700">{row.horse}</span>
-    <BinomialSponsorLogos logos={sponsors?.get(String(row.position))}/>
+    </BinomialWithSponsors>
     {(row.club || row.category) && <span className="uppercase mt-0.5 block text-xs text-neutral-500">
       <ClubCategoryLine club={row.club} category={row.category} clubFirst/>
     </span>}

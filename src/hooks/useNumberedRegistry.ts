@@ -22,7 +22,7 @@ export async function registryPages<T>(table:string, columns:string, order:strin
   }
 }
 type FeaSeed=FeaEntry & {kind:RegistryKind;snapshot_id:string};
-const fields='number,kind,source_key,name,club,category,merged_into,revision,edited';
+const fields='number,kind,source_key,name,club,category,extra_categories,merged_into,revision,edited';
 function loadRegistrySources(signal: AbortSignal) {
   const official=(async()=>{
     const {data,error}=await supabase.from('fea_registry_snapshots').select('id').eq('active',true).abortSignal(signal).maybeSingle();

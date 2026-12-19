@@ -4,14 +4,18 @@ import { nextRosterSort,rosterEditorOrder,rosterSortColumns,type RosterSort } fr
 import { useEffect,useState,type FormEvent } from 'react';
 import { supabase } from '../../lib/supabase';
 import { rosterButton,rosterPrimary,rosterInput,RosterDialog } from './RosterControls';
-import type { Profile,RegistryFields } from '../../utils/numberedRegistry';
+import type { Profile,NumberedRosterFields } from '../../utils/numberedRegistry';
+import { RosterCategoryFields,RosterCategoryLabels } from './RosterCategoryFields';
+import { saveRosterCategories } from '../../utils/rosterCategories';
+import { ClubCatalogManager } from './ClubCatalogManager';
 import type { RegistryKind } from '../../utils/registry';
 
 const PAGE=30;
-const blank:RegistryFields={name:'',club:null,category:null};
+const blank:NumberedRosterFields={name:'',club:null,category:null};
 const labels={name:'Nombre',club:'Club',category:'Categoría'};
 export function RosterEditorWorkspace() {
- const [kind,setKind]=useState<RegistryKind>('rider');
+ const [tab,setTab]=useState<RegistryKind|'clubs'>('rider');
+ const kind:RegistryKind=tab==='horse'?'horse':'rider';
  const [term,setTerm]=useState('');
  const [page,setPage]=useState(0);
  const [sort,setSort]=useState<RosterSort>(null);
@@ -25,7 +29,7 @@ export function RosterEditorWorkspace() {
  const [busy,setBusy]=useState(false);
  const [loading,setLoading]=useState(true);
  const [selected,setSelected]=useState<Profile|null>(null);
- const [draft,setDraft]=useState<RegistryFields|null>(null);
+ const [draft,setDraft]=useState<NumberedRosterFields|null>(null);
  const [draftError,setDraftError]=useState('');
  useEffect(()=>{
   const ctrl=new AbortController();
@@ -35,11 +39,11 @@ export function RosterEditorWorkspace() {
   return ()=>ctrl.abort();
  },[epoch]);
  useEffect(()=>{
-  if(!canEdit)return;
+  if(!canEdit||tab==='clubs')return;
   setLoading(true);setError('');
   const ctrl=new AbortController();
   const key=term.trim().replace(/[%_]/g,'');
-  let q=supabase.from('equidate_roster_profiles').select('number,kind,name,club,category,revision,source_key,edited,merged_into',{count:'exact'})
+  let q=supabase.from('equidate_roster_profiles').select('number,kind,name,club,category,extra_categories,revision,source_key,edited,merged_into',{count:'exact'})
       .eq('kind',kind).is('merged_into',null);
   if(key)q=/^#?\d+$/.test(key)?q.eq('number',key.replace(/^#/,'')):q.ilike('name','%'+key+'%');
   for(const {column,...options} of rosterEditorOrder(sort,kind))q=q.order(column,options);
@@ -50,16 +54,16 @@ export function RosterEditorWorkspace() {
    setRows((data??[]) as Profile[]);setTotal(count??0);
   }),200);
   return ()=>{clearTimeout(timer);ctrl.abort();};
- },[kind,canEdit,term,page,epoch,sort]);
+ },[kind,tab,canEdit,term,page,epoch,sort]);
  function open(row:Profile|null) {
-  setSelected(row);setDraft(row?{name:row.name,club:row.club,category:row.category}:blank);setDraftError('');setNotice('');
+  setSelected(row);setDraft(row?{name:row.name,club:row.club,category:row.category,extra_categories:row.extra_categories}:blank);setDraftError('');setNotice('');
  }
  async function save(e:FormEvent) {
   e.preventDefault();
   if(!draft||!draft.name.trim()||busy)return;
   setBusy(true);setDraftError('');
   try {
-   const fields={name:draft.name.trim(),club:draft.club?.trim()||null,category:kind==='rider'?draft.category?.trim()||null:undefined};
+   const fields={name:draft.name.trim(),club:draft.club?.trim()||null,...(kind==='rider'?saveRosterCategories(draft,display.category):{})};
    const response=selected
      ? await supabase.rpc('equidate_roster_edit',{profile_number:selected.number,expected_revision:selected.revision,proposed:fields})
      : await supabase.from('equidate_roster_profiles').insert({...fields,kind,source_key:'local:'+crypto.randomUUID()});
@@ -75,7 +79,8 @@ export function RosterEditorWorkspace() {
    {canEdit===false&&<p role="alert">Esta cuenta ya no tiene acceso de edición al padrón.</p>}
    {error&&<p role="alert" className="text-red-700">{error}</p>}
    {canEdit&&<>
-    <div className="flex flex-wrap gap-2">{(['rider','horse'] as const).map(k=><button key={k} aria-pressed={kind===k} className={kind===k?rosterPrimary:rosterButton} onClick={()=>{setKind(k);setPage(0);setTerm('');setSort(null);}}>{k==='rider'?'Jinetes':'Caballos'}</button>)}<button className={rosterButton} onClick={()=>open(null)}>Agregar {kind==='rider'?'jinete':'caballo'}</button></div>
+    <div className="flex flex-wrap gap-2">{(['rider','horse','clubs'] as const).map(k=><button key={k} type="button" aria-pressed={tab===k} className={tab===k?rosterPrimary:rosterButton} onClick={()=>{setTab(k);setPage(0);setTerm('');setSort(null);setError('');}}>{k==='rider'?'Jinetes':k==='horse'?'Caballos':'Clubes'}</button>)}{tab!=='clubs'&&<button className={rosterButton} onClick={()=>open(null)}>Agregar {kind==='rider'?'jinete':'caballo'}</button>}</div>
+    {tab==='clubs'?<ClubCatalogManager/>:<>
     <label className="block font-semibold">Buscar por nombre o número<input className={rosterInput} type="search" value={term} onChange={e=>{setTerm(e.target.value);setPage(0);}}/></label>
     {notice&&<p role="status">{notice}</p>}
     <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -102,17 +107,19 @@ export function RosterEditorWorkspace() {
         <td className="px-3 py-2">#{row.number}</td>
         <td className="px-3 py-2 font-semibold uppercase">{row.name}</td>
         <td className="px-3 py-2 uppercase"><CompactLabel label={display.club(row.club)} /></td>
-        {kind==='rider'&&<td className="px-3 py-2 uppercase"><CompactLabel label={display.category(row.category)} /></td>}
+        {kind==='rider'&&<td className="px-3 py-2 uppercase"><RosterCategoryLabels row={row}/></td>}
         <td className="px-3 py-2"><button type="button" aria-label={'Editar '+row.name} className={rosterButton} onClick={()=>open(row)}>Editar</button></td>
        </tr>)}
       </tbody>
      </table>
     </div>
     {total>PAGE&&<nav className="flex justify-between" aria-label="Páginas de fichas"><button className={rosterButton} disabled={page===0||loading} onClick={()=>setPage(p=>p-1)}>Anterior</button><button className={rosterButton} disabled={(page+1)*PAGE>=total||loading} onClick={()=>setPage(p=>p+1)}>Siguiente</button></nav>}
+    </>}
    </>}
    {canEdit&&draft&&<RosterDialog title={selected?'Editar ficha':'Nueva ficha'} close={()=>setDraft(null)} busy={busy}>
     <form className="space-y-3" onSubmit={save}>
-     {(kind==='rider'?['name','club','category'] as const:['name','club'] as const).map(k=><label className="block" key={k}>{labels[k]}<input value={draft[k]??''} required={k==='name'} disabled={busy} maxLength={k==='category'?100:300} className={rosterInput} onChange={e=>setDraft({...draft,[k]:e.target.value})}/></label>)}
+     {(['name','club'] as const).map(k=><label className="block" key={k}>{labels[k]}<input value={draft[k]??''} required={k==='name'} disabled={busy} maxLength={300} className={rosterInput} onChange={e=>setDraft({...draft,[k]:e.target.value})}/></label>)}
+     {kind==='rider'&&<RosterCategoryFields value={draft} disabled={busy} onChange={next=>setDraft({...draft,...next})}/>}
      {draftError&&<p role="alert" className="text-red-700">{draftError}</p>}
      <button disabled={busy} className={rosterPrimary} type="submit">{busy?'Guardando…':'Guardar ficha'}</button>
     </form>

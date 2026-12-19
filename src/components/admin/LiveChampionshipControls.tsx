@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Search } from 'lucide-react';
+import { liveEntryMatches } from '../../utils/liveEntryPosition';
 import { supabase } from '../../lib/supabase';
 import { podiumPlaces, podiumReady, togglePodiumPlace, type PodiumPlace, type PodiumSelection } from '../../utils/championshipFinal';
 
@@ -110,27 +112,59 @@ export function useLiveChampionship(classId:string, revisionHint:string) {
 
 type ChampionshipController=ReturnType<typeof useLiveChampionship>;
 
-export function PodiumChecks({championship,entryKey,name,blocked=false}:{
-  championship:ChampionshipController;entryKey:string;name:string;blocked?:boolean;
+type PodiumBinomio={key:string;rider:string;horse:string;label:string};
+
+function PodiumPicker({label,choices,selected,busy,pick,clear}:{
+  label:string; choices:PodiumBinomio[]; selected?:PodiumBinomio; busy:boolean;
+  pick:(key:string)=>void; clear:()=>void;
 }){
-  const category=championship.categoryForEntry(entryKey);
-  if(!championship.enabled||blocked||!category)return null;
-  const selected=championship.selectionFor(category.key);
-  return <fieldset className="mt-2 flex flex-wrap gap-x-3 border-t border-neutral-200" disabled={championship.busy}>
-    <legend className="text-xs font-bold text-[#A61E4D]">Campeonato · {category.label}</legend>
-    {podiumPlaces.map(([key,label])=><label key={key} className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-[#123E59]">
-      <input type="checkbox" className="size-4 accent-[#A61E4D]" checked={selected[key]===entryKey}
-        aria-label={label+' del campeonato: '+name} onChange={e=>championship.setPlace(category,key,entryKey,e.target.checked)}/>{label}</label>)}
-  </fieldset>;
+  const [query,setQuery]=useState('');
+  const [limit,setLimit]=useState(12);
+  const details=useRef<HTMLDetailsElement>(null);
+  const input=useRef<HTMLInputElement>(null);
+  const summary=useRef<HTMLElement>(null);
+  const filtered=choices.filter(row=>liveEntryMatches(query,row.rider,row.horse,row.label));
+  return <div className="rounded-lg border border-neutral-200 p-2">
+    <details ref={details} onToggle={e=>{
+      if(e.currentTarget.open){setQuery('');setLimit(12);input.current?.focus({preventScroll:true});}
+    }}>
+      <summary ref={summary} className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded px-2 text-sm font-bold text-[#123E59] [&::-webkit-details-marker]:hidden">
+        <span>{label}<span className="block text-xs font-normal text-neutral-600">{selected?`${selected.rider} · ${selected.horse}`:'Elegir binomio'}</span></span>
+        <ChevronDown size={16} aria-hidden="true"/>
+      </summary>
+      <label className="mt-2 flex items-center gap-2 rounded border border-neutral-300 px-2">
+        <Search size={16} aria-hidden="true"/>
+        <input ref={input} type="search" className="min-h-10 w-full min-w-0 text-sm" placeholder="Jinete, caballo o número"
+          aria-label={'Buscar binomio para '+label.toLocaleLowerCase('es-AR')} value={query} disabled={busy}
+          onChange={e=>{setQuery(e.target.value);setLimit(12);}} onKeyDown={e=>{
+            if(e.key==='Escape'){if(details.current)details.current.open=false;summary.current?.focus();}
+          }}/>
+      </label>
+      <ul className="mt-1 max-h-52 divide-y divide-neutral-100 overflow-auto">
+        {filtered.slice(0,limit).map(row=><li key={row.key}>
+          <button type="button" disabled={busy} className="w-full rounded px-2 py-2 text-left text-sm hover:bg-slate-50 disabled:opacity-50"
+            onClick={()=>{pick(row.key);if(details.current)details.current.open=false;summary.current?.focus({preventScroll:true});}}>
+            <span className="block font-semibold">{row.label?'#'+row.label+' · ':''}{row.rider}</span>
+            <span className="block text-xs text-neutral-600">{row.horse}</span>
+          </button>
+        </li>)}
+      </ul>
+      {!filtered.length&&<p role="status" className="p-2 text-xs text-neutral-600">No se encontraron binomios.</p>}
+      {filtered.length>limit&&<button type="button" className="min-h-9 px-2 text-sm font-bold text-[#123E59]" onClick={()=>setLimit(limit+12)}>Ver más</button>}
+    </details>
+    {selected&&<button type="button" disabled={busy} onClick={clear} className="min-h-8 px-2 text-xs font-bold text-[#A61E4D]">Quitar {label.toLocaleLowerCase('es-AR')}</button>}
+  </div>;
 }
 
-export function ChampionshipPlateControls({championship}:{championship:ChampionshipController}){
+export function ChampionshipPlateControls({championship,entryByKey,jumpOff=false}:{championship:ChampionshipController;entryByKey:ReadonlyMap<string,PodiumBinomio>;jumpOff?:boolean}){
   const href='/obs/campeonato/'+championship.classId;
   const [copy,setCopy]=useState(false);
   if(!championship.enabled)return null;
-  return <section className="space-y-2 rounded-xl border border-neutral-200 bg-white p-3" aria-label="Resultado del campeonato">
+  const category=championship.chosenCategory;
+  const choices=(category?.entries??[]).flatMap(key=>{const row=entryByKey.get(key);return row?[row]:[];});
+  return <section id="podio-campeonato" className="mt-4 space-y-3 rounded-xl border border-neutral-200 bg-white p-3" aria-label="Resultado del campeonato">
     <h3 className="font-bold text-[#123E59]">Resultado del campeonato</h3>
-    <p className="text-xs text-neutral-600">Marcá los tres puestos dentro de los binomios del último recorrido. Esto no cambia los resultados de la prueba.</p>
+    <p className="text-xs text-neutral-600">Elegí el binomio para cada puesto. {jumpOff&&'Podés elegir un binomio aunque no haya pasado al desempate.'} Esto no cambia los resultados de la prueba.</p>
     {championship.categories.length ? <label className="block max-w-sm text-sm font-semibold text-[#123E59]">Categoría para OBS
       <select className="mt-1 block min-h-10 w-full rounded-lg border border-neutral-300 bg-white px-2"
         value={championship.chosenCategory?.key??''} disabled={championship.busy}
@@ -138,6 +172,13 @@ export function ChampionshipPlateControls({championship}:{championship:Champions
         {championship.categories.map(category=><option key={category.key} value={category.key}>{category.label}</option>)}
       </select>
     </label> : <p className="text-xs text-neutral-600">Todavía no hay binomios habilitados para marcar el podio.</p>}
+    {category&&choices.length>0&&<div key={category.key} className="grid gap-2">
+      {podiumPlaces.map(([place,label])=><PodiumPicker key={place} label={label} choices={choices}
+        selected={entryByKey.get(championship.selection[place]??'')} busy={championship.busy}
+        pick={key=>championship.setPlace(category,place,key,true)}
+        clear={()=>{const key=championship.selection[place];if(key)championship.setPlace(category,place,key,false);}} />)}
+    </div>}
+    {category&&!choices.length&&<p className="text-xs text-neutral-600">Todavía no hay binomios habilitados en esta categoría.</p>}
     <div className="flex flex-wrap gap-2">
       <button type="button" className={linkButton} onClick={async()=>{
         const url=window.location.origin+href;

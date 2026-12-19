@@ -29,3 +29,10 @@
 [context.production.environment]
   VITE_SUPABASE_URL = "https://jfeyddnaiwlcmwykkwwe.supabase.co"
   VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpmZXlkZG5haXdsY213eWtrd3dlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTExMzcxMDksImV4cCI6MjEwNjcxMzEwOX0.Qe3y4Ea9vouD0sRpq7BjxW2UlmDDv1_pa3jsRvguV0o"
+
+[[headers]]
+  for = "/plantilla-binomios-equidate.csv"
+  [headers.values]
+    Content-Type = "text/csv; charset=utf-8"
+    Content-Disposition = "attachment; filename=plantilla-binomios-equidate.csv"
+    Cache-Control = "no-cache"

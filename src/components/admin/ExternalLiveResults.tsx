@@ -559,6 +559,11 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
           </table>
         </div>
         {roundStandings && <DoubleRoundCut key={chosen.id + ':double-round-cut'} rows={roundStandings.doubleRoundCandidates} savedCount={confirmedKeys.size} savedOrder={shownRoundRows.map(row=>row.key)} firstRoundOrder={ordered} faultsOnly={faultsOnlyRound}
+          importScope={chosen.id + ':' + (chosen.versionId || 'manual')}
+          importRows={ordered.flatMap(key=>{
+            const row=key.startsWith('m:')?byManualId.get(key.slice(2)):byPosition.get(key.slice(2));
+            return row?[{key,label:row.entry_label??row.position?.toString()??null,rider:row.rider,horse:row.horse}]:[];
+          })}
           locked={[...chosen.marks,...(chosen.manual??[])].some(mark=>mark.phase2_faults!=null || mark.phase2_seconds!=null)
             || outcomes.some(o=>o.part===2)}
           pendingCount={roundStandings.pending.filter(row=>row.first.faults==null || row.first.seconds==null).length}

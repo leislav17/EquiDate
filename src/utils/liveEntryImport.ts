@@ -45,12 +45,13 @@ export function validateLiveImport(values:unknown[][]): LiveImportRow[] {
   return rows;
 }
 
-export async function readLiveImport(file:Pick<File,'name'|'size'|'arrayBuffer'>): Promise<LiveImportRow[]> {
+export async function readBoundedImportSheet(file:Pick<File,'name'|'size'|'arrayBuffer'>, maxRows=liveEntryImportMax): Promise<unknown[][]> {
   const extension = file.name.toLowerCase().split('.').pop();
   if (extension !== 'csv' && extension !== 'xls' && extension !== 'xlsx') throw new Error('Elegí un archivo CSV, XLS o XLSX.');
   if (!file.size || file.size > maxBytes) throw new Error('El archivo está vacío o pesa más de 2 MB.');
   const {read,utils} = await import('xlsx');
   const buffer = await file.arrayBuffer();
+  if (!buffer.byteLength || buffer.byteLength > maxBytes) throw new Error('El archivo está vacío o pesa más de 2 MB.');
   const bytes = new Uint8Array(buffer);
   // Do not accept renamed HTML, XML, ZIP variants, or other workbook formats.
   const ole = [0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1].every((b,i)=>bytes[i]===b);
@@ -66,22 +67,26 @@ export async function readLiveImport(file:Pick<File,'name'|'size'|'arrayBuffer'>
       catch {input=new TextDecoder('windows-1252').decode(buffer);}
       if (input.includes('\0') || input.trimStart().startsWith('<')) throw new Error();
     }
-    const workbook=read(input,{type: typeof input==='string'?'string':'array',raw:true,cellFormula:true,sheets:0,sheetRows:liveEntryImportMax+2});
+    const workbook=read(input,{type: typeof input==='string'?'string':'array',raw:true,cellFormula:true,sheets:0,sheetRows:maxRows+2});
     worksheet=workbook.Sheets[workbook.SheetNames[0]];
   } catch {
     throw new Error('No se pudo leer el archivo. Revisá que no tenga contraseña y que se abra en Excel.');
   }
   if (!worksheet?.['!ref']) throw new Error('La primera hoja está vacía.');
   const range=utils.decode_range(worksheet['!fullref'] ?? worksheet['!ref']);
-  if (range.e.r > liveEntryImportMax || range.e.c > 25) {
-    throw new Error(`Usá la plantilla con hasta ${liveEntryImportMax} filas de binomios y sin datos adicionales.`);
+  if (range.e.r > maxRows || range.e.c > 25) {
+    throw new Error(`Usá la plantilla con hasta ${maxRows} filas de binomios y sin datos adicionales.`);
   }
   if (Object.entries(worksheet).some(([key,cell])=>!key.startsWith('!')&&(cell?.f||cell?.F))) {
     throw new Error('El archivo tiene fórmulas. Copiá y pegá solo los valores antes de importarlo.');
   }
-  return validateLiveImport(utils.sheet_to_json<unknown[]>(worksheet,{
+  return utils.sheet_to_json<unknown[]>(worksheet,{
     header:1,raw:true,defval:null,blankrows:true,range:{s:{r:0,c:0},e:{r:range.e.r,c:Math.max(4,range.e.c)}},
-  }));
+  });
+}
+
+export async function readLiveImport(file:Pick<File,'name'|'size'|'arrayBuffer'>): Promise<LiveImportRow[]> {
+  return validateLiveImport(await readBoundedImportSheet(file));
 }
 
 export function occupiedLiveImportLabels(rows:LiveImportRow[], existing:(string|number|null|undefined)[]):string[] {

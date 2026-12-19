@@ -1,13 +1,16 @@
 import { ClubCategoryLine } from '../CompetitionLabels';
 import { useId, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ArrowDown, ChevronDown } from 'lucide-react';
+import { DoubleRoundImport } from './DoubleRoundImport';
+import type { FirstRoundImportRow } from '../../utils/doubleRoundImport';
 import type { LiveScore, StandingsEntry } from '../../utils/liveStandings';
 
 type Candidate = StandingsEntry & { first: LiveScore };
 const button = 'inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-bold disabled:opacity-50';
 
-export function DoubleRoundCut({ rows, savedCount, busy, locked, pendingCount, savedOrder, firstRoundOrder, faultsOnly=false, onConfirm }: {
+export function DoubleRoundCut({ rows, savedCount, busy, locked, pendingCount, savedOrder, firstRoundOrder, importScope, importRows, faultsOnly=false, onConfirm }: {
   rows: Candidate[]; savedCount: number; busy: boolean; locked: boolean; pendingCount: number; savedOrder: string[]; firstRoundOrder: readonly string[];
+  importScope: string; importRows: readonly FirstRoundImportRow[];
   faultsOnly?: boolean;
   onConfirm: (keys: string[]) => Promise<boolean>;
 }) {
@@ -57,9 +60,10 @@ export function DoubleRoundCut({ rows, savedCount, busy, locked, pendingCount, s
       {savedCount > 0 && <span className="ml-auto text-xs font-semibold text-[#A61E4D]">{savedCount} confirmados</span>}
     </summary>
     <div className="border-t border-neutral-200 p-3 sm:p-4">
-      {locked ? <p className="text-sm text-neutral-600">El corte ya no se puede cambiar porque hay resultados del segundo recorrido o la prueba está terminada.</p>
+      <DoubleRoundImport scope={importScope} rows={importRows} eligible={new Set(rows.map(row=>row.key))} savedCount={savedCount} busy={busy} locked={locked} onConfirm={onConfirm}/>
+      {locked ? <p className="mt-3 text-sm text-neutral-600">El corte ya no se puede cambiar porque hay resultados del segundo recorrido o la prueba está terminada.</p>
       : rows.length ? <>
-        <p className="text-sm text-neutral-600">{faultsOnly ? 'Entran de más a menos faltas. Si empatan en faltas, conservan su orden de ingreso del primer recorrido.' : 'Del peor al mejor resultado del primer recorrido. Elegí el primer binomio que pasa; pasan también todos los que siguen.'}</p>
+        <p className="mt-3 text-sm text-neutral-600">{faultsOnly ? 'Entran de más a menos faltas. Si empatan en faltas, conservan su orden de ingreso del primer recorrido.' : 'Del peor al mejor resultado del primer recorrido. Elegí el primer binomio que pasa; pasan también todos los que siguen.'}</p>
         <button type="button" className={button+' mt-3 bg-[#A61E4D] text-white hover:bg-[#8B1940]'} disabled={busy} onClick={openCustomOrder}>
           Orden personalizado
         </button>
@@ -72,8 +76,8 @@ export function DoubleRoundCut({ rows, savedCount, busy, locked, pendingCount, s
               <td className="p-2 text-right tabular-nums">{row.first.faults}</td>
               <td className="p-2 text-right tabular-nums">{row.first.seconds == null ? '' : fmt.format(row.first.seconds)}</td>
               <td className="p-2 text-right"><button type="button" disabled={busy} aria-pressed={i===index}
-                aria-label={`Clasifican desde acá: ${row.rider} con ${row.horse}`} className={button+(i===index ? ' bg-[#A61E4D] text-white' : ' border border-[#123E59] text-[#123E59]')}
-                onClick={()=>setDraft({key:row.key,order})}>Clasifican desde acá</button></td>
+                aria-label={`Pasan al segundo recorrido desde acá: ${row.rider} con ${row.horse}`} className={button+(i===index ? ' bg-[#A61E4D] text-white' : ' border border-[#123E59] text-[#123E59]')}
+                onClick={()=>setDraft({key:row.key,order})}><ArrowDown size={15} className="mr-1 shrink-0" aria-hidden="true"/>Pasan al segundo recorrido desde acá</button></td>
             </tr>)}</tbody>
           </table>
         </div>
@@ -84,7 +88,7 @@ export function DoubleRoundCut({ rows, savedCount, busy, locked, pendingCount, s
           <button type="button" className={button+' bg-[#123E59] text-white'} disabled={busy}
             onClick={()=>void onConfirm(selected.map(row=>row.key)).then(ok=>{if(ok)setDraft(null);})}>Confirmar clasificados</button>
         </div>}
-      </> : <p className="text-sm text-neutral-600">Todavía no hay resultados completos del primer recorrido.</p>}
+      </> : <p className="mt-3 text-sm text-neutral-600">Todavía no hay resultados completos del primer recorrido.</p>}
     </div>
     <dialog ref={dialog} aria-labelledby={headingId} onCancel={e=>{if(busy)e.preventDefault();}}
       className="fixed inset-0 m-auto w-[calc(100%-1.5rem)] max-w-2xl max-h-[90dvh] overflow-hidden rounded-xl bg-white text-[#123E59] shadow-xl backdrop:bg-black/50">

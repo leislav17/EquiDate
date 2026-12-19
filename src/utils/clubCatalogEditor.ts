@@ -8,7 +8,7 @@ export function draftForClub(row:DisplayRecord & {id?:string}):ClubDraft{
  return {id:row.id??'',name:row.name,code:row.code??'',aliases:row.aliases.join('\n')};
 }
 
-export function clubCatalogPayload(draft:ClubDraft, rows:ClubCatalogRow[], original?:DisplayRecord):DisplayRecord{
+export function makeClubCatalogPayload(draft:ClubDraft, original?:DisplayRecord):DisplayRecord{
  const name=draft.name.trim();
  const code=draft.code.trim().toLocaleUpperCase('es-AR')||null;
  if(!key(name)||name.length>200)throw new Error('Ingresá un nombre de club válido (hasta 200 caracteres).');
@@ -24,10 +24,19 @@ export function clubCatalogPayload(draft:ClubDraft, rows:ClubCatalogRow[], origi
    if(!seen.has(id)){seen.add(id);aliases.push(value);}
  }
  if(aliases.length>50)throw new Error('Podés guardar hasta 50 variantes por club.');
- const values=new Set([name,code??'',...aliases].map(key).filter(Boolean));
- const conflict=rows.find(row=>row.id!==draft.id&&[row.name,row.code??'',...row.aliases].some(v=>values.has(key(v))));
- if(conflict)throw new Error('Ese nombre, sigla o variante ya pertenece a '+conflict.name+'.');
  return {name,code,aliases};
+}
+
+export function clubCatalogOverlaps(payload:DisplayRecord, rows:readonly (DisplayRecord & {id?:string})[], ignored?:DisplayRecord){
+ const values=new Set([payload.name,payload.code??'',...payload.aliases].map(key).filter(Boolean));
+ return rows.filter(row=>row!==ignored&&[row.name,row.code??'',...row.aliases].some(value=>values.has(key(value))));
+}
+
+export function clubCatalogPayload(draft:ClubDraft, rows:ClubCatalogRow[], original?:DisplayRecord):DisplayRecord{
+ const payload=makeClubCatalogPayload(draft,original);
+ const [conflict]=clubCatalogOverlaps(payload,rows.filter(row=>row.id!==draft.id));
+ if(conflict)throw new Error('Ese nombre, sigla o variante ya pertenece a '+conflict.name+'.');
+ return payload;
 }
 
 export function clubCatalogMatches(row:DisplayRecord,query:string):boolean{

@@ -1,16 +1,23 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Pencil, Plus } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useCompetitionLabels } from '../CompetitionLabels';
 import { displayCatalogKey, type DisplayRecord } from '../../utils/displayCatalog';
-import { blankClubDraft, clubAliasArrayLiteral, clubCatalogMatches, clubCatalogPayload, draftForClub, type ClubCatalogRow } from '../../utils/clubCatalogEditor';
+import { blankClubDraft, clubAliasArrayLiteral, clubCatalogMatches, clubCatalogOverlaps, draftForClub, makeClubCatalogPayload, type ClubCatalogRow } from '../../utils/clubCatalogEditor';
 import type { ClubRef } from '../../utils/registryClubs';
 import { RosterDialog, rosterButton, rosterInput, rosterPrimary } from './RosterControls';
 
 type EditableClub=DisplayRecord & {id?:string};
 const PAGE=50;
+const snapshot=(row:DisplayRecord)=>({name:row.name,code:row.code,aliases:row.aliases});
+const danger=rosterButton+' !text-[#A61E4D] hover:!bg-rose-50';
+type MergeReview={payload:DisplayRecord; matches:EditableClub[]; source?:EditableClub};
 export function ClubCatalogManager({discovered=[]}:{discovered?:readonly ClubRef[]}={}){
  const [rows,setRows]=useState<ClubCatalogRow[]>([]);
+ const [deletedKeys,setDeletedKeys]=useState<string[]>([]);
+ const [merge,setMerge]=useState<MergeReview|null>(null);
+ const [deleting,setDeleting]=useState<EditableClub|null>(null);
+ const mutationLock=useRef(false);
  const [query,setQuery]=useState('');
  const [page,setPage]=useState(0);
  const [draft,setDraft]=useState<typeof blankClubDraft|null>(null);
@@ -31,41 +38,75 @@ export function ClubCatalogManager({discovered=[]}:{discovered?:readonly ClubRef
     all.push(...r.data);
     if(r.data.length<500)break;
    }
+   const hidden=await supabase.rpc('equidate_deleted_club_catalog_keys');
+   if(hidden.error||!Array.isArray(hidden.data))throw hidden.error??new Error();
+   setDeletedKeys(hidden.data);
    setRows(all);
   }catch{setError('No se pudo abrir el catálogo de clubes.');}
   finally{setLoading(false);}
  }
  useEffect(()=>{void load();},[]);
  function edit(row?:EditableClub){
-  setOriginal(row);setDraft(row?draftForClub(row):blankClubDraft);setFormError('');setNotice('');
+  setMerge(null);setDeleting(null);setOriginal(row);setDraft(row?draftForClub(row):blankClubDraft);setFormError('');setNotice('');
  }
- async function save(event:FormEvent){
+ async function mutate(operation:'save'|'merge'|'delete'|'hide_inferred',payload?:DisplayRecord,source?:EditableClub){
+  if(mutationLock.current)return;
+  mutationLock.current=true;setBusy(true);setFormError('');
+  try{
+   if(operation==='save'&&payload){
+    let r;
+    if(original?.id){
+     const update=supabase.from('equidate_club_catalog').update(payload)
+       .eq('id',original.id).eq('name',original.name).filter('aliases','eq',clubAliasArrayLiteral(original.aliases));
+     r=await (original.code===null?update.is('code',null):update.eq('code',original.code)).select('id').maybeSingle();
+    }else r=await supabase.from('equidate_club_catalog').insert(payload).select('id').maybeSingle();
+    if(r.error)throw new Error(r.error.code==='23505'?'Ese nombre, sigla o variante ya existe.':'No se pudo guardar el club.');
+    if(!r.data){await load();throw new Error('El club cambió mientras lo editabas. Cerrá y volvé a abrirlo.');}
+   }else{
+    const target=operation==='merge'?original:deleting;
+    if(!target)throw new Error('No se encontró la ficha.');
+    const {data,error}=await supabase.rpc('equidate_manage_club_catalog',{
+     operation,target_id:target.id??null,expected_target:snapshot(target),
+     edited_club:payload??null,source_id:source?.id??null,expected_source:source?snapshot(source):null,
+    });
+    if(error?.code==='40001'){await load();throw new Error('El catálogo cambió. Cerrá y volvé a abrir el club.');}
+    if(error?.code==='23505'||error?.code==='22023')throw new Error(error.message);
+    if(error||data!==true)throw new Error('No se pudo confirmar el cambio. Volvé a abrir el catálogo antes de reintentar.');
+   }
+   const wasMerge=operation==='merge'||merge!==null;
+   setDraft(null);setMerge(null);setDeleting(null);refresh();await load();
+   setNotice(wasMerge?'Clubes unificados.':operation==='save'?'Club guardado.':'Club eliminado del padrón.');
+  }catch(e){setFormError((e as Error).message||'No se pudo guardar el cambio.');}
+  finally{mutationLock.current=false;setBusy(false);}
+ }
+ function save(event:FormEvent){
   event.preventDefault();
   if(!draft||busy||loading||error)return;
-  setBusy(true);setFormError('');
+  setFormError('');
   try{
-   const payload=clubCatalogPayload(draft,rows,original);
-   let r;
-   if(draft.id&&original){
-    const update=supabase.from('equidate_club_catalog').update(payload)
-      .eq('id',draft.id).eq('name',original.name).filter('aliases','eq',clubAliasArrayLiteral(original.aliases));
-    r=await (original.code===null?update.is('code',null):update.eq('code',original.code)).select('id').maybeSingle();
-   }else r=await supabase.from('equidate_club_catalog').insert(payload).select('id').maybeSingle();
-   if(r.error)throw new Error(r.error.code==='23505'?'Ese nombre o sigla ya existe.':'No se pudo guardar el club.');
-   if(!r.data){await load();throw new Error('El club cambió mientras lo editabas. Cerrá y volvé a abrirlo.');}
-   setDraft(null);refresh();await load();setNotice('Club guardado.');
-  }catch(e){setFormError((e as Error).message||'No se pudo guardar el club.');}
-  finally{setBusy(false);}
+   const visiblePeers=all.filter(row=>row.id?row.id!==draft.id:row.name!==original?.name);
+   let payload=makeClubCatalogPayload(draft,original);
+   const overlaps=clubCatalogOverlaps(payload,visiblePeers);
+   if(!overlaps.length){void mutate('save',payload);return;}
+   const inferredNames=overlaps.filter(row=>!row.id).map(row=>row.name);
+   payload=makeClubCatalogPayload({...draft,aliases:[draft.aliases,...inferredNames].join('\n')},original);
+   const configured=clubCatalogOverlaps(payload,visiblePeers.filter(row=>row.id));
+   const reviewRows=[...configured,...overlaps.filter(row=>!row.id)];
+   if(configured.length>1)throw new Error('Coincide con más de un club. Uní de a una ficha: '+configured.map(row=>row.name).join(', ')+'.');
+   if(configured.length&&!original?.id)throw new Error('Abrí la ficha existente de '+configured[0].name+' y agregá ahí la variante.');
+   setMerge({payload,matches:reviewRows,source:configured[0]});
+  }catch(e){setFormError((e as Error).message);}
  }
  const all=useMemo(()=>{
   const catalogKeys=new Set(rows.flatMap(row=>[row.name,row.code??'',...row.aliases].map(displayCatalogKey).filter(Boolean)));
+  const hidden=new Set(deletedKeys);
   const inferred=new Map<string,EditableClub>();
   for(const row of discovered){
    const k=displayCatalogKey(row.name);
-   if(k&&!catalogKeys.has(k)&&!inferred.has(k))inferred.set(k,{name:row.name,code:row.abbreviation,aliases:[]});
+   if(k&&!catalogKeys.has(k)&&!inferred.has(k)&&!hidden.has(k))inferred.set(k,{name:row.name,code:row.abbreviation,aliases:[]});
   }
   return [...rows,...inferred.values()].sort((a,b)=>a.name.localeCompare(b.name,'es',{sensitivity:'base'}));
- },[rows,discovered]);
+ },[rows,discovered,deletedKeys]);
  const shown=all.filter(row=>clubCatalogMatches(row,query));
  const pageIndex=Math.min(page,Math.max(0,Math.ceil(shown.length/PAGE)-1));
  return <section aria-label="Clubes" className="space-y-4">
@@ -81,13 +122,16 @@ export function ClubCatalogManager({discovered=[]}:{discovered?:readonly ClubRef
     <table className="w-full text-left text-sm">
      <thead className="bg-[#123E59] text-white"><tr>
       <th scope="col" className="px-3 py-2">Club</th><th scope="col" className="px-3 py-2">Sigla</th>
-      <th scope="col" className="px-3 py-2">Variantes</th><th scope="col" className="px-3 py-2">Editar</th>
+      <th scope="col" className="px-3 py-2">Variantes</th><th scope="col" className="px-3 py-2">Acciones</th>
      </tr></thead>
      <tbody className="divide-y divide-neutral-200">{shown.slice(pageIndex*PAGE,(pageIndex+1)*PAGE).map(row=><tr key={row.id??displayCatalogKey(row.name)}>
       <td className="px-3 py-2 font-semibold uppercase">{row.name}</td>
       <td className="px-3 py-2">{row.code??'—'}</td>
       <td className="px-3 py-2">{row.aliases.join(' · ')||'—'}</td>
-      <td className="px-3 py-2"><button type="button" className={rosterButton} aria-label={'Editar '+row.name} onClick={()=>edit(row)}><Pencil size={16}/></button></td>
+      <td className="px-3 py-2"><div className="flex gap-2">
+       <button type="button" className={rosterButton} aria-label={'Editar '+row.name} onClick={()=>edit(row)}><Pencil size={16}/></button>
+       <button type="button" className={danger} aria-label={'Eliminar '+row.name} onClick={()=>{setFormError('');setNotice('');setDeleting(row);}}><Trash2 size={16}/></button>
+      </div></td>
      </tr>)}</tbody>
     </table>
     {!shown.length&&<p className="p-3 text-sm text-neutral-600">No encontré clubes con esa búsqueda.</p>}
@@ -98,8 +142,17 @@ export function ClubCatalogManager({discovered=[]}:{discovered?:readonly ClubRef
     <button type="button" className={rosterButton} disabled={(pageIndex+1)*PAGE>=shown.length} onClick={()=>setPage(pageIndex+1)}>Siguiente</button>
    </div>
   </>}
-  {draft&&<RosterDialog title={original?'Editar club · '+original.name:'Agregar club'} close={()=>setDraft(null)} busy={busy}>
-   <form onSubmit={e=>void save(e)} className="space-y-4">
+  {draft&&<RosterDialog title={merge?'Confirmar unión de clubes':original?'Editar club · '+original.name:'Agregar club'} close={()=>{setDraft(null);setMerge(null);}} busy={busy}>
+   {merge?<div className="space-y-3">
+    <p>Vas a conservar la ficha de <strong>{merge.payload.name}</strong>. Los otros nombres van a quedar como variantes:</p>
+    <ul className="list-disc pl-6">{merge.matches.map(row=><li key={row.id??row.name}>{row.name}</li>)}</ul>
+    <p className="text-sm text-neutral-600">No se borran participantes ni resultados. Los nombres anteriores se siguen reconociendo.</p>
+    {formError&&<p role="alert" className="text-red-700">{formError}</p>}
+    <div className="flex flex-wrap gap-2">
+     <button type="button" disabled={busy} className={rosterPrimary} onClick={()=>void mutate(merge.source?'merge':'save',merge.payload,merge.source)}>Confirmar unión</button>
+     <button type="button" disabled={busy} className={rosterButton} onClick={()=>{setMerge(null);setFormError('');}}>Volver a editar</button>
+    </div>
+   </div>:<form onSubmit={save} className="space-y-4">
     <fieldset disabled={busy} className="space-y-3">
      <label className="block font-semibold">Nombre oficial<input className={rosterInput} required maxLength={200} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
      <label className="block font-semibold">Sigla para pantallas chicas<input className={rosterInput} maxLength={24} value={draft.code} onChange={e=>setDraft({...draft,code:e.target.value})}/></label>
@@ -109,7 +162,18 @@ export function ClubCatalogManager({discovered=[]}:{discovered?:readonly ClubRef
      {formError&&<p role="alert" className="text-red-700">{formError}</p>}
      <button className={rosterPrimary} type="submit">Guardar club</button>
     </fieldset>
-   </form>
+   </form>}
+  </RosterDialog>}
+  {deleting&&<RosterDialog title="Eliminar club" close={()=>setDeleting(null)} busy={busy}>
+   <div className="space-y-3">
+    <p>¿Eliminar <strong>{deleting.name}</strong> del padrón de clubes?</p>
+    <p className="text-sm text-neutral-600">No se eliminan fichas de jinetes, órdenes de ingreso ni resultados. El nombre original se conserva en los registros que ya lo usaban.</p>
+    {formError&&<p role="alert" className="text-red-700">{formError}</p>}
+    <div className="flex flex-wrap gap-2">
+     <button type="button" disabled={busy} className={danger} onClick={()=>void mutate(deleting.id?'delete':'hide_inferred')}><Trash2 size={16}/> Eliminar club</button>
+     <button type="button" disabled={busy} className={rosterButton} onClick={()=>setDeleting(null)}>Cancelar</button>
+    </div>
+   </div>
   </RosterDialog>}
  </section>;
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isLiveSettingsConflict, rebaseLiveSettings } from '../../utils/liveSettingsConflict';
 import { supabase } from '../../lib/supabase';
 import {
   resolvePartTimes, timeGroup, type LiveTimeLimits, type Part, type TimeField,
@@ -88,8 +89,19 @@ export function LiveTimeLimitsForm({ eventId, classId, height, secondHeight, cat
           setError('Este entorno todavía no admite guardar la modalidad de doble recorrido.');
           return;
         }
-        if (error.code === '40001') {
-          setError('Otra sesión cambió los tiempos. Volvé a cargarlos para revisar los valores actuales.');
+        if (isLiveSettingsConflict(error.code)) {
+          const latest = await supabase.rpc('equidate_live_time_limits', { target_event: eventId, target_class: classId });
+          if (latest.error || !latest.data) {
+            setError('Otra sesión cambió los tiempos. No pude leer los valores nuevos. Conservé tu borrador.');
+            return;
+          }
+          const current = latest.data as LiveTimeLimits;
+          setDraft(previous => rebaseLiveSettings(saved, previous, current));
+          setSaved(current);
+          onLimitsChange?.(classId, current);
+          setError(mode
+            ? 'Otra sesión cambió la configuración. Revisá la modalidad actual antes de volver a elegir.'
+            : 'Otra sesión cambió los tiempos. Conservé lo que editaste y actualicé los demás campos. Revisá antes de guardar de nuevo.');
           return;
         }
         throw error;

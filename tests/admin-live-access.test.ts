@@ -16,13 +16,14 @@ async function request(slug: string, action: string, user: any, opts: {
   let handler: any;
   const tables: string[] = [];
   const writes: any[] = [];
+  const filters: [string,string,unknown][] = [];
   const event = { id: 'event', discipline: opts.discipline ?? 'jumping', end_date: opts.expired ? '2000-01-01' : '2099-01-01' };
   const client = { auth: { getUser: async () => ({ data: { user }, error: null }) }, rpc: async () => ({ data: false }) };
   const service = {
     from(name: string) {
       tables.push(name);
       const query = {
-        select: () => query, eq: () => query, order: () => query, in: () => query,
+        select: () => query, eq: (key: string, value: unknown) => { filters.push([name,key,value]); return query; }, order: () => query, in: () => query,
         maybeSingle: async () => ({ data: name === 'events' ? event : opts.assigned ? { event } : null }),
         then: (resolve: any) => resolve({ data: [], error: null }),
       };
@@ -40,9 +41,9 @@ async function request(slug: string, action: string, user: any, opts: {
   });
   const response = await handler(new Request('https://example.test', {
     method: 'POST',
-    body: JSON.stringify({ action, eventId: 'event', classId: 'class', ...opts.extra }),
+    body: JSON.stringify({ action, eventId: 'event', classId: action === 'live_list' || action === 'list' ? undefined : 'class', ...opts.extra }),
   }));
-  return { status: response.status, tables, writes };
+  return { status: response.status, tables, filters, writes };
 }
 
 for (const [slug, list, write, extra] of endpoints) {
@@ -70,5 +71,21 @@ for (const [slug, list, write, extra] of endpoints) {
     assert.equal((await request(slug, write, forged, { extra })).status, 403);
     const banned = { id: 'banned', app_metadata: { equidate_admin: true }, banned_until: '2099-01-01' };
     assert.equal((await request(slug, write, banned, { extra })).status, 403);
+  });
+}
+
+for (const [slug,list] of endpoints) {
+  test(`${slug}: active-class refresh scopes by both class and event without writes`, async () => {
+    const classId = 'fab016b5-cac8-4257-ba7b-59d2d7633db8';
+    const admin = { id: 'admin', app_metadata: { equidate_admin: true } };
+    const scoped = await request(slug,list,admin,{extra:{classId}});
+    assert.equal(scoped.status,200);
+    assert.deepEqual(scoped.filters.filter(x=>x[0]==='competition_classes'),[
+      ['competition_classes','event_id','event'],['competition_classes','id',classId],
+    ]);
+    assert.equal(scoped.writes.length,0);
+    assert.equal((await request(slug,list,admin,{extra:{classId:'invalid'}})).status,400);
+    const external = { id:'external', app_metadata:{ equidate_external:true } };
+    assert.equal((await request(slug,list,external,{extra:{classId}})).status,403);
   });
 }

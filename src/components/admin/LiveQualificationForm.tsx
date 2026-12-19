@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isLiveSettingsConflict, rebaseLiveSettings } from '../../utils/liveSettingsConflict';
 import { supabase } from '../../lib/supabase';
 import { readQualificationLimits, type QualificationLimits } from '../../utils/liveQualificationLimits';
 
@@ -8,10 +9,12 @@ export function LiveQualificationForm({ eventId, classId, categories }: {
   const [saved, setSaved] = useState<QualificationLimits | null>(null);
   const [draft, setDraft] = useState<QualificationLimits>({});
   const [saving, setSaving] = useState(false);
+  const [opened, setOpened] = useState(false);
   const [reload, setReload] = useState(0);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   useEffect(() => {
+    if (!opened) return;
     let active = true;
     void supabase.rpc('equidate_live_qualification_limits', { target_event: eventId, target_class: classId })
       .then(({ data, error }) => {
@@ -21,7 +24,7 @@ export function LiveQualificationForm({ eventId, classId, categories }: {
         setSaved(limits); setDraft(limits); setError('');
       });
     return () => { active = false; };
-  }, [eventId, classId, reload]);
+  }, [eventId, classId, reload, opened]);
 
   const change = (key: string, value: string) => {
     if (value && (!/^\d+$/.test(value) || Number(value) > 9999)) return;
@@ -40,8 +43,16 @@ export function LiveQualificationForm({ eventId, classId, categories }: {
       const response = await supabase.rpc('equidate_live_qualification_limits', {
         target_event: eventId, target_class: classId, expected: saved, proposed: draft,
       });
-      if (response.error?.code === '40001') {
-        setError('Otra sesión cambió los cupos. Volvé a cargarlos antes de guardar.');
+      if (isLiveSettingsConflict(response.error?.code)) {
+        const latest = await supabase.rpc('equidate_live_qualification_limits', {target_event:eventId, target_class:classId});
+        if (latest.error) {
+          setError('Otra sesión cambió los cupos. No pude leer los valores nuevos. Conservé tu borrador.');
+          return;
+        }
+        const current = readQualificationLimits(latest.data);
+        setDraft(previous => rebaseLiveSettings(saved, previous, current));
+        setSaved(current);
+        setError('Otra sesión cambió los cupos. Conservé lo que editaste y actualicé los demás campos. Revisá antes de guardar de nuevo.');
         return;
       }
       if (response.error) throw response.error;
@@ -54,7 +65,7 @@ export function LiveQualificationForm({ eventId, classId, categories }: {
     }
   };
 
-  return <details className="mb-4 rounded-lg border border-neutral-200 p-3">
+  return <details onToggle={e => { if (e.currentTarget.open) setOpened(true); }} className="mb-4 rounded-lg border border-neutral-200 p-3">
     <summary className="cursor-pointer font-bold text-[#123E59]">Cantidad de clasificados</summary>
     <div className="mt-3 space-y-3">
       <p className="text-xs text-neutral-600">Dejá el campo vacío para no marcar clasificados. Si hay un empate en el último puesto, todos los empatados llevan cucarda.</p>

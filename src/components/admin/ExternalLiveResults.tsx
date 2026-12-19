@@ -78,8 +78,9 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
   const tableRegion=useRef<HTMLDivElement>(null);
   const drag=useRef<{position:string;target:string;startX:number;startY:number;moved:boolean}|null>(null);
   const loadGeneration=useRef(0);
-  const readClasses=useCallback(async(signal?:AbortSignal)=>{
-    const [result,sharing,rounds]=await Promise.all([supabase.functions.invoke('external-assignments',{body:{action:'live_list',eventId},signal}),supabase.functions.invoke('live-visibility',{body:{action:'list',eventId},signal}),supabase.functions.invoke('double-round',{body:{action:'list',eventId},signal})]);
+  const readClasses=useCallback(async(signal?:AbortSignal,onlyClassId?:string)=>{
+    const scope=onlyClassId?{classId:onlyClassId}:{};
+    const [result,sharing,rounds]=await Promise.all([supabase.functions.invoke('external-assignments',{body:{action:'live_list',eventId,...scope},signal}),supabase.functions.invoke('live-visibility',{body:{action:'list',eventId,...scope},signal}),supabase.functions.invoke('double-round',{body:{action:'list',eventId,...scope},signal})]);
     if(result.error || !Array.isArray(result.data?.classes) || sharing.error || !Array.isArray(sharing.data?.classes) || rounds.error || !Array.isArray(rounds.data?.classes) || !Array.isArray(rounds.data?.qualifiers)) return null;
     const visibility=new Map<string,boolean>(sharing.data.classes.map((c:{class_id:string;public_visible:boolean})=>[c.class_id,c.public_visible]));
     const formats=new Map<string,'double_round'|null>(rounds.data.classes.map((c:{id:string;live_format:'double_round'|null})=>[c.id,c.live_format]));
@@ -391,7 +392,7 @@ export const ExternalLiveResults: React.FC<{eventId:string; eventName:string; on
           if(!stillCurrent() || (token && last?.token===token && Date.now()-last.at<60000))return;
         }
         const [fresh,status,track]=await Promise.all([
-          readClasses(call.signal),
+          readClasses(call.signal,classId),
           supabase.rpc('equidate_live_outcome',{target_class:classId}).abortSignal(call.signal),
           supabase.rpc('equidate_live_track_state',{target_class:classId}).abortSignal(call.signal),
         ]);

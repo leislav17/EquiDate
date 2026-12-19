@@ -26,7 +26,13 @@ export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStar
   const { classes, arenas, streams, events, documents, setViewingDocumentId, startHeads, startVersions, resultHeads, resultVersions } = useEquestrian();
   const [liveClasses, setLiveClasses] = useState(new Map<string, 'live' | 'finished'>());
   const allDayClasses = classes.filter(entry => entry.eventId === eventId && entry.date === date);
-  const classIds = allDayClasses.filter(entry => !arenaId || entry.arenaId === arenaId).map(entry => entry.id).sort().join(',');
+  const publishedClassIds = new Set(allDayClasses.filter(entry => publishedResults(entry.id, resultHeads, resultVersions)).map(entry => entry.id));
+  for (const doc of documents) {
+    if (doc.eventId === eventId && doc.eventDate === date && doc.type === 'RESULT' && doc.classId) publishedClassIds.add(doc.classId);
+  }
+  const supportsLive = (events.find(event => event.id === eventId)?.discipline || 'jumping') === 'jumping';
+  const classIds = supportsLive ? allDayClasses.filter(entry => (!arenaId || entry.arenaId === arenaId)
+    && !publishedClassIds.has(entry.id)).map(entry => entry.id).sort().join(',') : '';
   useEffect(() => {
     setLiveClasses(new Map());
     if (!showLiveResults || !classIds) return;

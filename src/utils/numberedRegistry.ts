@@ -4,7 +4,8 @@ import { normalizeRider } from './riders.ts';
 import type { RegistryKind } from './registry.ts';
 
 export type RegistryFields = { name:string; club:string|null; category:string|null };
-export type Profile = RegistryFields & {
+export type NumberedRosterFields = RegistryFields & { extra_categories?: string[] };
+export type Profile = NumberedRosterFields & {
   number:number; kind:RegistryKind; source_key:string; merged_into:number|null;
   revision:string; edited:boolean;
 };

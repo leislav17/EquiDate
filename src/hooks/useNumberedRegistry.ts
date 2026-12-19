@@ -22,7 +22,7 @@ export async function registryPages<T>(table:string, columns:string, order:strin
   }
 }
 type FeaSeed=FeaEntry & {kind:RegistryKind;snapshot_id:string};
-const fields='number,kind,source_key,name,club,category,merged_into,revision,edited';
+const fields='number,kind,source_key,name,club,category,extra_categories,merged_into,revision,edited';
 export function useNumberedRegistry(enabled=true) {
   const data=useEquestrian();
   const {associations,loading:loadingAssociations,error:associationError}=useRiderAssociations(enabled?'admin-numbered-registry':'disabled-numbered-registry');

@@ -6,6 +6,7 @@ export type DisplayCatalog={clubs:DisplayRecord[];categories:DisplayRecord[]};
 export type DisplayLabel={name:string;short:string};
 const key=(value:string)=>
  value.toLocaleUpperCase('es-AR').normalize('NFD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]/gu,'');
+export { key as displayCatalogKey };
 const abbreviations:Record<string,string>={
  PRIMERA:'1RA',SEGUNDA:'2DA',TERCERA:'3RA',TERCERAMAYOR:'3RA MY',TERCERAMENOR:'3RA MN',
  ESCUELA:'ESC',ESCUELAMAYOR:'ESC MY',ESCUELAMENOR:'ESC MN',
@@ -40,6 +41,7 @@ export function makeDisplayCatalog(data?:DisplayCatalog|null){
  const findCategory=index(data?.categories??[],competitionCategoryLabel);
  return {
   clubRows:data?.clubs??[],
+  categoryRows:data?.categories??[],
   club(value?:string|null):DisplayLabel{
     const raw=value?.trim()??'';
     const known=findClub(raw);

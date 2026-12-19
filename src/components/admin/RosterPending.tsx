@@ -39,7 +39,7 @@ export function RosterPending({records,refreshRoster}:{records:Profile[];refresh
    const terms=rosterNormalize(query).split(' ').filter(Boolean);
    if(!terms.length)return [];
    return records.filter(r=>r.kind===row.kind&&r.merged_into==null
-     &&terms.every(term=>rosterNormalize([r.name,r.club,r.category,String(r.number)].filter(Boolean).join(' ')).includes(term))).slice(0,12);
+     &&terms.every(term=>rosterNormalize([r.name,r.club,r.category,...(r.extra_categories??[]),String(r.number)].filter(Boolean).join(' ')).includes(term))).slice(0,12);
  },[records,row,query]);
  function begin(next:RosterPendingRow) {
    setRow(next);setSelected(null);setCreate(false);setName(next.imported_name);setQuery('');setRemember(false);setError('');setNotice('');
@@ -79,7 +79,7 @@ export function RosterPending({records,refreshRoster}:{records:Profile[];refresh
       <fieldset className="space-y-1"><legend className="sr-only">Fichas del padrón</legend>
        {options.map(p=><label key={p.number} className="flex min-h-10 items-center gap-2">
         <input type="radio" name="pending-roster-profile" checked={selected===p.number} disabled={busy} onChange={()=>setSelected(p.number)}/>
-        <span>{profileLabel(p)}{p.club?' · '+p.club:''}{p.category&&p.kind==='rider'?' · '+p.category:''}</span>
+        <span>{profileLabel(p)}{p.club?' · '+p.club:''}{p.kind==='rider'&&[p.category,...(p.extra_categories??[])].filter(Boolean).length>0?' · '+[p.category,...(p.extra_categories??[])].filter(Boolean).join(' / '):''}</span>
        </label>)}
       </fieldset>
       {selected!=null&&<p className="text-sm font-semibold">Ficha seleccionada: {records.find(p=>p.number===selected)?.name??'#'+selected}</p>}

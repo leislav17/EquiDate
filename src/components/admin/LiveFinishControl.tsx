@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 
-export function LiveFinishControl({ eventId, classId, toolbarButtonClass, onFinishedChange }: { eventId: string; classId: string; toolbarButtonClass?: string; onFinishedChange?: () => void }) {
+export function LiveFinishControl({ eventId, classId, toolbarButtonClass, refreshRevision, adjacentAction, onFinishedChange }: { eventId: string; classId: string; toolbarButtonClass?: string; refreshRevision?: number; adjacentAction?: React.ReactNode; onFinishedChange?: () => void }) {
   const [finishedAt, setFinishedAt] = useState<string | null | undefined>(undefined);
   const [started, setStarted] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -9,6 +9,7 @@ export function LiveFinishControl({ eventId, classId, toolbarButtonClass, onFini
   const read = async () => supabase.rpc('equidate_live_class_finished', { target_event: eventId, target_class: classId });
 
   useEffect(() => {
+    if(busy)return;
     let active = true;
     void read().then(({ data, error }) => {
       if (!active) return;
@@ -16,7 +17,7 @@ export function LiveFinishControl({ eventId, classId, toolbarButtonClass, onFini
       else { setStarted(data?.started === true); setFinishedAt(data?.finished_at ?? null); }
     });
     return () => { active = false; };
-  }, [eventId, classId]);
+  }, [eventId, classId, refreshRevision, busy]);
 
   const changeFinished = async () => {
     if (busy || finishedAt === undefined) return;
@@ -41,7 +42,7 @@ export function LiveFinishControl({ eventId, classId, toolbarButtonClass, onFini
   </button>;
   const alert = error && <p role="alert" className={toolbarButtonClass ? "order-last w-full text-sm text-red-700" : "w-full text-sm text-red-700"}>{error}</p>;
 
-  if (toolbarButtonClass) return <>{button}{status}{alert}</>;
+  if (toolbarButtonClass) return <>{adjacentAction ? <div className="inline-flex gap-2">{button}{adjacentAction}</div> : button}{status}{alert}</>;
   return <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 px-3 py-2">
     {status}{button}{alert}
   </div>;

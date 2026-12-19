@@ -82,31 +82,31 @@ export function useLiveChampionship(classId:string, revisionHint:string) {
     selectCategory({classId,key:category.key});
     setChange(null);
   };
-  const write=async(action:'save'|'publish'|'hide')=>{
+  const savePodium=async()=>{
     const selection=eligibleSelection(chosenCategory);
-    if(!cup.enabled||active?.busy||(action!=='hide'&&!chosenCategory)||(action==='publish'&&!podiumReady(selection)))return;
+    if(!cup.enabled||active?.busy||!chosenCategory||!podiumReady(selection))return;
     setChange({classId,busy:true,message:'',error:false});
     try{
       const {data,error}=await supabase.rpc('equidate_championship_final',{
-        target_class:classId,action,...(action==='hide'?{}:{selection,category_key:chosenCategory!.key}),
+        target_class:classId,action:'publish',selection,category_key:chosenCategory.key,
       });
       if(error||!data)throw new Error();
       if(currentClass.current!==classId)return;
       setSaved({classId,state:normalize(data)});
-      if(action!=='hide')setDraft(current=>{
+      setDraft(current=>{
         if(current?.classId!==classId)return current;
         const next={...current.selections};
-        delete next[chosenCategory!.key];
+        delete next[chosenCategory.key];
         return {classId,selections:next};
       });
-      setChange({classId,busy:false,message:action==='publish'?'Podio visible en OBS.':action==='hide'?'Podio oculto en OBS.':'Borrador guardado.',error:false});
+      setChange({classId,busy:false,message:'Podio guardado y visible en OBS.',error:false});
     }catch{
       if(currentClass.current===classId)setChange({classId,busy:false,message:'No se guardó el podio. Revisá los binomios seleccionados y volvé a intentar.',error:true});
     }
   };
   return {classId,enabled:cup.enabled,visible:cup.visible,publishedCategory:cup.published_category,
     categories:cup.categories,chosenCategory,chooseCategory:(key:string)=>selectCategory({classId,key}),
-    selectionFor,selection:eligibleSelection(chosenCategory),categoryForEntry,setPlace,write,
+    selectionFor,selection:eligibleSelection(chosenCategory),categoryForEntry,setPlace,savePodium,
     busy:active?.busy===true,message:active?.message??'',error:active?.error===true};
 }
 
@@ -164,7 +164,7 @@ export function ChampionshipPlateControls({championship,entryByKey,jumpOff=false
   const choices=(category?.entries??[]).flatMap(key=>{const row=entryByKey.get(key);return row?[row]:[];});
   return <section id="podio-campeonato" className="mt-4 space-y-3 rounded-xl border border-neutral-200 bg-white p-3" aria-label="Resultado del campeonato">
     <h3 className="font-bold text-[#123E59]">Resultado del campeonato</h3>
-    <p className="text-xs text-neutral-600">Elegí el binomio para cada puesto. {jumpOff&&'Podés elegir un binomio aunque no haya pasado al desempate.'} Esto no cambia los resultados de la prueba.</p>
+    <p className="text-xs text-neutral-600">Elegí el binomio para cada puesto. {jumpOff&&'Podés elegir un binomio aunque no haya pasado al desempate.'} Al guardar, el podio de esta categoría se muestra en OBS. No cambia los resultados de la prueba.</p>
     {championship.categories.length ? <label className="block max-w-sm text-sm font-semibold text-[#123E59]">Categoría para OBS
       <select className="mt-1 block min-h-10 w-full rounded-lg border border-neutral-300 bg-white px-2"
         value={championship.chosenCategory?.key??''} disabled={championship.busy}
@@ -186,12 +186,10 @@ export function ChampionshipPlateControls({championship,entryByKey,jumpOff=false
         catch{window.prompt('Copiá este enlace para OBS',url);}
       }}>{copy?'Enlace copiado':'Copiar enlace para OBS'}</button>
       <a className={linkButton} href={href+'?vista'} target="_blank" rel="noreferrer">Ver placa</a>
-      <button type="button" disabled={championship.busy||!championship.chosenCategory} className={linkButton} onClick={()=>void championship.write('save')}>Guardar borrador</button>
       <button type="button" disabled={championship.busy||!podiumReady(championship.selection)} className="min-h-10 rounded-lg bg-[#A61E4D] px-3 text-sm font-bold text-white disabled:opacity-50"
-        onClick={()=>void championship.write('publish')}>{championship.visible?'Actualizar placa en OBS':'Mostrar en OBS'}</button>
-      {championship.visible&&<button type="button" disabled={championship.busy} className={linkButton} onClick={()=>void championship.write('hide')}>Ocultar de OBS</button>}
+        onClick={()=>void championship.savePodium()}>{championship.busy?'Guardando…':'Guardar'}</button>
     </div>
-    <p className="text-xs text-neutral-600">Fuente de navegador: 1920 × 1080 px. {championship.visible?`En OBS: ${championship.publishedCategory??'podio publicado'}.`:'La placa está oculta.'}</p>
+    <p className="text-xs text-neutral-600">Fuente de navegador: 1920 × 1080 px. {championship.visible?`En OBS: ${championship.publishedCategory??'podio publicado'}.`:'Todavía no hay un podio publicado.'}</p>
     {championship.message&&<p role={championship.error?'alert':'status'} className={championship.error?'text-sm text-red-700':'text-sm text-green-700'}>{championship.message}</p>}
   </section>;
 }

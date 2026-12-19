@@ -175,8 +175,8 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
       <button type="button" onClick={()=>{setDemoTrack('active');setDemo(null);}}>Volver al vivo</button>
     </>}
   </div>;
-  const label=shown.status==='visible'?obsEntryLabels(opts,shown.name,shown.category):null;
-  const categoryText=label?compactCategoryList(label.categories,catalogLabels):'';
+  const label=shown.status==='visible'?obsEntryLabels(opts,shown.name,shown.category,value=>compactCategoryList(value,catalogLabels)):null;
+  const categoryText=label?.categories??'';
   const pair=shown.status==='visible'?shown.pair:null;
   const notice=shown.status==='visible'?liveTrackStateLabel(shown.trackState??'active'):'';
   return <main className={preview?'obs-entry-preview':'obs-entry-source'}>

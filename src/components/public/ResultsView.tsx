@@ -14,7 +14,7 @@ import { DressageResultRows } from './DressageResultRows';
 import { SponsorSection } from './SponsorSection';
 import { resultPlaqueData, type ResultPlaque, type ResultPlaqueContext } from '../../utils/resultPlaque';
 
-function PlaqueDownload({ plaque }: { plaque: ResultPlaque }) {
+export function PlaqueDownload({ plaque, standalone=false }: { plaque: ResultPlaque; standalone?:boolean }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   async function download() {
@@ -33,7 +33,7 @@ function PlaqueDownload({ plaque }: { plaque: ResultPlaque }) {
   return <>
     <button type="button" aria-label={`Descargar placa PNG de ${plaque.rider} y ${plaque.horse}`} title="Descargar placa PNG"
       aria-busy={busy} disabled={busy} onClick={() => void download()}
-      className="absolute -right-2.5 -top-3.5 inline-flex h-11 w-11 items-center justify-center rounded-md text-neutral-500 hover:text-[#123E59] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[#123E59] disabled:opacity-50">
+      className={`${standalone ? '' : 'absolute -right-2.5 -top-3.5'} inline-flex h-11 w-11 items-center justify-center rounded-md text-neutral-500 hover:text-[#123E59] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[#123E59] disabled:opacity-50`}>
       <Download size={13} aria-hidden="true" />
     </button>
     {failed && <p role="alert" className="text-xs font-medium text-[#A61E4D]">No se pudo descargar. Probá de nuevo.</p>}

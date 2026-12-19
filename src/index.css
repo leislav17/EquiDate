@@ -40,6 +40,11 @@
       padding-right: 2rem;
     }
   }
+  @media (min-width: 1280px) and (hover: hover) and (pointer: fine) {
+    .equidate-container.equidate-live-workspace {
+      max-width: none;
+    }
+  }
 }
 
 /* Custom utility for hiding scrollbar while keeping scroll functionality */

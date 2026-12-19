@@ -6,7 +6,7 @@ import { PublicListZoom } from './PublicListZoom';
 import { liveViewReader } from '../../lib/liveViewRevision';
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Award } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import { publicReadClient, supabase } from '../../lib/supabase';
 import { useEquestrian } from '../../context/EquestrianContext';
 import type { StartEntry } from '../../utils/startLists';
 import { combinedLiveKeys, orderLiveEntries } from '../../utils/liveOrder';
@@ -34,31 +34,31 @@ type Snapshot = {
 };
 type State = { status: 'loading' | 'closed' | 'official' | 'error' } | { status: 'live'; snapshot: Snapshot };
 
-async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecond: boolean, doubleRound: boolean): Promise<State> {
+async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecond: boolean, doubleRound: boolean, client: typeof supabase): Promise<State> {
   const [snap, official, pdf] = await Promise.all([
-    supabase.from('live_start_snapshots').select('version_id,entries,finished_at').eq('class_id',classId).abortSignal(signal).maybeSingle(),
-    supabase.from('result_lists').select('version_id').eq('class_id',classId).abortSignal(signal).maybeSingle(),
-    supabase.from('documents').select('id').eq('class_id',classId).eq('type','RESULT').limit(1).abortSignal(signal),
+    client.from('live_start_snapshots').select('version_id,entries,finished_at').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+    client.from('result_lists').select('version_id').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+    client.from('documents').select('id').eq('class_id',classId).eq('type','RESULT').limit(1).abortSignal(signal),
   ]);
   if (snap.error || official.error || pdf.error) return { status: 'error' };
   if (official.data || pdf.data?.length) return { status: 'official' };
   if (!snap.data) return { status: 'closed' };
   const id = snap.data.version_id;
   const [marks, tracking, manual, manualTracking, qualifiers, limit, outcomes, maintenance, order, qualificationLimits, secondOrder] = await Promise.all([
-    id ? supabase.from('provisional_live_results').select('position,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal) : {data:[],error:null},
-    id ? supabase.from('live_tracking').select('current_position,no_shows,live_order').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal).maybeSingle() : {data:null,error:null},
-    supabase.from('manual_live_entries').select('id,rider,horse,category,club,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).order('created_at').abortSignal(signal),
-    supabase.from('manual_live_tracking').select('current_manual_id,no_shows').eq('class_id',classId).abortSignal(signal).maybeSingle(),
-    supabase.from('live_second_round_qualifiers').select('entry_key').eq('class_id',classId).abortSignal(signal),
-    supabase.from('live_time_limits').select('settings').eq('class_id',classId).abortSignal(signal).maybeSingle(),
-    supabase.from('live_result_outcomes').select('entry_key,part,status,known_faults,recorded_order').eq('class_id',classId).abortSignal(signal),
-    supabase.from('live_track_maintenance').select('mode').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+    id ? client.from('provisional_live_results').select('position,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal) : {data:[],error:null},
+    id ? client.from('live_tracking').select('current_position,no_shows,live_order').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal).maybeSingle() : {data:null,error:null},
+    client.from('manual_live_entries').select('id,rider,horse,category,club,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).order('created_at').abortSignal(signal),
+    client.from('manual_live_tracking').select('current_manual_id,no_shows').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+    client.from('live_second_round_qualifiers').select('entry_key').eq('class_id',classId).abortSignal(signal),
+    client.from('live_time_limits').select('settings').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+    client.from('live_result_outcomes').select('entry_key,part,status,known_faults,recorded_order').eq('class_id',classId).abortSignal(signal),
+    client.from('live_track_maintenance').select('mode').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     qualifiedSecond ? id
-      ? supabase.from('live_combined_order').select('entries').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal).maybeSingle()
-      : supabase.from('live_manual_only_order').select('entries').eq('class_id',classId).abortSignal(signal).maybeSingle()
+      ? client.from('live_combined_order').select('entries').eq('class_id',classId).eq('start_version_id',id).abortSignal(signal).maybeSingle()
+      : client.from('live_manual_only_order').select('entries').eq('class_id',classId).abortSignal(signal).maybeSingle()
       : {data:null,error:null},
-    supabase.from('live_qualification_limits').select('limits').eq('class_id',classId).abortSignal(signal).maybeSingle(),
-    doubleRound ? supabase.from('live_double_round_order').select('entries').eq('class_id',classId).abortSignal(signal).maybeSingle() : {data:null,error:null},
+    client.from('live_qualification_limits').select('limits').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+    doubleRound ? client.from('live_double_round_order').select('entries').eq('class_id',classId).abortSignal(signal).maybeSingle() : {data:null,error:null},
   ]);
   if ([marks,tracking,manual,manualTracking,qualifiers,limit,outcomes,maintenance,order,qualificationLimits,secondOrder].some(value=>value.error)) return { status: 'error' };
   const byPosition = new Map((marks.data ?? []).map(mark => [mark.position,mark]));
@@ -172,7 +172,7 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly, showTot
   </div>;
 }
 
-export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?:()=>void;hideBack?:boolean;onOpenClassView?:OpenClassView}> = ({classId,embedded=false,onBack,hideBack=false,onOpenClassView}) => {
+export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;operatorPreview?:boolean;onBack?:()=>void;hideBack?:boolean;onOpenClassView?:OpenClassView}> = ({classId,embedded=false,operatorPreview=false,onBack,hideBack=false,onOpenClassView}) => {
   const {classes,events,documents,resultHeads,resultVersions,refreshData,setSelectedEventId}=useEquestrian();
   const entry=classes.find(c=>c.id===classId);
   const event = events.find(item => item.id === entry?.eventId);
@@ -183,7 +183,8 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
 
   useEffect(() => {
     let active = true;
-    const readChanged = liveViewReader<State>(classId, value => value.status !== 'error');
+    const client = operatorPreview ? publicReadClient() : supabase;
+    const readChanged = liveViewReader<State>(classId, value => value.status !== 'error', client);
     let controller: AbortController | undefined;
     let next: ReturnType<typeof setTimeout> | undefined;
     setState({status: 'loading'});
@@ -203,7 +204,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
         setState(previous => previous.status === 'live' ? previous : {status: 'error'});
       };
       try {
-        const update = await readChanged(request.signal, () => readSnapshot(classId, request.signal, qualifiedSecond, doubleRound));
+        const update = await readChanged(request.signal, () => readSnapshot(classId, request.signal, qualifiedSecond, doubleRound, client));
         if (active && update) {
           if (update.status === 'error') onError();
           else {
@@ -236,7 +237,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
       window.removeEventListener('pageshow', resume);
       window.removeEventListener(PUBLIC_REFRESH_EVENT, resume);
     };
-  }, [classId, qualifiedSecond, doubleRound]);
+  }, [classId, qualifiedSecond, doubleRound, operatorPreview]);
 
   const officialInCatalog = !!publishedResults(classId, resultHeads, resultVersions)
     || documents.some(doc => doc.classId === classId && doc.type === 'RESULT');
@@ -245,8 +246,8 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
     if (needsOfficialRefresh) void refreshData();
   }, [needsOfficialRefresh, refreshData]);
 
-  const showOfficial = officialInCatalog || (!embedded && state.status === 'official');
-  const awaitingOfficial = embedded && !officialInCatalog && state.status === 'official';
+  const showOfficial = (!operatorPreview && officialInCatalog) || ((!embedded || operatorPreview) && state.status === 'official');
+  const awaitingOfficial = embedded && !operatorPreview && !officialInCatalog && state.status === 'official';
   const snap=state.status==='live' && !showOfficial ? state.snapshot : null;
   const results=snap ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits,{rankDoubleRound:true,doubleRoundOrder:snap.doubleRoundOrder}) : null;
   const secondOutcomes = new Set(snap?.outcomes.filter(row => row.part === 2).map(row => row.entry_key));
@@ -284,7 +285,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;onBack?
             + new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(seconds) + ' s'
           ).join(' · ')}
         </p>}
-        {(snap || showOfficial) && <div className="mt-5 flex flex-wrap items-center gap-2">
+        {!operatorPreview && (snap || showOfficial) && <div className="mt-5 flex flex-wrap items-center gap-2">
           <ClassViewSelector classId={classId} current="live-results"
             live={showOfficial ? 'official' : snap?.finishedAt ? 'finished' : 'live'} onOpen={onOpenClassView} />
           {snap && <ClassShareButton view="live-results" classId={classId} event={event} />}

@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { isSupabaseConfigured } from '../../lib/supabase';
-import { Lock, ArrowLeft, AlertCircle, Info } from 'lucide-react';
+import { Lock, ArrowLeft, AlertCircle, Info, Eye, EyeOff } from 'lucide-react';
 
 export const AdminLogin: React.FC = () => {
   const { loginAdmin, setActiveView } = useEquestrian();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -21,6 +22,7 @@ export const AdminLogin: React.FC = () => {
       return;
     }
 
+    setShowPassword(false);
     setLoading(true);
     const result = await loginAdmin(email.trim(), password);
     setLoading(false);
@@ -95,18 +97,29 @@ export const AdminLogin: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
+              <label htmlFor="admin-login-password" className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
                 Contraseña
               </label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full h-11 px-3.5 rounded-xl border border-neutral-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#123E59] focus:border-transparent transition-all bg-white"
-                autoComplete="current-password"
-              />
+              <div className="relative">
+                <input
+                  id="admin-login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full h-11 pl-3.5 pr-12 rounded-xl border border-neutral-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#123E59] focus:border-transparent transition-all bg-white [&::-ms-reveal]:hidden"
+                  autoComplete="current-password"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                />
+                <button type="button" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  aria-controls="admin-login-password"
+                  onClick={() => setShowPassword(value => !value)}
+                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-[#123E59] hover:bg-blue-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#123E59]">
+                  {showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
+                </button>
+              </div>
             </div>
 
             <button

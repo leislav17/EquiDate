@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { utils,write } from 'xlsx';
 import { liveEntryImportTemplate,occupiedLiveImportLabels,readLiveImport,validateLiveImport } from '../src/utils/liveEntryImport.ts';
 
@@ -40,4 +41,12 @@ test('rejects unexpected payloads, instead of silently truncating',async()=>{
   await assert.rejects(readLiveImport(huge),/300/);
   await assert.rejects(readLiveImport(new File(['x'],'entradas.xls')),/contenido/);
   await assert.rejects(readLiveImport(spreadsheet('xlsx',[headings,[1,{t:'n',v:5,f:'2+3'},'B','C']])),/fórmulas/);
+});
+
+test('the downloadable CSV is the same template accepted by the importer',async()=>{
+  const csv=readFileSync('public/plantilla-binomios-equidate.csv','utf8');
+  assert.equal(csv,liveEntryImportTemplate);
+  const rows=await readLiveImport(new File([csv+'6;Ana Pérez;Luz;AMT;\r\n'],'plantilla-binomios-equidate.csv'));
+  assert.equal(rows[0].entry_label,'6');
+  assert.equal(rows[0].rider,'Ana Pérez');
 });

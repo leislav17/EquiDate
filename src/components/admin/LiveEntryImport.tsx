@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useCompetitionLabels } from '../CompetitionLabels';
-import { liveEntryImportTemplate, occupiedLiveImportLabels, readLiveImport, type LiveImportRow } from '../../utils/liveEntryImport';
+import { occupiedLiveImportLabels, readLiveImport, type LiveImportRow } from '../../utils/liveEntryImport';
 
 export function LiveEntryImport({eventId,classId,versionId,existing,disabled,onImported,onCancel}:{
   eventId:string; classId:string; versionId:string; existing:(string|number|null|undefined)[];
@@ -21,7 +21,7 @@ export function LiveEntryImport({eventId,classId,versionId,existing,disabled,onI
     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-bold text-[#123E59]">Importar binomios al vivo</h3>
       <a download="plantilla-binomios-equidate.csv" className="inline-flex items-center gap-1 font-bold text-[#123E59] underline"
-        href={'data:text/csv;charset=utf-8,'+encodeURIComponent(liveEntryImportTemplate)}><Download size={16} aria-hidden="true"/>Descargar plantilla</a>
+        href={import.meta.env.BASE_URL+'plantilla-binomios-equidate.csv'}><Download size={16} aria-hidden="true"/>Descargar plantilla</a>
     </div>
     <p className="mb-3 text-neutral-600">CSV, XLS o XLSX. El club es opcional. Solo se agrega al listado del vivo; el orden de ingreso publicado no cambia.</p>
     <label className="block font-semibold">Archivo de binomios

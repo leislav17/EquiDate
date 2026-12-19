@@ -1,3 +1,4 @@
+import { ChampionshipResultsSection } from './ChampionshipResultsSection';
 import React, { useMemo } from 'react';
 import { useEquestrian } from '../../context/EquestrianContext';
 import {
@@ -320,6 +321,8 @@ export const CompetitionDetail: React.FC = () => {
             );
           })}
         </div>
+
+        <ChampionshipResultsSection key={event.id} eventId={event.id} />
 
         <SponsorSection
           slot="event_detail"

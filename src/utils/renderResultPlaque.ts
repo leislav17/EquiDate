@@ -57,6 +57,18 @@ export async function renderResultPlaque(data: ResultPlaque): Promise<Blob> {
   ctx.drawImage(wordmark, 153, 1806, 4787, 1596, logoX + symbolWidth + gap * 2 + 4, (132 - wordHeight) / 2, wordWidth, wordHeight);
   ctx.textBaseline = 'middle';
   text(data.eventName, 56, 181, 1328, '750', 52, navy);
+  if(data.championship){
+    ctx.fillStyle=burgundy;
+    ctx.beginPath();
+    ctx.roundRect(56,241,476,216,24);
+    ctx.fill();
+    ctx.textAlign='center';
+    text(data.rank,294,328,430,'800',74,'#FFFFFF');
+    text('CAMPEONATO',294,401,410,'750',35,'#FFFFFF');
+    ctx.textAlign='left';
+    text(data.rider,575,316,809,'800',59,navy);
+    text(data.horse,575,392,809,'italic 750',51,'#50565D');
+  }else{
   text(data.classLabel, 56, 241, 1328, '600', 42, navy);
   text(data.category, 56, 295, 1328, '750', 38, navy);
   ctx.fillStyle = burgundy;
@@ -68,6 +80,7 @@ export async function renderResultPlaque(data: ResultPlaque): Promise<Blob> {
   ctx.textAlign = 'left';
   text(data.rider, 213, 376, 1171, '800', 59, navy);
   text(data.horse, 213, 439, 1171, 'italic 750', 51, '#50565D');
+  }
   ctx.restore();
   return new Promise((resolve, reject) => {
     canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('No se pudo exportar el PNG.')), 'image/png');

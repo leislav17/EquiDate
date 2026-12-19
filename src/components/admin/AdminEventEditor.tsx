@@ -5,6 +5,7 @@ import { formatDateRange } from '../../utils/dateUtils';
 import { GeneralInfoSection } from './sections/GeneralInfoSection';
 import { ScheduleSection } from './sections/ScheduleSection';
 import { ExternalLiveResults } from './ExternalLiveResults';
+import { ChampionshipResultsAdmin } from './ChampionshipResultsAdmin';
 import { DocumentWorkspace } from './DocumentWorkspace';
 import { TransmissionSection } from './sections/TransmissionSection';
 import { ImportantInfoSection } from './sections/ImportantInfoSection';
@@ -23,7 +24,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-export type AdminTab = 'general' | 'schedule' | 'documents' | 'transmission' | 'live' | 'info' | 'sponsors';
+export type AdminTab = 'general' | 'schedule' | 'documents' | 'transmission' | 'live' | 'info' | 'sponsors' | 'championships';
 
 interface AdminEventEditorProps {
   eventId: string | 'new';
@@ -55,7 +56,7 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
       if (eventId === 'new') return 'general';
       const legacy = params.get('tab');
       const tabParam = (legacy === 'start-lists' || legacy === 'results' ? 'documents' : legacy) as AdminTab | null;
-      if (tabParam && ['general', 'schedule', 'documents', 'transmission', 'live', 'info', 'sponsors'].includes(tabParam)) {
+      if (tabParam && ['general', 'schedule', 'documents', 'transmission', 'live', 'info', 'sponsors', 'championships'].includes(tabParam)) {
         return tabParam;
       }
     }
@@ -153,14 +154,14 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
 
   const isPublished = event?.status === 'published';
   const supportsLive = !!event && (!event.discipline || event.discipline === 'jumping');
-  const visibleTab = activeTab === 'live' && !supportsLive ? null : activeTab;
+  const visibleTab = (activeTab === 'live' || activeTab === 'championships') && !supportsLive ? null : activeTab;
 
   const sections: Array<{ id: AdminTab; label: string; icon: LucideIcon }> = [
     { id: 'general', label: 'Información general', icon: Settings },
     { id: 'info', label: 'Información importante', icon: Info },
     { id: 'schedule', label: 'Jornadas y pruebas', icon: CalendarDays },
     { id: 'documents', label: 'Documentos', icon: FileText },
-    ...(supportsLive ? [{ id: 'live', label: 'Resultados en vivo', icon: Trophy } as const] : []),
+    ...(supportsLive ? [{ id: 'live', label: 'Resultados en vivo', icon: Trophy } as const, { id: 'championships', label: 'Campeonatos', icon: Award } as const] : []),
     { id: 'transmission', label: 'Transmisión', icon: Radio },
     { id: 'sponsors', label: 'Sponsors', icon: Award },
   ];
@@ -292,6 +293,10 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
 
           {activeTab === 'documents' && event && (
             <DocumentWorkspace key={event.id} event={event} onDirtyChange={setIsDirty} onBusyChange={setIsWorking} />
+          )}
+
+          {visibleTab === 'championships' && event && (
+            <ChampionshipResultsAdmin key={event.id} eventId={event.id} onDirtyChange={setIsDirty} onBusyChange={setIsWorking} />
           )}
 
           {visibleTab === 'live' && event && (

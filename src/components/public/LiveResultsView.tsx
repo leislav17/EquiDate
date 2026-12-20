@@ -195,7 +195,6 @@ function ChampionshipStandings({ rows, activeKeys, round=1, sponsors }: {
   const cell='border-b border-neutral-200 px-1 py-3 text-center text-xs sm:text-sm whitespace-nowrap';
   return <section className="rounded-xl border border-neutral-200 px-3 py-4 sm:px-5">
     <h2 className="font-display text-lg font-extrabold text-[#123E59]">Clasificación provisoria del campeonato</h2>
-    <p className="mt-1 text-xs text-neutral-600">P16 + R1 y R2 de P27 + R1 y R2 de P41. Los recorridos pendientes aún no suman. El menor total determina el puesto.</p>
     <div className="mt-3 inline-flex max-w-full flex-wrap rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
       <button type="button" aria-pressed={!rankOrder} onClick={()=>setRankOrder(false)} className={`px-3 py-2 rounded-md text-xs font-bold ${!rankOrder?'bg-[#123E59] text-white':'text-[#123E59]'}`}>Orden de ingreso R{round}</button>
       <button type="button" aria-pressed={rankOrder} onClick={()=>setRankOrder(true)} className={`px-3 py-2 rounded-md text-xs font-bold ${rankOrder?'bg-[#123E59] text-white':'text-[#123E59]'}`}>Clasificación</button>

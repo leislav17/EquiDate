@@ -31,3 +31,17 @@
     Content-Type = "text/csv; charset=utf-8"
     Content-Disposition = "attachment; filename=plantilla-binomios-equidate.csv"
     Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/matias-albarracin"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow, noarchive"
+    Referrer-Policy = "no-referrer"
+    Cache-Control = "private, no-store"
+
+[[headers]]
+  for = "/matias-albarracin/"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow, noarchive"
+    Referrer-Policy = "no-referrer"
+    Cache-Control = "private, no-store"

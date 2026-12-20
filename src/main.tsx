@@ -1,3 +1,5 @@
+import { PrivateRiderProfile } from './components/public/PrivateRiderProfile';
+import { isPrivateRiderPath } from './utils/privateRiderProfile';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
@@ -16,7 +18,13 @@ const startOrder = path.startsWith(OBS_START_PATH);
 const fullResults = path.startsWith(OBS_FULL_RESULTS_PATH);
 const entryOverlay = path.startsWith(OBS_ENTRY_PATH);
 const championship = path.startsWith(OBS_CHAMPIONSHIP_PATH);
-if (championship || entryOverlay || startOrder || fullResults || path.startsWith(OBS_PATH)) {
+if (isPrivateRiderPath(path)) {
+  document.title = 'EquiDate | Perfil privado';
+  for (const [name,content] of [['robots','noindex, nofollow, noarchive'],['referrer','no-referrer']]) {
+    const meta=document.createElement('meta');meta.name=name;meta.content=content;document.head.append(meta);
+  }
+  root.render(<PrivateRiderProfile/>);
+} else if (championship || entryOverlay || startOrder || fullResults || path.startsWith(OBS_PATH)) {
   document.title = 'EquiDate | Marcador para OBS';
   document.body.style.overflow = 'hidden';
   document.body.style.backgroundColor = 'transparent';

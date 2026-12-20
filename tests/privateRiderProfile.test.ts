@@ -1,0 +1,35 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { filterPrivateResults, groupPrivateUpcoming, isPrivateRiderPath, privateRiderDate, privateRiderRank, privateRiderStartList, privateRiderTime } from '../src/utils/privateRiderProfile.ts';
+
+test('private route matches only its exact path, with optional trailing slash', () => {
+ assert.equal(isPrivateRiderPath('/matias-albarracin'),true);
+ assert.equal(isPrivateRiderPath('/matias-albarracin/'),true);
+ assert.equal(isPrivateRiderPath('/matias-albarracin/fotos'),false);
+ assert.equal(isPrivateRiderPath('/matias-albarracin-jr'),false);
+});
+
+const base = { date:'2026-12-19', event:'Concurso prueba', arena:'Césped', class_name:'1,40 m', class_number:'04', horse:'Caballo de prueba' };
+test('groups upcoming binomios only when date, contest, arena and class agree', () => {
+ const a = {...base, entry_number:'1'};
+ const b = {...base, entry_number:'3', horse:'Otro caballo'};
+ const c = {...base, entry_number:'5', arena:'Arena'};
+ const d = {...base, entry_number:'6', class_number:'05'};
+ assert.deepEqual(groupPrivateUpcoming([a,b,c,d]),[[a,b],[c],[d]]);
+});
+test('filters by horse and year without altering official results or converting statuses', () => {
+ const first = {...base,rank:'1'};
+ const second = {...base,rank:'RET',date:'2025-12-19'};
+ const other = {...base,rank:'2',horse:'Otro caballo'};
+ assert.deepEqual(filterPrivateResults([first,second,other],base.horse,'2026'),[first]);
+ assert.equal(privateRiderDate(base.date),'19/12/2026');
+ assert.equal(privateRiderRank(first.rank),'1°');
+ assert.equal(privateRiderRank(second.rank),'RET');
+});
+test('labels times and only links to same-origin start list paths', () => {
+ assert.equal(privateRiderTime('12:40:00','estimated'),'12:40 aprox.');
+ assert.equal(privateRiderTime('16:50','official'),'16:50 oficial');
+ assert.equal(privateRiderTime('25:00','official'),'');
+ assert.equal(privateRiderStartList('//example.com'),undefined);
+ assert.equal(privateRiderStartList('/nacionales-cha/start-list/5603aa45-16c3-41ea-a123-ed37df870c30'),'/nacionales-cha/start-list/5603aa45-16c3-41ea-a123-ed37df870c30');
+});

@@ -71,7 +71,7 @@ export function ClassViewSelector({ classId, current, live, onOpen }: {
   const choices: [ClassView, string][] = [];
   if (hasOrder) choices.push(['start-list', 'Orden de ingreso']);
   if (official || availability === 'live' || availability === 'finished') choices.push([resultView, official ? 'Resultados' : availability === 'finished' ? 'Resultados provisorios' : 'En vivo']);
-  if (hasChampionship) choices.push(['championship-live-results', 'Resultados campeonato en vivo']);
+  if (hasChampionship) choices.push(['championship-live-results', 'Campeonato']);
   const selected = current === 'live-results' && official ? undefined : current;
   return <nav aria-label="Vista de la prueba" className="inline-flex flex-wrap max-w-full rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
     {choices.map(([view, label]) => <a

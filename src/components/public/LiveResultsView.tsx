@@ -188,9 +188,9 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly, showTot
 const championshipNumber = (value: number) => value.toFixed(2).replace('.', ',');
 const championshipOutcome = (status: LiveScore['status'], faults: number | null) =>
   status === 'eliminated' ? 'E' : status ? liveStatusLabels[status] : faults ?? '–';
-function ChampionshipStandings({ rows, activeKeys, round=1, sponsors }: {
+function ChampionshipStandings({ rows, activeKeys, round=1, sponsors, startListKeys=false }: {
   rows: ReturnType<typeof accumulatedChampionship>; activeKeys: readonly string[];
-  round?: 1 | 2; sponsors?: BinomialSponsorRows;
+  round?: 1 | 2; sponsors?: BinomialSponsorRows; startListKeys?: boolean;
 }) {
   const ordered=championshipEntryOrder(rows,activeKeys,true);
   const cell='border-b border-neutral-200 px-1 py-3 text-center text-xs sm:text-sm whitespace-nowrap';
@@ -217,7 +217,7 @@ function ChampionshipStandings({ rows, activeKeys, round=1, sponsors }: {
         <tbody>{ordered.map(row=><tr key={row.key}>
           <td className={cell+' font-bold text-[#A61E4D]'}>{row.rank != null ? row.rank+'°' : '–'}</td>
           <td className="border-b border-neutral-200 px-2 py-3 text-xs leading-snug uppercase sm:text-sm">
-            <BinomialWithSponsors logos={sponsors?.get(row.key)}>
+            <BinomialWithSponsors logos={sponsors?.get(startListKeys ? row.key.replace(/^p:/, '') : row.key)}>
               <span className="block font-bold text-[#123E59]">{row.rider}</span>
               <span className="block mt-1 font-bold italic text-neutral-600">{row.horse}</span>
             </BinomialWithSponsors>
@@ -315,7 +315,13 @@ export const LiveResultsView: React.FC<{classId:string;championshipOnly?:boolean
   const awaitingOfficial = embedded && !operatorPreview && !officialInCatalog && state.status === 'official';
   const snap=state.status==='live' && state.snapshot.classId===classId && !showOfficial ? state.snapshot : null;
   const sponsorIdentity = useMemo(() => liveSponsorIdentity(snap?.entries ?? []), [snap?.entries]);
-  const sponsors = useBinomialSponsors(classId, 'live', !!snap?.entries.length, snap?.version ?? null, sponsorIdentity);
+  // Until the live load opens, the championship standings use the published start list.
+  // Read sponsor associations from that same version, without adding another RPC.
+  const championshipStartList = championshipSelected && state.status === 'closed' && !showOfficial
+    ? publishedStartList(classId,startHeads,startVersions) : undefined;
+  const sponsors = useBinomialSponsors(classId, championshipStartList ? 'start' : 'live',
+    !!(championshipStartList?.entries.length || snap?.entries.length),
+    championshipStartList?.id ?? snap?.version ?? null, sponsorIdentity);
   const results=snap ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits,{rankDoubleRound:true,doubleRoundOrder:snap.doubleRoundOrder}) : null;
   const secondOutcomes = new Set(snap?.outcomes.filter(row => row.part === 2).map(row => row.entry_key));
   const showSecond = !!results?.twoPhases && (doubleRound ? results.secondRoundStarted : !qualifiedSecond || !!snap?.entries.some(row =>
@@ -406,8 +412,9 @@ export const LiveResultsView: React.FC<{classId:string;championshipOnly?:boolean
         </div></PublicListZoom> : championshipSelected && state.status==='closed' && !showOfficial ? <PublicListZoom><div className="mt-4">
           <p className="mb-3 text-sm text-neutral-600">Todavía no comenzó la última prueba; se muestran los acumulados anteriores.</p>
           <ChampionshipStandings rows={accumulatedChampionship(chaFinalBaseline,
-            (publishedStartList(classId,startHeads,startVersions)?.entries ?? []).map(row=>({...row,key:'p:'+row.position})),
-            ()=>({faults:null,seconds:null}))} activeKeys={(publishedStartList(classId,startHeads,startVersions)?.entries ?? []).map(row=>'p:'+row.position)}/>
+            (championshipStartList?.entries ?? []).map(row=>({...row,key:'p:'+row.position})),
+            ()=>({faults:null,seconds:null}))} activeKeys={(championshipStartList?.entries ?? []).map(row=>'p:'+row.position)}
+            sponsors={sponsors} startListKeys/>
         </div></PublicListZoom> : <p className="py-6 text-sm text-neutral-600" role={state.status==='error'?'alert':'status'}>{
           showOfficial?'Ya se publicaron los resultados oficiales.':awaitingOfficial?'Cargando resultados oficiales…':state.status==='loading'?'Consultando resultados…':
           state.status==='error'?'No se pudieron consultar las marcas. Reintentando…':'Los resultados en vivo no están disponibles para esta prueba.'

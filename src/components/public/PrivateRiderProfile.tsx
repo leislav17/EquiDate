@@ -145,7 +145,7 @@ export function PrivateRiderProfile() {
                   <th scope="col" className="w-[30%] px-1 py-2 sm:px-2">Faltas y tiempo</th>
                 </tr></thead>
                 <tbody className="divide-y divide-neutral-200">{rows.map((r,i)=>{const marks=privateRiderMarks(r); return <tr className="align-top" key={i}>
-                  <td className="[overflow-wrap:anywhere] px-1 py-2 tabular-nums sm:px-2">{privateRiderDate(r.date)}</td>
+                  <td className="whitespace-nowrap px-1 py-2 tabular-nums sm:px-2">{privateRiderDate(r.date)}</td>
                   <td className="[overflow-wrap:anywhere] px-1 py-2 font-semibold sm:px-2">{r.horse}</td>
                   <td className="[overflow-wrap:anywhere] px-1 py-2 sm:px-2">{r.class_name}<span className="block text-neutral-500">{r.event}</span></td>
                   <td className="break-words px-0.5 py-2 text-center font-bold text-[#A61E4D]">{privateRiderRank(r.rank)}</td>

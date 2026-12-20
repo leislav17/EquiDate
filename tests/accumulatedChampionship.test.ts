@@ -80,3 +80,16 @@ test('Equal total cannot tie across the R2 qualification cut',()=>{
   const rows=accumulatedChampionship(baseline,entries,()=>({faults:0,seconds:60}),['b']);
   assert.deepEqual(rows.map(r=>[r.key,r.rank]),[['b',1],['a',2]]);
 });
+
+
+test('Terminal outcome remains associated with the round in which it occurred',()=>{
+  const entries=empty();
+  const rows=accumulatedChampionship(chaFinalBaseline,entries,(entry,part)=>{
+    if(entry.key==='p:1'&&part===1) return {faults:null,seconds:null,status:'eliminated'};
+    if(entry.key==='p:2'&&part===2) return {faults:null,seconds:null,status:'retired'};
+    return {faults:0,seconds:60};
+  });
+  const a=rows.find(r=>r.key==='p:1')!,b=rows.find(r=>r.key==='p:2')!;
+  assert.deepEqual([a.r1,a.r1Status,a.r2Status],[null,'eliminated',undefined]);
+  assert.deepEqual([b.r1,b.r1Status,b.r2Status],[0,undefined,'retired']);
+});

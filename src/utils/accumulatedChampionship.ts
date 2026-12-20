@@ -41,14 +41,15 @@ export function accumulatedChampionship(baseline: readonly Baseline[], entries: 
     const entry = matchesForPair.length === 1 ? matchesForPair[0] : undefined;
     const first = entry && scoreFor(entry,1), second = entry && scoreFor(entry,2);
     const r1 = usableFaults(first), r2 = usableFaults(second);
-    const terminal = entry?.absent ? 'no_show' : isTerminalLiveStatus(first?.status) ? first?.status :
-      isTerminalLiveStatus(second?.status) ? second?.status : undefined;
+    const r1Status = entry?.absent ? 'no_show' : isTerminalLiveStatus(first?.status) ? first?.status : undefined;
+    const r2Status = isTerminalLiveStatus(second?.status) ? second?.status : undefined;
+    const terminal = r1Status ?? r2Status;
     const priorCents = base.p16 != null && base.p27r1 != null && base.p27r2 != null
       ? cents(base.p16)+cents(base.p27r1)+cents(base.p27r2) : cents(base.prior);
     const total = priorCents + cents(r1 ?? 0) + cents(r2 ?? 0);
     return { ...base, key: entry?.key ?? 'base:'+index, rider: entry?.rider ?? base.rider,
       horse: entry?.horse ?? base.horse, linked: !!entry, terminal,
-      r1, r2, total, rank: undefined as number | undefined,
+      r1, r2, r1Status, r2Status, total, rank: undefined as number | undefined,
       noSecondRound: !!entry && !!finalists && !finalists.has(entry.key) && !terminal,
       pending: !entry || first?.seconds == null || second?.seconds == null || first?.status === 'pending' || second?.status === 'pending' };
   });

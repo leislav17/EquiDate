@@ -1,3 +1,4 @@
+import { CompetitionLabelsProvider } from './components/CompetitionLabels';
 import { PrivateRiderProfile } from './components/public/PrivateRiderProfile';
 import { privateRiderSlugFromPath } from './utils/privateRiderProfile';
 import {createRoot} from 'react-dom/client';
@@ -33,8 +34,9 @@ if (privateProfileSlug) {
   const preview = params.has('vista');
   const classId = obsClassId(path, championship ? OBS_CHAMPIONSHIP_PATH : entryOverlay ? OBS_ENTRY_PATH : startOrder ? OBS_START_PATH : fullResults ? OBS_FULL_RESULTS_PATH : OBS_PATH);
   root.render(championship ? <ObsChampionshipOverlay key={classId} classId={classId} preview={preview} simulate={params.has('simular')} />
-    : entryOverlay ? <ObsEntryOverlay key={classId} classId={classId} preview={preview} /> : (startOrder || fullResults)
-    ? <ObsStartOrderOverlay key={classId} classId={classId} preview={preview} fullResults={fullResults} />
+    : entryOverlay ? <ObsEntryOverlay key={classId} classId={classId} preview={preview} />
+    : startOrder ? <CompetitionLabelsProvider><ObsStartOrderOverlay key={classId} classId={classId} preview={preview} /></CompetitionLabelsProvider>
+    : fullResults ? <ObsStartOrderOverlay key={classId} classId={classId} preview={preview} fullResults />
     : <ObsLiveOverlay key={classId} classId={classId} preview={preview} />);
 } else {
   installHashNavigation();

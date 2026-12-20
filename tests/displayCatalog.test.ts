@@ -37,3 +37,18 @@ test('rider search displays each registered club once after resolving its aliase
   'OC','Otro Club','Club sin variante registrada','',
  ],labels),['Haras Solaguayre','Otro Club','Club sin variante registrada']);
 });
+
+test('OBS club display uses the saved code for full names or aliases and keeps uncoded names', () => {
+ const labels = makeDisplayCatalog({clubs:[
+  {name:'Centro Ecuestre Colón Asociación Civil',code:'CE COLON',aliases:['CECAC']},
+  {name:'El Retoño Country Club',code:'EL RETOÑO CC',aliases:[]},
+  {name:'Club sin sigla',code:null,aliases:[]},
+ ],categories:[]});
+ for (const value of ['Centro Ecuestre Colon Asociacion Civil','CECAC','CE COLON']) {
+  assert.equal(labels.club(value).short,'CE COLON');
+ }
+ assert.equal(labels.club('El Retono Country Club').short,'EL RETOÑO CC');
+ assert.equal(labels.club('Club sin sigla').short,'Club sin sigla');
+ assert.equal(labels.club('Club no catalogado').short,'Club no catalogado');
+ assert.equal(labels.club(null).short,'');
+});

@@ -4,8 +4,9 @@ import { useEquestrian } from '../../context/EquestrianContext';
 import { supabase } from '../../lib/supabase';
 import { publishedResults } from '../../utils/results';
 import { publishedStartList } from '../../utils/startLists';
+import { CHA_FINAL_CLASS } from '../../utils/accumulatedChampionship';
 
-export type ClassView = 'start-list' | 'live-results' | 'results';
+export type ClassView = 'start-list' | 'live-results' | 'championship-live-results' | 'results';
 export type OpenClassView = (view: ClassView) => void;
 type LiveAvailability = 'live' | 'finished' | 'closed' | 'official';
 
@@ -63,14 +64,16 @@ export function ClassViewSelector({ classId, current, live, onOpen }: {
   const supportsLive = (events.find(event => event.id === entry?.eventId)?.discipline || 'jumping') === 'jumping';
   const queried = useLiveAvailability(classId, current === 'start-list' && !official && supportsLive && !!entry);
   const availability = live ?? queried;
-  if (!entry || (!hasOrder && !(official && current === 'live-results')) || (!official && availability !== 'live' && availability !== 'finished')) return null;
+  const hasChampionship = classId === CHA_FINAL_CLASS && !official && supportsLive;
+  if (!entry || (!hasOrder && !(official && current === 'live-results')) || (!official && !hasChampionship && availability !== 'live' && availability !== 'finished')) return null;
 
   const resultView = official ? 'results' : 'live-results';
   const choices: [ClassView, string][] = [];
   if (hasOrder) choices.push(['start-list', 'Orden de ingreso']);
-  choices.push([resultView, official ? 'Resultados' : availability === 'finished' ? 'Resultados provisorios' : 'En vivo']);
+  if (official || availability === 'live' || availability === 'finished') choices.push([resultView, official ? 'Resultados' : availability === 'finished' ? 'Resultados provisorios' : 'En vivo']);
+  if (hasChampionship) choices.push(['championship-live-results', 'Campeonato']);
   const selected = current === 'live-results' && official ? undefined : current;
-  return <nav aria-label="Vista de la prueba" className="inline-flex max-w-full rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
+  return <nav aria-label="Vista de la prueba" className="inline-flex flex-wrap max-w-full rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
     {choices.map(([view, label]) => <a
       key={view}
       href={`#${view}/${classId}`}

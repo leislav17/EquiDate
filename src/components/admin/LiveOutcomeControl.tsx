@@ -5,7 +5,7 @@ export type PhaseWrite = { faults: number; seconds: number | null } | { status: 
 export type MarkDraft = { faults: string; seconds: string; secondFaults: string; secondSeconds: string };
 
 export function phaseWrite(choice: OutcomeChoice, faults: string, seconds: string, options: {
-  optionalTime?: boolean; optionalPhase?: boolean; hasStoredStatus?: boolean; hasStoredMark?: boolean;
+  partialFaults?: boolean; optionalTime?: boolean; optionalPhase?: boolean; hasStoredStatus?: boolean; hasStoredMark?: boolean;
 } = {}): PhaseWrite | null {
   const f = faults.trim(), t = seconds.trim().replace(',', '.');
   const validFaults = /^\d{1,3}$/.test(f);
@@ -14,6 +14,7 @@ export function phaseWrite(choice: OutcomeChoice, faults: string, seconds: strin
     return { status: choice, faults: choice === 'pending' && f ? Number(f) : null };
   }
   if (!f && !t) return options.hasStoredMark || options.hasStoredStatus ? { clear: true } : null;
+  if(options.partialFaults && validFaults && !t && !options.optionalTime) return {status:'pending',faults:Number(f)};
   if (!validFaults || (!(options.optionalTime && !t) && (!/^\d+(?:\.\d{1,2})?$/.test(t) || Number(t) > 9999999))) {
     throw Error('Ingresá faltas enteras y un tiempo válido con hasta dos decimales.');
   }

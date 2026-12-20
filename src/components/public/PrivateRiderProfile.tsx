@@ -118,7 +118,7 @@ export function PrivateRiderProfile({slug,initialToken}: {slug: string;initialTo
         {!!token&&<button type="button" onClick={()=>void logout()} className="absolute right-1 min-h-11 max-w-[22%] rounded-md px-1 text-xs leading-tight text-white underline sm:right-3 sm:text-sm">Cerrar acceso</button>}
       </div>
     </header>
-    <main className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
+    <main className="equidate-container space-y-6 py-4 sm:py-6">
       {!token ? <section className={card+' mx-auto my-8 max-w-sm'}>
         <LockKeyhole aria-hidden="true" className="mb-3 text-[#A61E4D]" size={23}/>
         <h1 className="text-2xl font-extrabold text-[#123E59]">Perfil privado</h1>

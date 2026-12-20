@@ -60,7 +60,8 @@ const AppContent: React.FC = () => {
   const transmissionId = hash.startsWith('#transmission/') ? hash.slice(14) : null;
   const startListId = hash.startsWith('#start-list/') ? hash.slice(12) : null;
   const resultsId = hash.startsWith('#results/') ? hash.slice(9) : null;
-  const liveResultsId = hash.startsWith('#live-results/') ? hash.slice(14) : null;
+  const championshipLiveId = hash.startsWith('#championship-live-results/') ? hash.slice('#championship-live-results/'.length) : null;
+  const liveResultsId = hash.startsWith('#live-results/') ? hash.slice(14) : championshipLiveId;
 
   const publicScreen = activeView === 'public';
   const [isUpdating, setIsUpdating] = useState(false);
@@ -103,12 +104,12 @@ const AppContent: React.FC = () => {
     if (event?.slug && (routeLocation.pathname !== eventPath(event) + resourceSuffix(hash) ||
       routeLocation.hash || new URLSearchParams(routeLocation.search).has('event'))) return;
     const screen = usefulInfo ? 'Información útil' : sponsorsPage ? 'Sponsors EquiDate' : riderSearch ? 'Buscar jinetes' : viewingDocumentId ? doc?.name || 'Documento no encontrado'
-      : liveResultsId ? 'Resultados en vivo' : resultsId ? 'Resultados' : startListId ? 'Orden de ingreso'
+      : championshipLiveId ? 'Resultados campeonato en vivo' : liveResultsId ? 'Resultados en vivo' : resultsId ? 'Resultados' : startListId ? 'Orden de ingreso'
       : transmissionId ? 'Transmisión' : routeNotFound ? 'Concurso no encontrado' : discipline && discipline !== 'jumping' && !event ? disciplineLabels[discipline] : 'Concursos';
     const title = event ? `${screen === 'Concursos' ? '' : screen + ' · '}${event.name} · EquiDate` : `${screen} · EquiDate`;
     document.title = title;
     trackPage(window.location.href);
-  }, [routeLocation, catalogPending, isAuthLoading, dataError, activeView, events, documents, classes, days, viewingDocumentId, startListId, resultsId, liveResultsId, transmissionId, selectedEventId, routeNotFound, hash, riderSearch, usefulInfo, sponsorsPage, discipline]);
+  }, [routeLocation, catalogPending, isAuthLoading, dataError, activeView, events, documents, classes, days, viewingDocumentId, startListId, resultsId, liveResultsId, championshipLiveId, transmissionId, selectedEventId, routeNotFound, hash, riderSearch, usefulInfo, sponsorsPage, discipline]);
 
   useEffect(() => {
     const ogTitleMeta = document.querySelector('meta[property="og:title"]');
@@ -150,7 +151,7 @@ const AppContent: React.FC = () => {
           </div>
         )}
         {usefulInfo ? <UsefulInfo /> : sponsorsPage ? <SponsorsPage /> : riderSearch ? <RiderSearch /> : liveResultsId ? (
-          isLoading ? <p role="status" className="p-8 text-center">Cargando resultados…</p> : dataError ? null : <LiveResultsView key={liveResultsId} classId={liveResultsId} />
+          isLoading ? <p role="status" className="p-8 text-center">Cargando resultados…</p> : dataError ? null : <LiveResultsView key={hash} classId={liveResultsId} championshipOnly={!!championshipLiveId} />
         ) : resultsId ? (
           isLoading ? <p role="status" className="p-8 text-center">Cargando resultados…</p>
             : dataError ? null : <ResultsView key={resultsId} classId={resultsId} />

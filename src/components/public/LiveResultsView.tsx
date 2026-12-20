@@ -20,7 +20,7 @@ import { ClassViewSelector, type OpenClassView } from './ClassViewSelector';
 import { LiveTrackStatus } from './LiveTrackStatus';
 import { publishedResults } from '../../utils/results';
 import { SponsorSection } from './SponsorSection';
-import { BinomialWithSponsors } from './BinomialSponsorLogos';
+import { BinomialWithSponsors, RotatingBinomialSponsor } from './BinomialSponsorLogos';
 import { useBinomialSponsors } from '../../hooks/useBinomialSponsors';
 import { liveSponsorIdentity, type BinomialSponsorRows } from '../../utils/binomialSponsors';
 
@@ -91,11 +91,13 @@ async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecon
 function CurrentPairCard({ pair, sponsors }: { pair: StandingsEntry; sponsors: BinomialSponsorRows }) {
   const category=pair.category;
   const club=pair.club;
-  return <LiveTrackStatus title="En pista">
-    <div className="mt-2.5"><BinomialWithSponsors logos={sponsors.get(pair.key)} prominent>
+  return <LiveTrackStatus title="En pista"
+    trailing={<RotatingBinomialSponsor key={pair.key} logos={sponsors.get(pair.key)}
+      className="size-16 max-w-[30%] sm:size-[4.5rem]" />}>
+    <div className="mt-2.5">
     <p className="text-base leading-tight font-extrabold uppercase text-[#123E59] sm:text-lg">{pair.rider}</p>
     <p className="mt-1 text-sm leading-snug font-bold uppercase italic text-neutral-600 sm:text-base">{pair.horse}</p>
-    </BinomialWithSponsors></div>
+    </div>
     {(category || club) && <p className="mt-1.5 text-xs leading-snug uppercase tracking-wide text-neutral-600 sm:text-sm">
       <ClubCategoryLine category={category} club={club} fullCategory/>
     </p>}

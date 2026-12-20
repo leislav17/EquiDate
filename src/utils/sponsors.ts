@@ -177,3 +177,8 @@ export function resolveDirectorySponsors(
     )
   );
 }
+
+/** A deliberate horizontal gesture changes sponsors, while taps and vertical scrolling do not. */
+export function streamSponsorSwipeDirection(dx:number,dy:number): -1 | 0 | 1 {
+  return Math.abs(dx)>40 && Math.abs(dx)>Math.abs(dy) ? (dx<0?1:-1) : 0;
+}

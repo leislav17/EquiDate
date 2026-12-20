@@ -3,7 +3,8 @@ import type { RegistryKind } from './registry.ts';
 export type RosterPublicationSource = 'start' | 'result';
 export type RosterDisplayVersion = { source:RosterPublicationSource;version_id:string };
 export type RosterDisplayName = RosterDisplayVersion & { position:number;kind:RegistryKind;name:string };
-export type RosterPublicationProjection = { tracked:RosterDisplayVersion[];names:RosterDisplayName[] };
+export type PublishedRiderProfile = { id:number;name:string;sources:string[] };
+export type RosterPublicationProjection = { tracked:RosterDisplayVersion[];names:RosterDisplayName[];rider_profiles?:PublishedRiderProfile[] };
 export type RosterPendingRow = RosterDisplayVersion & {
  position:number;kind:RegistryKind;imported_name:string;imported_club:string|null;
  imported_category:string|null;number:string;class_name:string;event_date:string;event_name:string;

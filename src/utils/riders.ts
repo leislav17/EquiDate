@@ -1,6 +1,7 @@
 import type { CompetitionClass, EquestrianEvent } from '../types/equestrian.ts';
 import { publishedStartList, type StartHead, type StartVersion, type StartEntry } from './startLists.ts';
 import { publishedResults, type ResultVersion, type ResultEntry } from './results.ts';
+import type { PublishedRiderProfile } from './rosterPublication.ts';
 
 export const normalizeRider = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 export interface RiderAssociation { source: string; identity: string; reason?: string; canonical_name?: string | null; name_variants?: string[] }
@@ -10,7 +11,7 @@ export interface Participation { id: string; classId: string; start?: RiderRecor
 const knownHorse = (horse: string) => !!normalizeRider(horse) && !/^(?:[-–—?.]+|s\/?d|sin (?:caballo|datos)|no informado)$/i.test(normalizeRider(horse));
 
 /** Only current published pointers and public events enter the public directory, even in an admin session. */
-export function riderDirectory(events: EquestrianEvent[], classes: CompetitionClass[], startHeads: StartHead[], startVersions: StartVersion[], resultHeads: StartHead[], resultVersions: ResultVersion[], associations: RiderAssociation[] = []): RiderCandidate[] {
+export function riderDirectory(events: EquestrianEvent[], classes: CompetitionClass[], startHeads: StartHead[], startVersions: StartVersion[], resultHeads: StartHead[], resultVersions: ResultVersion[], associations: RiderAssociation[] = [], rosterProfiles: PublishedRiderProfile[] = []): RiderCandidate[] {
   const overrides = new Map(associations.map(a => [a.source, a]));
   const parents = new Map<string, string>();
   const root = (key: string): string => {
@@ -28,6 +29,21 @@ export function riderDirectory(events: EquestrianEvent[], classes: CompetitionCl
       }
     });
   }
+  const roster = new Map(rosterProfiles.flatMap(p => p.sources.map(source => [source,p] as const)));
+  const anchors = new Map<string,Map<number,PublishedRiderProfile>>();
+  for (const entry of classes) {
+    if (!events.some(e => e.id === entry.eventId && e.status === 'published')) continue;
+    [publishedStartList(entry.id, startHeads, startVersions), publishedResults(entry.id, resultHeads, resultVersions)].forEach((version,index) => {
+      for (const row of version?.entries || []) {
+        const profile = roster.get(`${index === 0 ? 'start' : 'result'}:${version!.id}:${row.position}`);
+        if (!profile) continue;
+        const name = root('name:' + normalizeRider(row.rider));
+        const candidates = anchors.get(name) ?? new Map<number,PublishedRiderProfile>();
+        candidates.set(profile.id,profile);
+        anchors.set(name,candidates);
+      }
+    });
+  }
   const groups = new Map<string, RiderCandidate>();
   for (const entry of classes) {
     if (!events.some(e => e.id === entry.eventId && e.status === 'published')) continue;
@@ -37,8 +53,11 @@ export function riderDirectory(events: EquestrianEvent[], classes: CompetitionCl
       const kind = index === 0 ? 'start' : 'result';
       for (const row of version.entries) {
         const source = `${kind}:${version.id}:${row.position}`;
-        const identity = root('name:' + normalizeRider(row.rider));
-        const group = groups.get(identity) || { id: identity, name: row.rider, horses: [], clubs: [], records: [] };
+        const legacy = root('name:' + normalizeRider(row.rider));
+        const candidates = anchors.get(legacy);
+        const profile = roster.get(source) ?? (candidates?.size === 1 ? candidates.values().next().value : undefined);
+        const identity = profile ? 'roster:' + profile.id : legacy;
+        const group = groups.get(identity) || { id: identity, name: profile?.name ?? row.rider, canonicalName: profile?.name, horses: [], clubs: [], records: [] };
         if (row.horse && !group.horses.includes(row.horse)) group.horses.push(row.horse);
         if (row.club && !group.clubs.includes(row.club)) group.clubs.push(row.club);
         group.records.push({ source, classId: entry.id, row, kind, version, identity });
@@ -48,7 +67,7 @@ export function riderDirectory(events: EquestrianEvent[], classes: CompetitionCl
   }
   for (const group of groups.values()) {
     const correction = group.records.map(r => overrides.get(r.source)).find(a => a?.canonical_name);
-    if (correction?.canonical_name) {
+    if (!group.canonicalName && correction?.canonical_name) {
       group.canonicalName = correction.canonical_name;
       group.name = correction.canonical_name;
     }
@@ -83,7 +102,7 @@ export function suggestRiderAssociations(directory: RiderCandidate[]): RiderSugg
   for (let i = 0; i < directory.length; i++) for (let j = i + 1; j < directory.length; j++) {
     const a = directory[i], b = directory[j];
     // Explicitly separated people must not be proposed for automatic re-merging.
-    if (a.id.startsWith('manual:') && b.id.startsWith('manual:')) continue;
+    if ((a.id.startsWith('manual:') && b.id.startsWith('manual:')) || (a.id.startsWith('roster:') && b.id.startsWith('roster:'))) continue;
     let exact = false, similar = false;
     for (const aw of names.get(a.id)!) for (const bw of names.get(b.id)!) {
       if (aw.length < 2 || aw.length !== bw.length) continue;

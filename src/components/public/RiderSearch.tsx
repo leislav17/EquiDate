@@ -43,7 +43,7 @@ export function RiderSearch({ admin = false }: { admin?: boolean }) {
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => { setChecked([]); setReviewSources([]); }, [associations]);
-  const directory = useMemo(() => riderDirectory(admin ? data.events : data.events.filter(event => eventDiscipline(event) !== 'training'), data.classes, data.startHeads, data.startVersions, data.resultHeads, data.resultVersions, associations), [admin, data.events, data.classes, data.startHeads, data.startVersions, data.resultHeads, data.resultVersions, associations]);
+  const directory = useMemo(() => riderDirectory(admin ? data.events : data.events.filter(event => eventDiscipline(event) !== 'training'), data.classes, data.startHeads, data.startVersions, data.resultHeads, data.resultVersions, associations, data.publishedRiderProfiles), [admin, data.events, data.classes, data.startHeads, data.startVersions, data.resultHeads, data.resultVersions, associations, data.publishedRiderProfiles]);
   const matches = searchRiders(directory, query);
   const suggestions = useMemo(() => admin ? suggestRiderAssociations(directory) : [], [admin, directory]);
   const visibleSuggestions = suggestions.filter(s => !query.trim() || s.candidates.some(c => matches.some(m => m.id === c.id)));

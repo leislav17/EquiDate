@@ -4,7 +4,7 @@ import { ClubCategoryLine, CompactLabel, useCompetitionLabels } from '../Competi
 import { ClassShareButton } from './ClassShareButton';
 import { PublicListZoom } from './PublicListZoom';
 import { liveViewReader } from '../../lib/liveViewRevision';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Award } from 'lucide-react';
 import { publicReadClient, supabase } from '../../lib/supabase';
 import { useEquestrian } from '../../context/EquestrianContext';
@@ -20,8 +20,13 @@ import { ClassViewSelector, type OpenClassView } from './ClassViewSelector';
 import { LiveTrackStatus } from './LiveTrackStatus';
 import { publishedResults } from '../../utils/results';
 import { SponsorSection } from './SponsorSection';
+import { BinomialWithSponsors, RotatingBinomialSponsor } from './BinomialSponsorLogos';
+import { useBinomialSponsors } from '../../hooks/useBinomialSponsors';
+import { liveSponsorIdentity, type BinomialSponsorRows } from '../../utils/binomialSponsors';
 
 type Snapshot = {
+  classId: string;
+  version: string | null;
   finishedAt: string | null;
   maintenance: boolean;
   stopped?: boolean;
@@ -77,18 +82,22 @@ async function readSnapshot(classId: string, signal: AbortSignal, qualifiedSecon
   ).flatMap(key => { const row = byKey.get(key); return row ? [row] : []; }) : unsortedEntries;
   const currentKey = manualTracking.data?.current_manual_id ? 'm:'+manualTracking.data.current_manual_id
     : tracking.data?.current_position != null ? 'p:'+tracking.data.current_position : null;
-  return { status: 'live', snapshot: { maintenance:!!maintenance.data, stopped:maintenance.data?.mode==='stopped', finishedAt:snap.data.finished_at ?? null, entries, current:entries.find(row=>row.key===currentKey && !row.absent),
+  return { status: 'live', snapshot: { classId, version: id, maintenance:!!maintenance.data, stopped:maintenance.data?.mode==='stopped', finishedAt:snap.data.finished_at ?? null, entries, current:entries.find(row=>row.key===currentKey && !row.absent),
     outcomes:(outcomes.data ?? []) as LiveOutcome[], limits:limit.data?.settings ?? {},
     doubleRoundOrder: secondOrder.data?.entries,
     qualificationLimits: readQualificationLimits(qualificationLimits.data?.limits) } };
 }
 
-function CurrentPairCard({ pair }: { pair: StandingsEntry }) {
+function CurrentPairCard({ pair, sponsors }: { pair: StandingsEntry; sponsors: BinomialSponsorRows }) {
   const category=pair.category;
   const club=pair.club;
-  return <LiveTrackStatus title="En pista">
-    <p className="mt-2.5 text-base leading-tight font-extrabold uppercase text-[#123E59] sm:text-lg">{pair.rider}</p>
+  return <LiveTrackStatus title="En pista"
+    trailing={<RotatingBinomialSponsor key={pair.key} logos={sponsors.get(pair.key)}
+      className="size-16 max-w-[30%] sm:size-[4.5rem]" />}>
+    <div className="mt-2.5">
+    <p className="text-base leading-tight font-extrabold uppercase text-[#123E59] sm:text-lg">{pair.rider}</p>
     <p className="mt-1 text-sm leading-snug font-bold uppercase italic text-neutral-600 sm:text-base">{pair.horse}</p>
+    </div>
     {(category || club) && <p className="mt-1.5 text-xs leading-snug uppercase tracking-wide text-neutral-600 sm:text-sm">
       <ClubCategoryLine category={category} club={club} fullCategory/>
     </p>}
@@ -109,13 +118,14 @@ function ScoreCells({ score, timeOnly }: { score: LiveScore; timeOnly?: boolean 
   </>;
 }
 
-function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly, showTotal }: {
+function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly, showTotal, sponsors }: {
   rows: (StandingsEntry & { first: LiveScore; second: LiveScore; rank?: number; reason?: string; section?: string; awaitingSecondRound?: boolean })[];
   labels: { first: string; second: string };
   twoPhases: boolean;
   timeOnly?: boolean;
   showTotal?: boolean;
   qualifiedKeys?: Set<string>;
+  sponsors: BinomialSponsorRows;
 }) {
   const catalogLabels=useCompetitionLabels();
   return <div className="mt-2 w-full min-w-0 overflow-x-auto">
@@ -149,6 +159,7 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly, showTot
         {row.section && <tr><th colSpan={timeOnly ? 2 : twoPhases ? (showTotal ? 6 : 5) : 3} className="bg-neutral-100 px-2 py-2 text-xs text-[#123E59]">{row.section}</th></tr>}
         <tr className={row.awaitingSecondRound ? 'bg-neutral-100' : ''}>
         <td className="px-2 py-5 border-b border-neutral-200 align-top text-sm sm:text-base leading-snug break-words [overflow-wrap:anywhere]">
+          <BinomialWithSponsors logos={sponsors.get(row.key)}>
           <span className="block uppercase font-bold text-[#123E59]">
             {(qualifiedKeys?.has(row.key) || row.rank != null) && <span className="mr-1 inline-flex items-center gap-1 align-middle text-[#A61E4D]">
               {qualifiedKeys?.has(row.key) && <span role="img" aria-label="Clasificado" title="Clasificado" className="inline-flex">
@@ -159,6 +170,7 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly, showTot
             {row.rider}
           </span>
           <span className="uppercase block mt-1 font-bold italic text-neutral-600">{row.horse}</span>
+          </BinomialWithSponsors>
           {row.category && <span className="uppercase block mt-1 text-xs sm:text-sm text-neutral-500">{catalogLabels.category(row.category).name.toLocaleUpperCase('es-AR')}</span>}
           {row.club?.trim() && <span className="uppercase block mt-1 text-xs sm:text-sm text-neutral-500"><CompactLabel label={catalogLabels.club(row.club)}/></span>}
           {row.reason && row.reason !== row.category && row.reason !== 'Sin resultado' && <span className="block mt-1 text-xs font-semibold text-[#A61E4D]">{row.reason}</span>}
@@ -248,7 +260,9 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;operato
 
   const showOfficial = (!operatorPreview && officialInCatalog) || ((!embedded || operatorPreview) && state.status === 'official');
   const awaitingOfficial = embedded && !operatorPreview && !officialInCatalog && state.status === 'official';
-  const snap=state.status==='live' && !showOfficial ? state.snapshot : null;
+  const snap=state.status==='live' && state.snapshot.classId===classId && !showOfficial ? state.snapshot : null;
+  const sponsorIdentity = useMemo(() => liveSponsorIdentity(snap?.entries ?? []), [snap?.entries]);
+  const sponsors = useBinomialSponsors(classId, 'live', !!snap?.entries.length, snap?.version ?? null, sponsorIdentity);
   const results=snap ? liveStandings(entry ?? {},snap.entries,snap.outcomes,snap.limits,{rankDoubleRound:true,doubleRoundOrder:snap.doubleRoundOrder}) : null;
   const secondOutcomes = new Set(snap?.outcomes.filter(row => row.part === 2).map(row => row.entry_key));
   const showSecond = !!results?.twoPhases && (doubleRound ? results.secondRoundStarted : !qualifiedSecond || !!snap?.entries.some(row =>
@@ -292,7 +306,7 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;operato
         </div>}
         {results && snap ? <PublicListZoom><div className="mt-4 space-y-4">
           {trackStatus ? hasResults && <LiveTrackStatus title={trackStatus} />
-            : snap.current && <CurrentPairCard pair={snap.current} />}
+            : snap.current && <CurrentPairCard pair={snap.current} sponsors={sponsors} />}
           {!beforeSecondRound && <section className={card}><h2 className={heading}>{doubleRound && !results.secondRoundStarted ? 'Resultados del primer recorrido' : 'Clasificación provisoria'}</h2>
             {results.isTod && <p className="text-sm text-neutral-600">{results.todUsesOptimal
               ? 'Orden provisorio por faltas y cercanía al tiempo óptimo cuando está disponible.'
@@ -310,12 +324,12 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;operato
               return rows.length ? <div className="mt-4" key={group.label}>
                 <h3 className="uppercase font-bold text-[#123E59]">{group.label}</h3>
                 {group.jumping && <p className="text-sm font-semibold text-[#A61E4D]">Desempate</p>}
-                <ResultsRows rows={rows} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC} qualifiedKeys={qualifiedKeys} showTotal={doubleRound && showSecond}/>
+                <ResultsRows sponsors={sponsors} rows={rows} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC} qualifiedKeys={qualifiedKeys} showTotal={doubleRound && showSecond}/>
               </div> : null;
             })}
           </section>}
           {separateRounds && <section className={card}><h2 className={heading}>Pendientes del segundo recorrido</h2>
-            <ResultsRows rows={waitingSecond.map((row,i)=>({...row,awaitingSecondRound:true,
+            <ResultsRows sponsors={sponsors} rows={waitingSecond.map((row,i)=>({...row,awaitingSecondRound:true,
               section: beforeSecondRound && i===0 ? 'Pasan al segundo recorrido' : undefined}))} labels={results.labels} twoPhases={false}/>
           </section>}
           {remainderExists && <section className={card}><h2 className={heading}>Resto de la clasificación</h2>
@@ -323,12 +337,12 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;operato
               const rows=[...(beforeSecondRound ? group.ranked : group.initial),...group.terminal];
               return rows.length ? <div className="mt-4" key={group.label}>
                 <h3 className="uppercase font-bold text-[#123E59]">{group.label}</h3>
-                <ResultsRows rows={rows} labels={results.labels} twoPhases={group.terminal.some(row=>!!row.second.status)} qualifiedKeys={qualifiedKeys}/>
+                <ResultsRows sponsors={sponsors} rows={rows} labels={results.labels} twoPhases={group.terminal.some(row=>!!row.second.status)} qualifiedKeys={qualifiedKeys}/>
               </div> : null;
             })}
           </section>}
           {otherPending.length > 0 && <section className={card}><h2 className={heading}>Resultados pendientes</h2>
-            <ResultsRows rows={otherPending} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC}/>
+            <ResultsRows sponsors={sponsors} rows={otherPending} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC}/>
           </section>}
         </div></PublicListZoom> : <p className="py-6 text-sm text-neutral-600" role={state.status==='error'?'alert':'status'}>{
           showOfficial?'Ya se publicaron los resultados oficiales.':awaitingOfficial?'Cargando resultados oficiales…':state.status==='loading'?'Consultando resultados…':

@@ -1,4 +1,7 @@
+import { useEquestrian } from '../../context/EquestrianContext';
 import { useCompetitionLabels } from '../CompetitionLabels';
+import { RosterSponsorEditor } from './RosterSponsorEditor';
+import { RosterPrivateProfile } from './RosterPrivateProfile';
 import { RosterCategoryFields, RosterCategoryLabels } from './RosterCategoryFields';
 import { mergeRosterCategories, rosterCategoryLabels, rosterCategoryValues, saveRosterCategories } from '../../utils/rosterCategories';
 import { useMemo, useState, type FormEvent } from 'react';
@@ -22,6 +25,7 @@ const headerButton='inline-flex min-h-11 items-center gap-1.5 rounded px-1 text-
 const feaLabel={all:'Todos',checked:'Con tilde',unchecked:'Sin tilde'};
 const sortColumns=Object.entries(rosterSortColumns) as [RosterSortColumn,string][];
 export function RegistryManager(){
+ const {isAdmin}=useEquestrian();
  const labels=useCompetitionLabels();
  const {records,rejected,info,reference,horseFacts,error,busy:reading,refresh}=useNumberedRegistry();
  const [tab,setTab]=useState<RegistryKind|'clubs'>('rider');
@@ -179,6 +183,8 @@ export function RegistryManager(){
       {kind==='rider'&&<RosterCategoryFields value={draft} disabled={busy} onChange={next=>setDraft({...draft,...next})}/>}
       <button type="submit" className={rosterPrimary} disabled={busy||!draft.name.trim()}>Guardar ficha</button>
      </form>
+     {isAdmin&&current&&<RosterSponsorEditor key={current.number} profile={current.number} disabled={busy}/>}
+     {isAdmin&&current?.number===843&&<RosterPrivateProfile key={current.number}/>}
      {current&&<div className="mt-5 space-y-3 border-t pt-4"><h3 className="font-bold text-[#123E59]">Posibles duplicados</h3>
       {matches.length===0&&<p className="text-sm">No hay coincidencias sugeridas.</p>}
       {matches.map(({profile:r,score})=><div key={r.number} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"><div><strong className="uppercase">{profileLabel(r)}</strong><p className="uppercase text-sm">{[r.club,rosterCategoryLabels(r,labels.category).map(c=>c.name).join(' / ')].filter(Boolean).join(' · ')}</p><p className="text-xs text-neutral-600">{score===3?'Mismo nombre':score===2?'Mismo nombre en otro orden':'Nombre parecido'}</p></div>

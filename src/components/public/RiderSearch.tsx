@@ -2,7 +2,7 @@ import { PUBLIC_REFRESH_EVENT } from '../../utils/publicRefresh';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { useEffect, useMemo, useState } from 'react';
 import { useEquestrian } from '../../context/EquestrianContext';
-import { supabase } from '../../lib/supabase';
+import { isSupabaseConfigured, publicReadClient, supabase } from '../../lib/supabase';
 import { riderDirectory, riderParticipations, searchRiders, suggestRiderAssociations } from '../../utils/riders';
 import type { ResultEntry, ResultVersion } from '../../utils/results';
 import { ResultDetailsPanel, ResultRows } from './ResultsView';
@@ -13,12 +13,18 @@ import { sessionDataScope } from '../../utils/navigationSession';
 import { RiderHistory } from '../admin/RiderHistory';
 import { ChevronDown } from 'lucide-react';
 import { SponsorSection } from './SponsorSection';
+import { RotatingBinomialSponsor } from './BinomialSponsorLogos';
+import { emptySponsorRows, parseSponsorRows, type BinomialSponsorRows } from '../../utils/binomialSponsors';
+
+const RESULTS_PAGE_SIZE = 40;
+
 
 export function RiderSearch({ admin = false }: { admin?: boolean }) {
   const data = useEquestrian();
   const associationScope = sessionDataScope(data.session);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
   const [reload, setReload] = useState(0);
   useEffect(() => {
     if (admin) return;
@@ -41,6 +47,34 @@ export function RiderSearch({ admin = false }: { admin?: boolean }) {
   const reviewRecords = directory.flatMap(c => c.records).filter(r => reviewSources.includes(r.source) || checked.includes(r.source) || matches.some(c => c.records.some(row => row.source === r.source)));
   useEffect(() => { if (reviewSources.length) document.getElementById('rider-association-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [reviewSources]);
   const candidate = directory.find(c => c.id === selected);
+  const lastPage = Math.max(0, Math.ceil(matches.length / RESULTS_PAGE_SIZE) - 1);
+  const currentPage = Math.min(page, lastPage);
+  const visibleMatches = matches.slice(currentPage * RESULTS_PAGE_SIZE, (currentPage + 1) * RESULTS_PAGE_SIZE);
+  const shown = candidate ? [candidate] : visibleMatches;
+  const references = !admin && !loading && !data.isLoading && !!query.trim()
+    ? JSON.stringify(shown.map(c => [
+      ...c.records.filter(r => r.kind === 'result').slice(-4),
+      ...c.records.filter(r => r.kind === 'start').slice(-4),
+    ].map(r => r.source)))
+    : '[]';
+  const [sponsorReading, setSponsorReading] = useState<{ references: string; rows: BinomialSponsorRows }>();
+  useEffect(() => {
+    if (references === '[]' || !isSupabaseConfigured()) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => void (async () => {
+      try {
+        const {data: logos,error: sponsorError} = await publicReadClient()
+          .rpc('equidate_public_rider_search_sponsors', { requested: JSON.parse(references) })
+          .abortSignal(controller.signal);
+        if (!controller.signal.aborted && !sponsorError) setSponsorReading({references,rows:parseSponsorRows(logos)});
+      } catch {
+        // Optional logos never block the rider search.
+      }
+    })(), 200);
+    return () => {clearTimeout(timer); controller.abort();};
+  }, [references, reload]);
+  const sponsorRows = sponsorReading?.references === references ? sponsorReading.rows : emptySponsorRows;
+
   const participations = candidate ? riderParticipations(candidate) : [];
   const events = data.events.filter(e => participations.some(p => data.classes.some(c => c.id === p.classId && c.eventId === e.id))).sort((a,b) => b.startDate.localeCompare(a.startDate));
   const failure = error || data.dataError || data.startListsError || data.resultsError || data.scheduleError;
@@ -71,7 +105,7 @@ export function RiderSearch({ admin = false }: { admin?: boolean }) {
   return <section className="equidate-container py-6 sm:py-8" aria-label="Buscador de jinetes">
     <h1 className="text-2xl sm:text-3xl font-bold text-[#123E59]">{admin ? 'Asociaciones de jinetes' : 'Buscar jinetes'}</h1>
     <label className="block mt-6 font-semibold" htmlFor="rider-query">Nombre o apellido</label>
-    <input id="rider-query" type="search" autoComplete="off" value={query} onChange={e => { setQuery(e.target.value); setSelected(null); }} placeholder="Escribí un nombre o apellido…" className="mt-2 w-full min-h-12 border border-neutral-300 rounded-xl px-4 bg-white" />
+    <input id="rider-query" type="search" autoComplete="off" value={query} onChange={e => { setQuery(e.target.value); setSelected(null); setPage(0); }} placeholder="Escribí un nombre o apellido…" className="mt-2 w-full min-h-12 border border-neutral-300 rounded-xl px-4 bg-white" />
     {failure ? <div role="alert" className="mt-6">{failure}<button className="ml-3 min-h-11 underline" onClick={() => { setReload(n => n + 1); void data.refreshData(); }}>Reintentar</button></div> : loading || data.isLoading ? <p role="status" className="mt-6">Cargando buscador…</p> : <>
       {admin ? <section className="mt-6" aria-label="Sugerencias de asociaciones">
         <h2 className="text-xl font-bold text-[#123E59]">Posibles coincidencias</h2>
@@ -84,10 +118,21 @@ export function RiderSearch({ admin = false }: { admin?: boolean }) {
         </article>)}</div>
       </section> : !query.trim() ? <p className="mt-8 text-neutral-500">Escribí para encontrar jinetes.</p> : !candidate ? <div className="mt-6">
         <p role="status">{matches.length ? `${matches.length} coincidencias. Seleccioná el jinete correcto.` : 'No hay coincidencias en los datos publicados.'}</p>
-        <ul className="mt-4 space-y-3">{matches.map(c => <li key={c.id}><button onClick={() => setSelected(c.id)} className="text-left w-full min-w-0 rounded-xl border border-neutral-200 bg-white p-4 hover:border-[#123E59] min-h-16"><span className="uppercase block font-bold text-[#123E59] break-words">{c.name}</span><span className="uppercase block text-sm mt-1 break-words">{c.horses.join(' · ') || 'Caballo no informado'}</span><span className="uppercase block text-sm text-neutral-500 break-words">{c.clubs.join(' · ') || 'Club no informado'}</span></button></li>)}</ul>
+        <ul className="mt-4 space-y-3">{visibleMatches.map((c,index) => <li key={c.id}><button onClick={() => setSelected(c.id)} className="flex w-full min-w-0 items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-4 min-h-16 text-left hover:border-[#123E59]">
+          <span className="block min-w-0"><span className="uppercase block font-bold text-[#123E59] break-words">{c.name}</span><span className="uppercase block text-sm mt-1 break-words">{c.horses.join(' · ') || 'Caballo no informado'}</span><span className="uppercase block text-sm text-neutral-500 break-words">{c.clubs.join(' · ') || 'Club no informado'}</span></span>
+          <RotatingBinomialSponsor logos={sponsorRows.get(String(index+1))} className="size-16 max-w-[25%] sm:size-20" />
+        </button></li>)}</ul>
+        {lastPage>0 && <nav aria-label="Páginas de jinetes" className="mt-4 flex items-center justify-between gap-2">
+          <button type="button" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)} className="min-h-11 px-2 underline disabled:opacity-40">Anterior</button>
+          <span className="text-sm text-neutral-600">Página {currentPage+1} de {lastPage+1}</span>
+          <button type="button" disabled={currentPage===lastPage} onClick={()=>setPage(currentPage+1)} className="min-h-11 px-2 underline disabled:opacity-40">Siguiente</button>
+        </nav>}
       </div> : <div className="mt-6 min-w-0">
         <button onClick={() => setSelected(null)} className="underline min-h-11 text-[#123E59]">Volver al buscador</button>
-        <h2 className="uppercase text-xl font-bold text-[#123E59] break-words">{candidate.name}</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="min-w-0 uppercase text-xl font-bold text-[#123E59] break-words">{candidate.name}</h2>
+          <RotatingBinomialSponsor logos={sponsorRows.get('1')} className="size-16 max-w-[25%] sm:size-20" />
+        </div>
         {events.map(event => <details key={`${candidate.id}:${event.id}`} className="group/contest mt-6 min-w-0 max-w-full rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6">
           <summary className="flex items-center justify-between gap-3 min-h-11 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
             <span className="min-w-0"><span className="block font-bold text-lg text-[#123E59] break-words">{event.name}</span><span className="block text-sm text-neutral-500 break-words">{event.venue} · {event.startDate.split('-').reverse().join('/')}</span></span>

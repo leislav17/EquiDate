@@ -12,6 +12,9 @@ import { dressageFinalKey, publishedResults, resultPdf, resultColumnGroups, type
 import { resultDisplayColumns, resultDisplayValue } from '../../utils/resultDisplay';
 import { DressageResultRows } from './DressageResultRows';
 import { SponsorSection } from './SponsorSection';
+import { BinomialWithSponsors, RotatingBinomialSponsor } from './BinomialSponsorLogos';
+import type { BinomialSponsor, BinomialSponsorRows } from '../../utils/binomialSponsors';
+import { useBinomialSponsors } from '../../hooks/useBinomialSponsors';
 import { resultPlaqueData, type ResultPlaque, type ResultPlaqueContext } from '../../utils/resultPlaque';
 
 export function PlaqueDownload({ plaque, standalone=false }: { plaque: ResultPlaque; standalone?:boolean }) {
@@ -58,12 +61,32 @@ export function ResultRowPencil({ row, edit }: { row: ResultEntry; edit?: Result
   </button>;
 }
 
-export function ResultRows({ entries, columns, plaqueContext, edit }: { entries: ResultEntry[]; columns: ResultColumn[]; plaqueContext?: ResultPlaqueContext; edit?: ResultRowsEdit }) {
-  if (columns.some(col => col.key === dressageFinalKey)) return <DressageResultRows entries={entries} columns={columns} edit={edit} pencil={row => <ResultRowPencil row={row} edit={edit} />} />;
-  return <JumpingResultRows entries={entries} columns={columns} plaqueContext={plaqueContext} edit={edit} />;
+export function ResultRows({ entries, columns, plaqueContext, edit, sponsors }: { entries: ResultEntry[]; columns: ResultColumn[]; plaqueContext?: ResultPlaqueContext; edit?: ResultRowsEdit; sponsors?: BinomialSponsorRows }) {
+  if (columns.some(col => col.key === dressageFinalKey)) return <DressageResultRows entries={entries} columns={columns} edit={edit} sponsors={sponsors} pencil={row => <ResultRowPencil row={row} edit={edit} />} />;
+  return <JumpingResultRows entries={entries} columns={columns} plaqueContext={plaqueContext} edit={edit} sponsors={sponsors} />;
 }
 
-function JumpingResultRows({ entries, columns: sourceColumns, plaqueContext, edit }: { entries: ResultEntry[]; columns: ResultColumn[]; plaqueContext?: ResultPlaqueContext; edit?: ResultRowsEdit }) {
+function JumpingResultIdentity({ row, plaque, logos, edit }: {
+  row: ResultEntry; plaque: ResultPlaque | null; logos?: readonly BinomialSponsor[]; edit?: ResultRowsEdit;
+}) {
+  const rider = <p className="uppercase font-bold text-[#123E59] [overflow-wrap:anywhere]">{row.rider}</p>;
+  const horse = <p className="uppercase text-neutral-700 [overflow-wrap:anywhere]">{row.horse}</p>;
+  const club = (row.club || row.category) && <p className="uppercase mt-0.5 text-[10px] sm:text-[11px] text-neutral-500 [overflow-wrap:anywhere]"><ClubCategoryLine club={row.club} category={row.category} clubFirst/></p>;
+  return <div className="grid gap-y-0.5">
+    <div className={logos?.length ? 'hidden sm:contents' : 'contents'}>
+      <BinomialWithSponsors logos={logos}><div className={`relative ${plaque ? 'pr-8' : ''}`}>{rider}{plaque && <PlaqueDownload plaque={plaque} />}</div>{horse}</BinomialWithSponsors>
+      {club}
+    </div>
+    {!!logos?.length && <div className="relative grid gap-y-0.5 sm:hidden">
+      <div className={plaque ? 'me-[calc(1.625rem+min(24%,3rem)+0.375rem)] grid min-w-0 gap-y-0.5' : 'me-[calc(min(24%,3rem)+0.375rem)] grid min-w-0 gap-y-0.5'}>{rider}{horse}{club}</div>
+      <RotatingBinomialSponsor logos={logos} className={`absolute top-1/2 aspect-square w-[min(24%,3rem)] -translate-y-1/2 ${plaque ? 'end-[1.625rem]' : 'end-0'}`}/>
+      {plaque && <PlaqueDownload plaque={plaque}/>}
+    </div>}
+    <ResultRowPencil row={row} edit={edit} />
+  </div>;
+}
+
+function JumpingResultRows({ entries, columns: sourceColumns, plaqueContext, edit, sponsors }: { entries: ResultEntry[]; columns: ResultColumn[]; plaqueContext?: ResultPlaqueContext; edit?: ResultRowsEdit; sponsors?: BinomialSponsorRows }) {
   const columns = resultDisplayColumns(sourceColumns.filter(col => col.key !== 'award'));
   const awards = entries.flatMap(row => {
     const award = row.values?.award?.trim();
@@ -113,7 +136,7 @@ function JumpingResultRows({ entries, columns: sourceColumns, plaqueContext, edi
           const plaque = plaqueContext ? resultPlaqueData(plaqueContext, row) : null;
           return <tr key={row.position} className={`group ${index > 0 && competitionCategoryLabel(row.category).toLocaleLowerCase() !== competitionCategoryLabel(entries[index - 1].category).toLocaleLowerCase() ? 'result-category-start' : ''}`}>
           <td className={`result-place result-frozen-cell tabular-nums ${row.qualified === true ? 'text-[#A61E4D] font-bold' : 'text-neutral-500'}`} aria-label={row.qualified === true ? `Puesto ${row.rank || ''}, clasificado` : undefined}>{row.rank || ''}</td>
-          <td className="result-person result-frozen-cell"><div className="grid gap-y-0.5"><div className="relative"><p className={`uppercase font-bold text-[#123E59] [overflow-wrap:anywhere] ${plaque ? 'pr-8' : ''}`}>{row.rider}</p>{plaque && <PlaqueDownload plaque={plaque} />}</div><p className="uppercase text-neutral-700 [overflow-wrap:anywhere]">{row.horse}</p>{(row.club || row.category) && <p className="uppercase mt-0.5 text-[10px] sm:text-[11px] text-neutral-500 [overflow-wrap:anywhere]"><ClubCategoryLine club={row.club} category={row.category} clubFirst/></p>}<ResultRowPencil row={row} edit={edit} /></div></td>
+          <td className="result-person result-frozen-cell"><JumpingResultIdentity row={row} plaque={plaque} logos={sponsors?.get(String(row.position))} edit={edit}/></td>
           {columns.map(col => <td key={col.key} className="result-metric-cell tabular-nums" title={col.label}>{value(row, col.key)}</td>)}
         </tr>; })}</tbody>
       </table>
@@ -140,6 +163,7 @@ export function ResultsView({ classId, embedded = false, onOpenClassView }: { cl
   const event = events.find(item => item.id === entry?.eventId);
   const eventName = event?.name;
   const result = publishedResults(classId, resultHeads, resultVersions);
+  const sponsors = useBinomialSponsors(classId, 'results', !!entry && !!result?.entries.length && !resultsError, result?.id ?? null);
   const pdf = resultPdf(documents, classId);
   const resultDoc = documents.find(doc => doc.classId === classId && doc.type === 'RESULT');
   const query = search.trim().toLocaleLowerCase();
@@ -170,7 +194,7 @@ export function ResultsView({ classId, embedded = false, onOpenClassView }: { cl
       <ResultDetailsPanel details={result.details} />
       <h2 className="font-semibold mt-5">Resultados <span className="font-normal text-neutral-500">· {result.entries.length} participantes</span></h2>
       <label className="flex items-center gap-2 border border-neutral-200 rounded-lg px-3 mt-5 mb-3"><Search size={18} className="text-neutral-400" /><input aria-label="Buscar en resultados" placeholder="Buscar jinete, caballo o club" className="min-h-11 w-full min-w-0 bg-transparent text-sm" value={search} onChange={e => setSearch(e.target.value)} /></label>
-      <ResultRows entries={rows} columns={result.columns} plaqueContext={eventName ? { eventName, className: entry.name, classNumber: entry.number } : undefined} />
+      <ResultRows entries={rows} columns={result.columns} sponsors={sponsors} plaqueContext={eventName ? { eventName, className: entry.name, classNumber: entry.number } : undefined} />
       {!result.entries.length && <p className="py-8 text-neutral-500">Resultados publicados sin participantes.</p>}
       {!!result.entries.length && !rows.length && <p className="py-8 text-neutral-500">No hay coincidencias.</p>}
     </PublicListZoom>}

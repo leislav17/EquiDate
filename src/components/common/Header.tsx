@@ -5,6 +5,7 @@ import type { EventDiscipline } from '../../types/equestrian';
 import { disciplineLabels } from '../../utils/disciplines';
 import { navigate } from '../../utils/navigation';
 import { accountModules,accountRole } from '../../utils/accountNavigation';
+import { EquiDateHeaderLogo } from './EquiDateHeaderLogo';
 
 export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: boolean }> = ({ discipline, unpinOnMobile = false }) => {
   const { activeView, setActiveView, isAdmin, session, logoutAdmin, routeLocation } = useEquestrian();
@@ -49,13 +50,7 @@ export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: bo
     <div className="relative equidate-container h-16 flex items-center justify-between">
       <button type="button" aria-label="Abrir menú" aria-expanded={open} aria-controls="main-menu" onClick={() => { setUserMenuOpen(false); setOpen(true); }} className="min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-white/10 shrink-0"><Menu size={24} /></button>
       <button type="button" onClick={() => go('/')} title="EquiDate — Inicio" aria-label="EquiDate — Inicio" className={`${hasAccount ? 'flex-1 min-w-0 justify-center lg:absolute lg:left-1/2 lg:-translate-x-1/2' : 'absolute left-1/2 -translate-x-1/2'} min-h-11 flex items-center gap-1.5 sm:gap-3 rounded-lg focus-visible:ring-2 focus-visible:ring-white/30 hover:opacity-90`}>
-        <svg viewBox="630 761 4075 3618" className={hasAccount ? 'w-8 sm:w-14 h-12 shrink-0' : 'w-11 sm:w-14 h-12 shrink-0'} aria-hidden="true">
-          <image href="/equidate-symbol.png" width="5225" height="5225" />
-        </svg>
-        <span className="w-[2px] h-8 shrink-0 rounded-full bg-[#A61E4D]" aria-hidden="true" />
-        <svg viewBox="153 1806 4787 1596" className={hasAccount ? 'w-20 sm:w-44 h-12 shrink-0' : 'w-28 sm:w-44 h-12 shrink-0'} aria-hidden="true">
-          <image href="/equidate-wordmark.png" width="5225" height="5225" />
-        </svg>
+        <EquiDateHeaderLogo compact={hasAccount}/>
       </button>
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
         {hasAccount && <div ref={userMenu} className="relative">

@@ -126,7 +126,6 @@ export function PrivateRiderProfile() {
         </section>}
         <section aria-labelledby="priv-results">
           <h2 id="priv-results" className="mb-2 text-xl font-bold text-[#123E59]">Mis resultados</h2>
-          <p className="mb-3 text-sm text-neutral-600">Resultados oficiales</p>
           {data.results.length>0&&<div className="mb-3 flex flex-wrap gap-2">
             <select aria-label="Filtrar por caballo" className="min-h-11 max-w-full rounded-lg border border-neutral-300 bg-white px-2" value={horse} onChange={e=>setHorse(e.target.value)}><option value="">Todos los caballos</option>{horses.map(h=><option key={h}>{h}</option>)}</select>
             <select aria-label="Filtrar por año" className="min-h-11 rounded-lg border border-neutral-300 bg-white px-2" value={year} onChange={e=>setYear(e.target.value)}><option value="">Todos los años</option>{years.map(y=><option key={y}>{y}</option>)}</select>

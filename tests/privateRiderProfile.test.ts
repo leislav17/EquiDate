@@ -1,12 +1,21 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { privateRiderMarks, sortPrivateResults, filterPrivateResults, groupPrivateUpcoming, isPrivateRiderPath, privateRiderDate, privateRiderRank, privateRiderStartList, privateRiderTime } from '../src/utils/privateRiderProfile.ts';
+import { privateRiderMarks, sortPrivateResults, filterPrivateResults, groupPrivateUpcoming, isPrivateRiderPath, privateRiderPath, privateRiderSlugFromPath, privateRiderDate, privateRiderRank, privateRiderStartList, privateRiderTime } from '../src/utils/privateRiderProfile.ts';
 
 test('private route matches only its exact path, with optional trailing slash', () => {
  assert.equal(isPrivateRiderPath('/matias-albarracin'),true);
  assert.equal(isPrivateRiderPath('/matias-albarracin/'),true);
  assert.equal(isPrivateRiderPath('/matias-albarracin/fotos'),false);
  assert.equal(isPrivateRiderPath('/matias-albarracin-jr'),false);
+});
+
+test('roster-generated profile URLs accept only a valid exact slug and preserve the old Matías link', () => {
+ assert.equal(privateRiderPath('matias-albarracin'),'/matias-albarracin');
+ assert.equal(privateRiderPath('jinete-ejemplo-42'),'/perfil/jinete-ejemplo-42');
+ assert.equal(privateRiderSlugFromPath('/perfil/jinete-ejemplo-42/'),'jinete-ejemplo-42');
+ for (const path of ['/perfil','/perfil/','/perfil/Jinete','/perfil/jinete.ejemplo','/perfil/jinete%2Fejemplo','/perfil/jinete-hijo/interno','/perfil/abc--def','/perfil/'+'x'.repeat(101)]) {
+  assert.equal(privateRiderSlugFromPath(path),undefined,path);
+ }
 });
 
 const base = { date:'2026-12-19', event:'Concurso prueba', arena:'Césped', class_name:'1,40 m', class_number:'04', horse:'Caballo de prueba' };

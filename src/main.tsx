@@ -1,5 +1,5 @@
 import { PrivateRiderProfile } from './components/public/PrivateRiderProfile';
-import { isPrivateRiderPath } from './utils/privateRiderProfile';
+import { privateRiderSlugFromPath } from './utils/privateRiderProfile';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
@@ -18,12 +18,13 @@ const startOrder = path.startsWith(OBS_START_PATH);
 const fullResults = path.startsWith(OBS_FULL_RESULTS_PATH);
 const entryOverlay = path.startsWith(OBS_ENTRY_PATH);
 const championship = path.startsWith(OBS_CHAMPIONSHIP_PATH);
-if (isPrivateRiderPath(path)) {
+const privateProfileSlug = privateRiderSlugFromPath(path);
+if (privateProfileSlug) {
   document.title = 'EquiDate | Perfil privado';
   for (const [name,content] of [['robots','noindex, nofollow, noarchive'],['referrer','no-referrer']]) {
     const meta=document.createElement('meta');meta.name=name;meta.content=content;document.head.append(meta);
   }
-  root.render(<PrivateRiderProfile/>);
+  root.render(<PrivateRiderProfile key={privateProfileSlug} slug={privateProfileSlug}/>);
 } else if (championship || entryOverlay || startOrder || fullResults || path.startsWith(OBS_PATH)) {
   document.title = 'EquiDate | Marcador para OBS';
   document.body.style.overflow = 'hidden';

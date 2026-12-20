@@ -3,12 +3,12 @@ import { Eye, EyeOff, LockKeyhole } from 'lucide-react';
 import { PublicListZoom } from './PublicListZoom';
 import { EquiDateHeaderLogo } from '../common/EquiDateHeaderLogo';
 import { publicReadClient } from '../../lib/supabase';
-import { filterPrivateResults, sortPrivateResults, groupPrivateUpcoming, privateRiderDate, privateRiderMarks, privateRiderRank, privateRiderStartList, privateRiderTime, PRIVATE_RIDER_SLUG, type PrivateRiderData, type PrivateResultSort } from '../../utils/privateRiderProfile';
+import { filterPrivateResults, sortPrivateResults, groupPrivateUpcoming, privateRiderDate, privateRiderMarks, privateRiderRank, privateRiderStartList, privateRiderTime, type PrivateRiderData, type PrivateResultSort } from '../../utils/privateRiderProfile';
 
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-[#123E59] px-4 py-2 font-bold text-white disabled:opacity-45';
 const card = 'rounded-xl border border-neutral-200 bg-white p-4';
 
-export function PrivateRiderProfile() {
+export function PrivateRiderProfile({slug}: {slug: string}) {
   const [password,setPassword] = useState('');
   const [visible,setVisible] = useState(false);
   const [busy,setBusy] = useState(false);
@@ -18,7 +18,7 @@ export function PrivateRiderProfile() {
   const [horse,setHorse] = useState('');
   const [year,setYear] = useState('');
   const [sort,setSort] = useState<PrivateResultSort>('date');
-  const session = {profile_slug:PRIVATE_RIDER_SLUG,session_token:token};
+  const session = {profile_slug:slug,session_token:token};
 
   useEffect(() => {
     if (!token) return;
@@ -31,7 +31,7 @@ export function PrivateRiderProfile() {
       const timeout = setTimeout(() => current.abort(),10_000);
       try {
         const result = await publicReadClient().rpc('equidate_private_profile_data',
-          {profile_slug:PRIVATE_RIDER_SLUG,session_token:token}).abortSignal(current.signal);
+          {profile_slug:slug,session_token:token}).abortSignal(current.signal);
         if (!active) return;
         if (result.error) {setData(null);setError('No pudimos verificar el acceso. Probá de nuevo.');return;}
         if (!result.data) {setData(null);setToken('');setHorse('');setYear('');setSort('date');setError('El acceso venció. Volvé a ingresar la contraseña.');return;}
@@ -46,7 +46,7 @@ export function PrivateRiderProfile() {
     window.addEventListener('focus',resume);
     document.addEventListener('visibilitychange',resume);
     return () => {active = false;pending?.abort();clearInterval(interval);window.removeEventListener('pageshow',resume);window.removeEventListener('focus',resume);document.removeEventListener('visibilitychange',resume);};
-  }, [token]);
+  }, [slug,token]);
 
   async function unlock(event: FormEvent) {
     event.preventDefault();
@@ -54,7 +54,7 @@ export function PrivateRiderProfile() {
     setBusy(true);setError('');
     try {
       const {data: access,error: failed} = await publicReadClient().rpc('equidate_private_profile_unlock',
-        {profile_slug:PRIVATE_RIDER_SLUG,access_password:password});
+        {profile_slug:slug,access_password:password});
       if (failed || !access?.authorized || typeof access.token !== 'string') {
         setError('No pudimos abrir el perfil. Revisá la contraseña o intentá más tarde.');return;
       }

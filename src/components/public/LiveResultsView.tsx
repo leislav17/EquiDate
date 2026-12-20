@@ -190,15 +190,10 @@ function ChampionshipStandings({ rows, activeKeys, round=1, sponsors }: {
   rows: ReturnType<typeof accumulatedChampionship>; activeKeys: readonly string[];
   round?: 1 | 2; sponsors?: BinomialSponsorRows;
 }) {
-  const [rankOrder,setRankOrder]=useState(false);
-  const ordered=championshipEntryOrder(rows,activeKeys,rankOrder);
+  const ordered=championshipEntryOrder(rows,activeKeys,true);
   const cell='border-b border-neutral-200 px-1 py-3 text-center text-xs sm:text-sm whitespace-nowrap';
   return <section className="rounded-xl border border-neutral-200 px-3 py-4 sm:px-5">
     <h2 className="font-display text-lg font-extrabold text-[#123E59]">Clasificación provisoria del campeonato</h2>
-    <div className="mt-3 inline-flex max-w-full flex-wrap rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
-      <button type="button" aria-pressed={!rankOrder} onClick={()=>setRankOrder(false)} className={`px-3 py-2 rounded-md text-xs font-bold ${!rankOrder?'bg-[#123E59] text-white':'text-[#123E59]'}`}>Orden de ingreso R{round}</button>
-      <button type="button" aria-pressed={rankOrder} onClick={()=>setRankOrder(true)} className={`px-3 py-2 rounded-md text-xs font-bold ${rankOrder?'bg-[#123E59] text-white':'text-[#123E59]'}`}>Clasificación</button>
-    </div>
     <div className="mt-3 overflow-x-auto">
       <table className="w-full border-separate border-spacing-0 text-left tabular-nums">
         <thead className="bg-[#123E59] text-white text-[10px] uppercase sm:text-xs">

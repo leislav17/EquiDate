@@ -166,12 +166,14 @@ function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: s
         className="min-w-0 lg:min-h-0 lg:overflow-y-auto lg:overscroll-y-contain lg:[scrollbar-gutter:stable]">
         {selectedList?.kind === 'structured' ? <StartListView key={selectedList.id} classId={selectedList.id} embedded hideBack onOpenClassView={openClassView} />
           : selectedList?.kind === 'live-results' ? <LiveResultsView key={selectedList.id} classId={selectedList.id} embedded hideBack onOpenClassView={openClassView} />
+          : selectedList?.kind === 'championship-live-results' ? <LiveResultsView key={selectedList.id+':championship'} classId={selectedList.id} championshipOnly embedded hideBack onOpenClassView={openClassView} />
           : selectedList?.kind === 'results' ? <ResultsView key={selectedList.id} classId={selectedList.id} embedded onOpenClassView={openClassView} />
           : selectedList?.kind === 'document' ? <section aria-label="Listado de la prueba" className="space-y-3">
             {selectedDocument ? <DocumentViewer document={selectedDocument} mode="inline" /> : <p>Este listado ya no está disponible.</p>}
           </section> : <DayProgram eventId={day.eventId} date={day.date} arenaId={arenaId} showLiveResults
               onOpenStartList={id => setSelectedList({ kind: 'structured', id })}
               onOpenLiveResults={id => setSelectedList({kind:'live-results',id})}
+              onOpenChampionshipResults={id=>setSelectedList({kind:'championship-live-results',id})}
               onOpenResults={id => setSelectedList({ kind: 'results', id })}
               onOpenListDocument={doc => setSelectedList(doc.classId && doc.type === 'START_LIST' ? { kind: 'structured', id: doc.classId }
                 : doc.classId && doc.type === 'RESULT' ? { kind: 'results', id: doc.classId } : { kind: 'document', id: doc.id })} />}

@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { accumulatedChampionship, chaFinalBaseline } from '../src/utils/accumulatedChampionship.ts';
+import { liveStandings, type StandingsEntry } from '../src/utils/liveStandings.ts';
+
+const empty=()=>chaFinalBaseline.map((base,i):StandingsEntry=>({key:'p:'+(i+1),rider:base.rider,horse:base.horse,category:'PRIMERA'}));
+function classify(entries: StandingsEntry[]) {
+  const standings=liveStandings({name:'1,50 m DR'},entries,[],{1:{sharedAllowed:70},2:{sharedAllowed:65}},{rankDoubleRound:true});
+  return accumulatedChampionship(chaFinalBaseline,entries,standings.scoreFor);
+}
+test('The 12 provisional starting scores are sorted ascending, with full padrón name variations',()=>{
+  const entries=empty(); entries[11].rider='JORGE NAHUEL PÉREZ SALGADO'; entries[9].horse='ICEMAN SVG';
+  const ranked=classify(entries);
+  assert.equal(ranked.length,12);
+  assert.ok(ranked.every(row=>row.linked));
+  assert.deepEqual(ranked.slice(0,3).map(row=>[row.rank,row.total]),[[1,181],[2,562],[3,663]]);
+  assert.ok(ranked.every(row=>row.r1===null&&row.r2===null&&row.pending));
+});
+test('Each completed round adds its penalties, not its time; excess-time faults use the live scorer',()=>{
+  const entries=empty();entries[11].mark={obstacle_faults:4,time_seconds:69,phase2_faults:4,phase2_seconds:65.02};entries[11].qualified=true;
+  const ranked=classify(entries);
+  const row=ranked.find(row=>row.key==='p:12')!;
+  assert.equal(row.r1,4);assert.equal(row.r2,5);assert.equal(row.total,1081);
+  assert.equal(row.pending,false);
+  assert.equal(ranked[0].key,'p:11');
+});
+test('A provisional tie shares a rank independent of time, and mismatched or absent pairs do not rank',()=>{
+  const base=[{rider:'A',horse:'H1',prior:1.5},{rider:'B',horse:'H2',prior:5.5},{rider:'C',horse:'H3',prior:8}];
+  const entries:StandingsEntry[]=[{key:'p:2',rider:'A',horse:'H1',category:'PRIMERA'},{key:'p:1',rider:'B',horse:'H2',category:'PRIMERA'},{key:'p:3',rider:'C',horse:'Different horse'}];
+  const ranked=accumulatedChampionship(base,entries,(entry,part)=>part===1?{faults:entry.key==='p:2'?4:0,seconds:entry.key==='p:2'?60:65}:{faults:null,seconds:null});
+  assert.deepEqual(ranked.slice(0,2).map(row=>row.rank),[1,1]);assert.equal(ranked[2].rank,undefined);
+  entries[0].absent=true;
+  assert.equal(accumulatedChampionship(base,entries,()=>({faults:null,seconds:null})).find(row=>row.key==='p:2')?.rank,undefined);
+});
+
+import { CHA_FINAL_CLASS } from '../src/utils/accumulatedChampionship.ts';
+import { resourceHash, resourceSuffix, eventReference } from '../src/utils/navigation.ts';
+test('Championship has its own direct URL, distinct from the DR live results',()=>{
+  const path = '/nacionales-cha/championship-live-results/'+CHA_FINAL_CLASS;
+  const location={pathname:path,search:'',hash:''};
+  assert.equal(eventReference(location),'nacionales-cha');
+  assert.equal(resourceHash(location),'#championship-live-results/'+CHA_FINAL_CLASS);
+  assert.equal(resourceSuffix(resourceHash(location)),'/championship-live-results/'+CHA_FINAL_CLASS);
+});

@@ -8,7 +8,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Award } from 'lucide-react';
 import { publicReadClient, supabase } from '../../lib/supabase';
 import { useEquestrian } from '../../context/EquestrianContext';
-import type { StartEntry } from '../../utils/startLists';
+import { publishedStartList, type StartEntry } from '../../utils/startLists';
 import { combinedLiveKeys, orderLiveEntries } from '../../utils/liveOrder';
 import { publicLiveRiderName } from '../../utils/publicLiveNames';
 import { liveParts } from '../../utils/livePhases';
@@ -23,6 +23,7 @@ import { SponsorSection } from './SponsorSection';
 import { BinomialWithSponsors, RotatingBinomialSponsor } from './BinomialSponsorLogos';
 import { useBinomialSponsors } from '../../hooks/useBinomialSponsors';
 import { liveSponsorIdentity, type BinomialSponsorRows } from '../../utils/binomialSponsors';
+import { accumulatedChampionship, chaFinalBaseline, CHA_FINAL_CLASS } from '../../utils/accumulatedChampionship';
 
 type Snapshot = {
   classId: string;
@@ -184,14 +185,48 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly, showTot
   </div>;
 }
 
-export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;operatorPreview?:boolean;onBack?:()=>void;hideBack?:boolean;onOpenClassView?:OpenClassView}> = ({classId,embedded=false,operatorPreview=false,onBack,hideBack=false,onOpenClassView}) => {
-  const {classes,events,documents,resultHeads,resultVersions,refreshData,setSelectedEventId}=useEquestrian();
+const championshipNumber = (value: number) => value.toFixed(2).replace('.', ',');
+function ChampionshipStandings({ rows }: { rows: ReturnType<typeof accumulatedChampionship> }) {
+  return <section className="rounded-xl border border-neutral-200 px-3 py-4 sm:px-5">
+    <h2 className="font-display text-lg font-extrabold text-[#123E59]">Clasificación provisoria del campeonato</h2>
+    <p className="mt-1 text-xs text-neutral-600">Acumulado anterior + faltas de R1 y R2 de hoy. Menor total, mejor posición. Los recorridos pendientes aún no suman.</p>
+    <div className="mt-3 overflow-x-auto">
+      <table className="w-full border-separate border-spacing-0 text-left tabular-nums">
+        <thead className="bg-[#123E59] text-white text-[10px] uppercase sm:text-xs"><tr>
+          <th className="rounded-l-lg px-2 py-3 text-center" scope="col">Pos.</th>
+          <th className="px-2 py-3" scope="col">Jinete / Caballo</th>
+          <th className="px-1 py-3 text-center" scope="col" title="Acumulado anterior">Ant.</th>
+          <th className="px-1 py-3 text-center" scope="col" title="Faltas recorrido 1">R1</th>
+          <th className="px-1 py-3 text-center" scope="col" title="Faltas recorrido 2">R2</th>
+          <th className="rounded-r-lg px-2 py-3 text-center" scope="col">Total</th>
+        </tr></thead>
+        <tbody>{rows.map(row=><tr key={row.key}>
+          <td className="border-b border-neutral-200 px-1 py-3 text-center text-xs font-bold text-[#A61E4D] sm:text-sm">{row.rank != null ? row.rank+'°' : '–'}</td>
+          <td className="border-b border-neutral-200 px-2 py-3 text-xs leading-snug uppercase sm:text-sm">
+            <span className="block font-bold text-[#123E59]">{row.rider}</span>
+            <span className="block mt-1 font-bold italic text-neutral-600">{row.horse}</span>
+            {!row.linked ? <span className="text-[#A61E4D] normal-case">Sin vincular</span> : row.terminal ? <span className="text-[#A61E4D]">{liveStatusLabels[row.terminal]}</span> : row.pending ? <span className="text-[10px] text-neutral-500 normal-case">Pendiente</span> : null}
+          </td>
+          <td className="border-b border-neutral-200 px-1 py-3 text-center text-xs sm:text-sm whitespace-nowrap">{championshipNumber(row.prior)}</td>
+          <td className="border-b border-neutral-200 px-1 py-3 text-center text-xs sm:text-sm">{row.r1 ?? '–'}</td>
+          <td className="border-b border-neutral-200 px-1 py-3 text-center text-xs sm:text-sm">{row.r2 ?? '–'}</td>
+          <td className="border-b border-neutral-200 px-2 py-3 text-center text-xs font-extrabold text-[#123E59] sm:text-sm whitespace-nowrap">{row.terminal ? '–' : championshipNumber(row.total/100)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </section>;
+}
+
+export const LiveResultsView: React.FC<{classId:string;championshipOnly?:boolean;embedded?:boolean;operatorPreview?:boolean;onBack?:()=>void;hideBack?:boolean;onOpenClassView?:OpenClassView}> = ({classId,championshipOnly=false,embedded=false,operatorPreview=false,onBack,hideBack=false,onOpenClassView}) => {
+  const {classes,events,documents,startHeads,startVersions,resultHeads,resultVersions,refreshData,setSelectedEventId}=useEquestrian();
   const entry=classes.find(c=>c.id===classId);
   const event = events.find(item => item.id === entry?.eventId);
   const { jumpOff, qualifiedSecond } = liveParts(entry ?? {});
   const doubleRound = qualifiedSecond && !jumpOff;
   const [state,setState] = useState<State>({status:'loading'});
   const [refreshFailed, setRefreshFailed] = useState(false);
+  const hasAccumulatedChampionship = classId === CHA_FINAL_CLASS && doubleRound;
+  const championshipSelected = championshipOnly && hasAccumulatedChampionship;
 
   useEffect(() => {
     let active = true;
@@ -285,12 +320,14 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;operato
     : snap?.maintenance ? 'Acondicionamiento de pista' : null;
   const card='rounded-xl border border-neutral-200 px-3 py-4 sm:px-5';
   const heading='font-display text-lg font-extrabold text-[#123E59]';
+  if (championshipOnly && !hasAccumulatedChampionship) return <p className="equidate-container py-6 text-sm text-neutral-600">No hay clasificación acumulada disponible para esta prueba.</p>;
   return <section className={embedded ? 'bg-white rounded-2xl border border-neutral-200 p-4 sm:p-6' : 'min-h-[calc(100vh-64px)] bg-[#f4f6f8] py-5'}>
     <div className={embedded ? '' : 'equidate-container'}>
       {!hideBack && <button onClick={()=>onBack?onBack():setSelectedEventId(entry?.eventId||null)} className="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-[#123E59]"><ArrowLeft size={18}/>{embedded?'Volver a las pruebas de la jornada':'Volver al concurso'}</button>}
       <div className={embedded ? (hideBack ? '' : 'mt-4') : 'mt-4 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6'}>
         <p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry?.number}</p>
-        <h1 className="font-display text-2xl font-bold text-[#123E59] break-words">{entry?.name || 'Resultados en vivo'}</h1>
+        <h1 className="font-display text-2xl font-bold text-[#123E59] break-words">{championshipSelected ? 'Resultados campeonato en vivo' : (entry?.name || 'Resultados en vivo')}</h1>
+        {championshipSelected && <p className="mt-1 text-sm font-semibold text-[#123E59]">{entry?.name}</p>}
         {!showOfficial && !awaitingOfficial && <p className="mt-2 text-sm font-bold text-[#A61E4D]">Resultados provisorios · No oficiales</p>}
         {refreshFailed && snap && <p className="mt-2 text-sm text-neutral-600" role="status">No se pudo actualizar. Mostrando los últimos resultados recibidos.</p>}
         {!!results?.optimalTimes.length && <p className="mt-1 text-sm font-semibold text-[#123E59]">
@@ -299,14 +336,15 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;operato
             + new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(seconds) + ' s'
           ).join(' · ')}
         </p>}
-        {!operatorPreview && (snap || showOfficial) && <div className="mt-5 flex flex-wrap items-center gap-2">
-          <ClassViewSelector classId={classId} current="live-results"
-            live={showOfficial ? 'official' : snap?.finishedAt ? 'finished' : 'live'} onOpen={onOpenClassView} />
-          {snap && <ClassShareButton view="live-results" classId={classId} event={event} />}
+        {!operatorPreview && (snap || showOfficial || championshipSelected) && <div className="mt-5 flex flex-wrap items-center gap-2">
+          <ClassViewSelector classId={classId} current={championshipSelected ? 'championship-live-results' : 'live-results'}
+            live={showOfficial ? 'official' : snap?.finishedAt ? 'finished' : snap ? 'live' : 'closed'} onOpen={onOpenClassView} />
+          {(snap || championshipSelected) && <ClassShareButton view={championshipSelected ? 'championship-live-results' : 'live-results'} classId={classId} event={event} />}
         </div>}
         {results && snap ? <PublicListZoom><div className="mt-4 space-y-4">
           {trackStatus ? hasResults && <LiveTrackStatus title={trackStatus} />
             : snap.current && <CurrentPairCard pair={snap.current} sponsors={sponsors} />}
+          {championshipSelected ? <ChampionshipStandings rows={accumulatedChampionship(chaFinalBaseline,snap.entries,results.scoreFor)} /> : <>
           {!beforeSecondRound && <section className={card}><h2 className={heading}>{doubleRound && !results.secondRoundStarted ? 'Resultados del primer recorrido' : 'Clasificación provisoria'}</h2>
             {results.isTod && <p className="text-sm text-neutral-600">{results.todUsesOptimal
               ? 'Orden provisorio por faltas y cercanía al tiempo óptimo cuando está disponible.'
@@ -344,6 +382,12 @@ export const LiveResultsView: React.FC<{classId:string;embedded?:boolean;operato
           {otherPending.length > 0 && <section className={card}><h2 className={heading}>Resultados pendientes</h2>
             <ResultsRows sponsors={sponsors} rows={otherPending} labels={results.labels} twoPhases={showSecond} timeOnly={results.tableC}/>
           </section>}
+          </>}
+        </div></PublicListZoom> : championshipSelected && state.status==='closed' && !showOfficial ? <PublicListZoom><div className="mt-4">
+          <p className="mb-3 text-sm text-neutral-600">Todavía no comenzó la última prueba; se muestran los acumulados anteriores.</p>
+          <ChampionshipStandings rows={accumulatedChampionship(chaFinalBaseline,
+            (publishedStartList(classId,startHeads,startVersions)?.entries ?? []).map(row=>({...row,key:'p:'+row.position})),
+            ()=>({faults:null,seconds:null}))}/>
         </div></PublicListZoom> : <p className="py-6 text-sm text-neutral-600" role={state.status==='error'?'alert':'status'}>{
           showOfficial?'Ya se publicaron los resultados oficiales.':awaitingOfficial?'Cargando resultados oficiales…':state.status==='loading'?'Consultando resultados…':
           state.status==='error'?'No se pudieron consultar las marcas. Reintentando…':'Los resultados en vivo no están disponibles para esta prueba.'

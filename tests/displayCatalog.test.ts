@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compactCategoryList, makeDisplayCatalog } from '../src/utils/displayCatalog.ts';
+import { distinctClubNames, compactCategoryList, makeDisplayCatalog } from '../src/utils/displayCatalog.ts';
 
 test('recognized rider categories have a consistent name and small-screen label',()=>{
  const labels=makeDisplayCatalog();
@@ -25,4 +25,15 @@ test('admin aliases choose one full label and compact code; conflicting aliases 
  assert.equal(c.club('Club desconocido').name,'Club desconocido');
  assert.equal(c.category('Especial C').name,'Categoría Especial');
  assert.equal(c.category('Especial C').short,'ESP');
+});
+
+test('rider search displays each registered club once after resolving its aliases', () => {
+ const labels = makeDisplayCatalog({clubs:[
+  { name:'Haras Solaguayre',code:null,aliases:['Hs Solaguayre','Solaguayre','H SOLAGUAYRE','HA. SOLAGUAYRE','HS. SOLAG','HRS. SOLAGUAYRE'] },
+  { name:'Otro Club',code:'OC',aliases:[] },
+ ],categories:[]});
+ assert.deepEqual(distinctClubNames([
+  'H SOLAGUAYRE','HA. SOLAGUAYRE','HS SOLAGUAYRE','Hs Solaguayre','HS. SOLAG','HARAS SOLAGUAYRE','HRS. SOLAGUAYRE',
+  'OC','Otro Club','Club sin variante registrada','',
+ ],labels),['Haras Solaguayre','Otro Club','Club sin variante registrada']);
 });

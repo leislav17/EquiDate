@@ -10,10 +10,11 @@ import { liveParts } from '../../utils/livePhases';
 import { readLive } from '../../lib/obsLiveData';
 import { effectiveObsEntryOptions, sameObsEntryOptions, isObsEntryLogo, obsEntryActivePair, obsEntryLabels, obsEntryOrderLabel, obsEntryRiderCaption, OBS_ENTRY_REFRESH_MS, OBS_LOGO_BUCKET, obsUploadedLogoPath, obsUploadedLogoFilename, obsUploadedLogoName, readObsEntryOptions, type ObsEntryLogo, type ObsEntryPair } from '../../utils/obsEntry';
 import { isLiveTrackState, liveTrackStateLabel, type LiveTrackState } from '../../utils/liveTrackState';
+import { obsEntrySavedFaults } from '../../utils/obsEntrySavedFaults';
 import { previewObsFaults } from '../../utils/obsEntryFaultPreview';
 import './obsEntry.css';
 
-type View = { status:'loading'|'hidden'|'error' } | { status:'visible'; name:string; category:string; trackState?:LiveTrackState; pair:(ObsEntryPair & { key:string; orderLabel?:string|null }) | null };
+type View = { status:'loading'|'hidden'|'error' } | { status:'visible'; name:string; category:string; trackState?:LiveTrackState; pair:(ObsEntryPair & { key:string; orderLabel?:string|null; faults?:number|null }) | null };
 const TEST_PROJECT='https://slophgtrynlfesjonbzf.supabase.co';
 const examples:ObsEntryPair[]=[
   {rider:'Lucía Vulcano',horse:'La Corina Maximus',category:'Tercera',entry_label:'A'},
@@ -42,15 +43,33 @@ async function readEntry(classId:string,cls:Parameters<typeof liveParts>[0] & {n
   ]);
   if(tracking.error||manualTracking.error) return {status:'error'};
   const mid=manualTracking.data?.current_manual_id;
-  const manual=mid ? await supabase.from('manual_live_entries').select('id,rider,horse,category,entry_label,position').eq('class_id',classId).eq('id',mid).abortSignal(signal).maybeSingle() : {data:null,error:null};
+  const manual=mid ? await supabase.from('manual_live_entries').select('id,rider,horse,category,entry_label,position,obstacle_faults,time_seconds,phase2_faults,phase2_seconds').eq('class_id',classId).eq('id',mid).abortSignal(signal).maybeSingle() : {data:null,error:null};
   if(manual.error) return {status:'error'};
   const pair=obsEntryActivePair(entries, manual.data?[manual.data]:[], tracking.data, manualTracking.data);
   const key=mid?'m:'+mid:'p:'+tracking.data?.current_position;
-  const {qualifiedSecond,jumpOff}=liveParts(cls);
-  const round=pair && qualifiedSecond && !jumpOff ? await readLive(classId,signal,'start-order') : undefined;
+  const {qualifiedSecond,tableC}=liveParts(cls);
+  const round=pair && qualifiedSecond ? await readLive(classId,signal,'start-order') : undefined;
   const data=round?.status==='live' && round.data.versionId===versionId ? round.data : undefined;
   const orderLabel=pair && (!round || data) ? obsEntryOrderLabel(pair,key,data) : null;
-  return {status:'visible',name,category:competitionCategoryLabel(pair?.category)||category,pair:pair?{...pair,key,orderLabel}:null};
+  let faults:number|null=null;
+  if(pair && data) faults=obsEntrySavedFaults(data,key);
+  else if(pair && !qualifiedSecond && !tableC) {
+    // Only fetch marks/outcomes for the tracked rider; unchanged revisions do not
+    // run this read. Manual marks already came back with the identity above.
+    const [marks,outcomes,limits]=await Promise.all([
+      !mid && versionId && tracking.data?.current_position!=null
+        ? supabase.from('provisional_live_results').select('position,obstacle_faults,time_seconds,phase2_faults,phase2_seconds')
+          .eq('class_id',classId).eq('start_version_id',versionId).eq('position',tracking.data.current_position).abortSignal(signal)
+        : {data:[],error:null},
+      supabase.from('live_result_outcomes').select('entry_key,part,status,known_faults').eq('class_id',classId).eq('entry_key',key).abortSignal(signal),
+      supabase.from('live_time_limits').select('settings').eq('class_id',classId).abortSignal(signal).maybeSingle(),
+    ]);
+    if([marks,outcomes,limits].some(result=>result.error))return {status:'error'};
+    faults=obsEntrySavedFaults({entry:cls,versionId,entries:entries.map(row=>({...row,category:row.category??undefined})),marks:marks.data??[],manual:manual.data?[manual.data]:[],
+      outcomes:outcomes.data??[],limits:limits.data?.settings??{},qualifiers:[],noShows:[],manualNoShows:[]},key);
+  }
+  if(pair && qualifiedSecond && !data)return {status:'error'};
+  return {status:'visible',name,category:competitionCategoryLabel(pair?.category)||category,pair:pair?{...pair,key,orderLabel,faults}:null};
 }
 
 // The natural text width drives the blue band. Only at its safe width limit
@@ -185,6 +204,7 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
   const label=shown.status==='visible'?obsEntryLabels(opts,shown.name,shown.category,value=>compactCategoryList(value,catalogLabels)):null;
   const categoryText=label?.categories??'';
   const pair=shown.status==='visible'?shown.pair:null;
+  const displayedFaults=simulating?previewFaults:pair?.faults??null;
   const riderCaption=pair?obsEntryRiderCaption(pair.rider,pair.orderLabel??null):'';
   const notice=shown.status==='visible'?liveTrackStateLabel(shown.trackState??'active'):'';
   return <main className={preview?'obs-entry-preview':'obs-entry-source'}>
@@ -192,7 +212,7 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
     {shown.status!=='visible' && preview && <p className="obs-entry-status">{shown.status==='loading'?'Buscando binomio en pista…':shown.status==='error'?'No se pudo consultar el vivo.':'El zócalo aparece al compartir el vivo.'}</p>}
     {shown.status==='visible' && label && <div className="obs-entry-stage">
       <AnimatePresence mode="wait" initial={false}>
-        {(pair||notice)&&<motion.div className={`obs-entry-band obs-entry-left${pair&&previewFaults!=null?' obs-entry-has-faults':''}`}
+        {(pair||notice)&&<motion.div className={`obs-entry-band obs-entry-left${pair&&displayedFaults!=null?' obs-entry-has-faults':''}`}
           key={notice||[pair?.key,pair?.rider,pair?.horse].join('|')}
           initial={{x:reducedMotion?0:'-102%'}} animate={{x:0}} exit={{x:reducedMotion?0:'-102%'}}
           transition={{duration:reducedMotion?0:.30,ease:'easeInOut'}}>
@@ -202,12 +222,12 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
               <strong title={riderCaption}>{riderCaption}</strong>
               <em title={pair.horse}>{pair.horse.toLocaleUpperCase('es-AR')}</em>
             </FitCopy>}
-          {pair&&previewFaults!=null&&<div className="obs-entry-fault-slot">
+          {pair&&displayedFaults!=null&&<div className="obs-entry-fault-slot">
             <motion.div className="obs-entry-fault-card" initial={reducedMotion?false:{x:'-100%',opacity:0}}
               animate={{x:0,opacity:1}} transition={{duration:.22,ease:'easeOut'}}>
               <span>FALTAS</span>
-              <motion.strong key={previewFaults} initial={reducedMotion?false:{opacity:.65,y:5}}
-                animate={{opacity:1,y:0}} transition={{duration:.18}} aria-live="polite">{previewFaults}</motion.strong>
+              <motion.strong key={displayedFaults} initial={reducedMotion?false:{opacity:.65,y:5}}
+                animate={{opacity:1,y:0}} transition={{duration:.18}} aria-live="polite">{displayedFaults}</motion.strong>
             </motion.div>
           </div>}
         </motion.div>}

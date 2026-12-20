@@ -148,6 +148,34 @@ test('2F and 2FE can save unknown initial timing without weakening access or sta
       'select equidate_save_second_round_and_advance($1,$2,$3,$4,$5)', [c,version,key,phase,order]);
     const p1='p:1',p2='p:2',m1=`m:${m}`,m2=`m:${nextManual}`;
     const stageOrder=[p2,m2,m1,p1];
+    await db.exec(readFileSync('supabase/migrations/20261220113000_live_partial_faults_keep_current.sql','utf8'));
+    await db.query("update competition_classes set name='TD',catalog=null where id=$1",[c]);
+    await db.query("update live_tracking set current_position=1 where class_id=$1",[c]);
+    await db.query("update manual_live_tracking set current_manual_id=null where class_id=$1",[c]);
+    await db.exec('set role authenticated');
+    await combined(p1,{status:'pending',faults:4},null);
+    await combined(p1,{status:'pending',faults:8},null);
+    await db.exec('reset role');
+    assert.equal((await db.query<{current_position:number}>('select current_position from live_tracking')).rows[0].current_position,1);
+    assert.deepEqual((await db.query("select status,known_faults from live_result_outcomes where entry_key='p:1'")).rows,[{status:'pending',known_faults:8}]);
+    await db.exec('set role authenticated');
+    await combined(p1,{faults:8,seconds:55},null);
+    await db.exec('reset role');
+    assert.equal((await db.query<{current_position:number}>('select current_position from live_tracking')).rows[0].current_position,2);
+    await db.exec('set role authenticated');
+    await combined(p1,{clear:true},null);
+    await db.exec('reset role');
+    await db.query("update competition_classes set name='Doble faz especial',catalog=null where id=$1",[c]);
+    await db.query("update live_tracking set current_position=1 where class_id=$1",[c]);
+    await db.exec('set role authenticated');
+    await combined(p1,{faults:4,seconds:null},{status:'pending',faults:8});
+    await db.exec('reset role');
+    assert.equal((await db.query<{current_position:number}>('select current_position from live_tracking')).rows[0].current_position,1);
+    await db.exec('set role authenticated');
+    await combined(p1,null,{clear:true});
+    await combined(p1,{clear:true},null);
+    await db.exec('reset role');
+
     const current = async () => (await db.query<{key:string}>(
       "select coalesce((select 'm:'||current_manual_id::text from manual_live_tracking where class_id=$1),(select 'p:'||current_position::text from live_tracking where class_id=$1)) key",[c]
     )).rows[0].key;

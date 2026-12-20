@@ -120,7 +120,7 @@ function JumpOffRow({ row, doubleRound, busy, current, onTracking, blocked, outc
     setInvalid('');
     setSaving(true);
     try {
-      const phase = phaseWrite(choice,values.faults,values.seconds,{optionalPhase:!!outcome,hasStoredStatus:!!outcome,
+      const phase = phaseWrite(choice,values.faults,values.seconds,{partialFaults:true,optionalPhase:!!outcome,hasStoredStatus:!!outcome,
         hasStoredMark:row.mark?.phase2_faults!=null || row.mark?.phase2_seconds!=null});
       if (phase && await save(row.key,phase)) {setDraft(null);setChoice(null);}
     } catch(error) {
@@ -161,7 +161,7 @@ function JumpOffRow({ row, doubleRound, busy, current, onTracking, blocked, outc
     </td>
     <td className="min-w-0 md:w-36 md:align-top md:p-3">
       <label className="block"><span className="block font-bold md:sr-only">Tiempo (seg.)</span>
-        <input aria-label={`Tiempo ${phaseLabel} de ${row.rider}`} className={input} disabled={disabled||!!choice} inputMode="decimal" value={values.seconds} onChange={e=>update('seconds',e.target.value)} />
+        <input aria-label={`Tiempo ${phaseLabel} de ${row.rider}`} className={input} disabled={disabled||(!!choice&&choice!=='pending')} inputMode="decimal" value={values.seconds} onChange={e=>{if(choice==='pending'&&e.target.value.trim())setChoice('');update('seconds',e.target.value);}} />
       </label>
       <LiveOutcomeControl label={`Estado ${phaseLabel}: ${row.rider}`} value={choice} disabled={disabled}
         onChange={value=>{setChoice(value);setInvalid('');if(value==='pending'&&!draft&&!outcome&&row.mark?.phase2_faults==null)update('faults','');}}/>

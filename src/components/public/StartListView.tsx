@@ -3,13 +3,13 @@ import { ClassShareButton } from './ClassShareButton';
 import { ClassViewSelector, type OpenClassView } from './ClassViewSelector';
 import { DocumentViewer } from '../viewer/DocumentViewer';
 import { PublicListZoom } from './PublicListZoom';
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowLeft, Bell, Download, Search } from 'lucide-react';
 import { useCanonicalRiderNames } from '../../hooks/useCanonicalRiderNames';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { publishedStartList, startEntryLabel, startPdf, StartEntry } from '../../utils/startLists';
 import { SponsorSection } from './SponsorSection';
-import { BinomialSponsorLogos, BinomialWithSponsors } from './BinomialSponsorLogos';
+import { BinomialWithSponsors } from './BinomialSponsorLogos';
 import type { BinomialSponsorRows } from '../../utils/binomialSponsors';
 import { useBinomialSponsors } from '../../hooks/useBinomialSponsors';
 
@@ -32,6 +32,8 @@ export function StartListRows({ entries, showTime = entries.some(row => row.sche
   return <ol className="divide-y divide-neutral-200" aria-label="Orden de ingreso">
     {entries.map(row => {
       const editing = !!renderField && !!isEditing?.(row);
+      const rowSponsors = sponsors?.get(String(row.position));
+      const hasSponsors = !!rowSponsors?.length;
       return <li key={row.position} className={`grid ${startGrid(showTime)} gap-x-3 gap-y-1 py-5`}>
       <span className="row-span-3 @min-[36rem]:row-span-1 text-neutral-500 tabular-nums">
         {startEntryLabel(row)}.
@@ -42,16 +44,25 @@ export function StartListRows({ entries, showTime = entries.some(row => row.sche
         <span className="uppercase col-start-2 row-start-2 @min-[36rem]:col-start-3 @min-[36rem]:row-start-1 font-bold italic text-neutral-600 [overflow-wrap:anywhere]">{renderField?.(row, 'horse')}</span>
       </> : <>
         <span className="col-start-2 row-start-1 row-span-2 min-w-0 @min-[36rem]:hidden">
-          <BinomialWithSponsors logos={sponsors?.get(String(row.position))}>
+          <BinomialWithSponsors logos={rowSponsors}>
             <span className="block uppercase font-bold text-[#123E59] [overflow-wrap:anywhere]">{row.rider}</span>
             <span className="mt-1 block uppercase font-bold italic text-neutral-600 [overflow-wrap:anywhere]">{row.horse}</span>
           </BinomialWithSponsors>
         </span>
-        <span className="hidden uppercase col-start-2 row-start-1 font-bold text-[#123E59] [overflow-wrap:anywhere] @min-[36rem]:block">{row.rider}</span>
-        <span className="hidden col-start-3 row-start-1 min-w-0 items-center justify-between gap-2 @min-[36rem]:flex">
-          <span className="min-w-0 uppercase font-bold italic text-neutral-600 [overflow-wrap:anywhere]">{row.horse}</span>
-          <BinomialSponsorLogos logos={sponsors?.get(String(row.position))}/>
+        <span className="relative hidden col-start-2 row-start-1 min-w-0 @min-[36rem]:block"
+          style={hasSponsors ? { '--start-sponsor-width': `min(48%, ${(rowSponsors?.length ?? 0) * 3.75 + 1.75}rem)` } as CSSProperties : undefined}>
+          <span className="block min-w-0 uppercase font-bold text-[#123E59] [overflow-wrap:anywhere]"
+            style={hasSponsors ? { marginInlineEnd: 'var(--start-sponsor-width)' } : undefined}>{row.rider}</span>
+          {hasSponsors && <span role="group" aria-label="Sponsors del binomio"
+            className="absolute end-1 top-1/2 flex h-14 @min-[52rem]:end-6 max-w-[48%] -translate-y-1/2 items-center gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]">
+            {rowSponsors?.map(logo => <span key={logo.id} title={logo.name}
+              className="flex size-11 shrink-0 items-center justify-center rounded-md border border-neutral-200 bg-white p-0.5 @min-[52rem]:size-14">
+              <img src={logo.image_url} alt={logo.name} loading="lazy" decoding="async"
+                referrerPolicy="no-referrer" className="size-full object-contain"/>
+            </span>)}
+          </span>}
         </span>
+        <span className="hidden col-start-3 row-start-1 min-w-0 uppercase font-bold italic text-neutral-600 [overflow-wrap:anywhere] @min-[36rem]:block">{row.horse}</span>
       </>}
       {!editing && (row.category || row.club) && <span className="uppercase col-start-2 row-start-3 @min-[36rem]:hidden text-sm text-neutral-500 break-words [overflow-wrap:anywhere]">{<ClubCategoryLine category={row.category} club={row.club} container/>}</span>}
       <span className={`uppercase text-sm text-neutral-500 break-words [overflow-wrap:anywhere] ${editing ? 'col-start-2 row-start-3 @min-[36rem]:col-start-4 @min-[36rem]:row-start-1' : 'hidden @min-[36rem]:block col-start-4 row-start-1'}`}>{editing ? renderField?.(row, 'category') : labels.category(row.category).name}</span>

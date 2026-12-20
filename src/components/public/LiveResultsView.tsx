@@ -198,8 +198,7 @@ function ChampionshipStandings({ rows, activeKeys, round=1, sponsors }: {
       <table className="w-full border-separate border-spacing-0 text-left tabular-nums">
         <thead className="bg-[#123E59] text-white text-[10px] uppercase sm:text-xs">
           <tr>
-            <th rowSpan={2} className="rounded-l-lg px-1 py-3 text-center" scope="col" title={`Orden de ingreso de R${round}`}>N°</th>
-            <th rowSpan={2} className="px-1 py-3 text-center" scope="col" title="Puesto provisorio">Pos.</th>
+            <th rowSpan={2} className="rounded-l-lg px-1 py-3 text-center" scope="col" title="Puesto provisorio">Pos.</th>
             <th rowSpan={2} className="px-2 py-3 min-w-[8rem]" scope="col">Jinete / Caballo</th>
             <th rowSpan={2} className="px-1 py-3 text-center" scope="col">P16</th>
             <th colSpan={2} className="px-1 pt-3 text-center" scope="colgroup">P27</th>
@@ -214,7 +213,6 @@ function ChampionshipStandings({ rows, activeKeys, round=1, sponsors }: {
           </tr>
         </thead>
         <tbody>{ordered.map(row=><tr key={row.key}>
-          <td className={cell+' font-bold text-[#123E59]'}>{row.entryNumber ?? '–'}</td>
           <td className={cell+' font-bold text-[#A61E4D]'}>{row.rank != null ? row.rank+'°' : '–'}</td>
           <td className="border-b border-neutral-200 px-2 py-3 text-xs leading-snug uppercase sm:text-sm">
             <BinomialWithSponsors logos={sponsors?.get(row.key)}>

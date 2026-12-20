@@ -1,4 +1,11 @@
 import { competitionCategoryLabel } from './competitionCategories.ts';
+import { parseLiveEntryLabel } from './liveEntryPosition.ts';
+import { liveJumpOffEntries } from './liveJumpOffEntry.ts';
+import { combinedLiveKeys, mergeSecondRoundOrder, orderLiveEntries } from './liveOrder.ts';
+import { liveParts } from './livePhases.ts';
+import { liveStandings } from './liveStandings.ts';
+import { standingsEntriesForObs, type ObsData } from './obsLive.ts';
+import { publicLiveRiderName } from './publicLiveNames.ts';
 
 export const OBS_ENTRY_PATH = '/obs/zocalo/';
 export const OBS_ENTRY_SIZE = { width: 1920, height: 1080 };
@@ -8,7 +15,7 @@ export const OBS_LOGO_BUCKET = 'obs-logos';
 export const OBS_LOGO_MAX_BYTES = 2 * 1024 * 1024;
 
 export type ObsEntryOptions = { title: string; categories: string; broadcaster: string; club: string };
-export type ObsEntryPair = { rider: string; horse: string; category?: string | null };
+export type ObsEntryPair = { rider: string; horse: string; category?: string | null; entry_label?: string | null; position?: number | null };
 export type ObsEntryLogo = { id: string; name: string; image_url: string };
 
 const empty = (): ObsEntryOptions => ({ title: '', categories: '', broadcaster: '', club: '' });
@@ -99,6 +106,39 @@ export function obsEntryActivePair<T extends ObsEntryPair, U extends ObsEntryPai
   if (mid) return manualTracking?.no_shows?.includes(mid) ? null : manual.find(row=>row.id===mid)??null;
   const pos=tracking?.current_position;
   return pos==null || tracking?.no_shows?.includes(pos) ? null : entries.find(row=>row.position===pos)??null;
+}
+
+/** The display label is independent from the stable tracking position.
+ * Numeric-only imported lists store their actual number as position; manual rows can have neither. */
+export function obsEntryOrderLabel(pair: ObsEntryPair, key: string, doubleRoundData?: ObsData): string | null {
+  if (doubleRoundData && !doubleRoundData.finishedAt) {
+    const { qualifiedSecond, jumpOff } = liveParts(doubleRoundData.entry);
+    if (qualifiedSecond && !jumpOff) {
+      const d = doubleRoundData;
+      const order = combinedLiveKeys(orderLiveEntries(d.entries,d.liveOrder).map(row=>row.position),
+        d.manual.map(row=>row.id),d.combinedOrder);
+      const entries = new Map(standingsEntriesForObs(d).map(row=>[row.key,row]));
+      const standings = liveStandings(d.entry,order.flatMap(k=>{
+        const row=entries.get(k);
+        return row ? [row] : [];
+      }),d.outcomes,d.limits,{rankDoubleRound:true});
+      if (standings.secondRoundPublished) {
+        const rank = new Map(standings.secondRoundOrder.map((row,index)=>[row.key,index]));
+        const rows = liveJumpOffEntries({versionId:d.versionId??'',entries:d.entries,marks:d.marks,manual:d.manual.map(row=>({...row,position:null})),
+          roundQualifiers:d.qualifiers,tracking:{no_shows:d.noShows},manualTracking:{no_shows:d.manualNoShows}},order);
+        rows.sort((a,b)=>(rank.get(a.key)??rows.length)-(rank.get(b.key)??rows.length));
+        const index = mergeSecondRoundOrder(rows,d.doubleRoundOrder).findIndex(row=>row.key===key);
+        if (index >= 0) return String(index+1);
+      }
+    }
+  }
+  const raw=pair.entry_label ?? (pair.position==null?'':String(pair.position));
+  try { return parseLiveEntryLabel(raw)?.toLocaleUpperCase('es-AR')??null; } catch { return null; }
+}
+
+export function obsEntryRiderCaption(rider: string, label: string | null): string {
+  const name=publicLiveRiderName(rider).toLocaleUpperCase('es-AR');
+  return label ? label+'. '+name : name;
 }
 
 export function isObsEntryLogo(row: ObsEntryLogo): boolean {

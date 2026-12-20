@@ -91,6 +91,7 @@ test('admin provisions disabled profiles for active riders, with independent and
  const [authSql]=sql.split('\n-- Protected rider dashboard data\n');
  await db.exec(authSql+'\nCOMMIT;');
  await db.exec(await readFile(new URL('../supabase/migrations/20261220090405_private_rider_profile_provisioning.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../supabase/migrations/20261220104431_private_rider_portal.sql',import.meta.url),'utf8'));
  await db.exec(`insert into public.equidate_roster_profiles values
    (950,'rider','DAMIÁN EDUARDO ÑACIC',null),(951,'rider','DAMIÁN EDUARDO ÑACIC',null),
    (953,'horse','DAMIÁN EDUARDO ÑACIC',null),(954,'rider','DAMIÁN NACIC',950);`);
@@ -120,6 +121,9 @@ test('admin provisions disabled profiles for active riders, with independent and
  assert.deepEqual(await manage(950,'create'),{exists:true,enabled:true,slug});
  assert.deepEqual(await manage(950,'status'),{exists:true,enabled:true,slug});
  await db.exec("reset role; set role anon");
+ assert.deepEqual(await rpc('unlock_by_name','  damián  eduardo nacic ',a.password),{authorized:false});
+ assert.deepEqual(await rpc('unlock_by_name','Nombre sin perfil',a.password),{authorized:false});
+ assert.deepEqual(await rpc('unlock_by_name','Matias Albarracin',a.password),{authorized:false});
  const s=await rpc('unlock',slug,a.password), t=await rpc('unlock',otherSlug,b.password);
  assert.equal(s.authorized,true);
  assert.equal(t.authorized,true);
@@ -129,6 +133,16 @@ test('admin provisions disabled profiles for active riders, with independent and
  await db.exec("update public.equidate_roster_profiles set merged_into=951 where number=950");
  assert.equal(await authorize(slug,s.token!),null);
  assert.equal(Number(await authorize(otherSlug,t.token!)),951);
+ await db.exec('set role anon');
+ const portal = await rpc('unlock_by_name','  Damian   Nacic ',b.password);
+ assert.equal(portal.authorized,true);
+ assert.equal(portal.slug,otherSlug);
+ assert.match(portal.token!,/^[a-f0-9]{64}$/);
+ assert.deepEqual(await rpc('unlock_by_name','Damián Eduardo Ñacic',a.password),{authorized:false});
+ await db.exec('reset role');
+ assert.equal(Number(await authorize(otherSlug,portal.token!)),951);
+ assert.equal(await authorize(slug,portal.token!),null);
+
  await db.exec('set role anon');
  assert.deepEqual(await rpc('unlock',slug,a.password),{authorized:false});
  await admin();

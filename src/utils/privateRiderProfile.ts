@@ -1,4 +1,5 @@
 export const PRIVATE_RIDER_SLUG = 'matias-albarracin';
+export const PRIVATE_RIDER_PORTAL = '/jinetes';
 export const PRIVATE_RIDER_PATH = '/' + PRIVATE_RIDER_SLUG;
 
 const privateRiderSlugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -12,6 +13,10 @@ export function privateRiderSlugFromPath(path: string) {
   if (path === PRIVATE_RIDER_PATH || path === PRIVATE_RIDER_PATH + '/') return PRIVATE_RIDER_SLUG;
   const slug = path.match(/^\/perfil\/([^/]+)\/?$/)?.[1];
   return slug && privateRiderPath(slug) ? slug : undefined;
+}
+
+export function isPrivateRiderPortal(path: string) {
+  return path === PRIVATE_RIDER_PORTAL || path === PRIVATE_RIDER_PORTAL+'/';
 }
 
 export function isPrivateRiderPath(path: string) {

@@ -1,6 +1,7 @@
+import { PrivateRiderPortal } from './components/public/PrivateRiderPortal';
 import { CompetitionLabelsProvider } from './components/CompetitionLabels';
 import { PrivateRiderProfile } from './components/public/PrivateRiderProfile';
-import { privateRiderSlugFromPath } from './utils/privateRiderProfile';
+import { isPrivateRiderPortal, privateRiderSlugFromPath } from './utils/privateRiderProfile';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
@@ -20,12 +21,12 @@ const fullResults = path.startsWith(OBS_FULL_RESULTS_PATH);
 const entryOverlay = path.startsWith(OBS_ENTRY_PATH);
 const championship = path.startsWith(OBS_CHAMPIONSHIP_PATH);
 const privateProfileSlug = privateRiderSlugFromPath(path);
-if (privateProfileSlug) {
+if (privateProfileSlug || isPrivateRiderPortal(path)) {
   document.title = 'EquiDate | Perfil privado';
   for (const [name,content] of [['robots','noindex, nofollow, noarchive'],['referrer','no-referrer']]) {
     const meta=document.createElement('meta');meta.name=name;meta.content=content;document.head.append(meta);
   }
-  root.render(<PrivateRiderProfile key={privateProfileSlug} slug={privateProfileSlug}/>);
+  root.render(privateProfileSlug ? <PrivateRiderProfile key={privateProfileSlug} slug={privateProfileSlug}/> : <PrivateRiderPortal/>);
 } else if (championship || entryOverlay || startOrder || fullResults || path.startsWith(OBS_PATH)) {
   document.title = 'EquiDate | Marcador para OBS';
   document.body.style.overflow = 'hidden';

@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { privateRiderMarks, sortPrivateResults, filterPrivateResults, groupPrivateUpcoming, isPrivateRiderPath, privateRiderPath, privateRiderSlugFromPath, privateRiderDate, privateRiderRank, privateRiderStartList, privateRiderResultsPath, privateRiderTime, readPrivateRiderSession, savePrivateRiderSession } from '../src/utils/privateRiderProfile.ts';
+import { privateRiderMarks, sortPrivateResults, filterPrivateResults, groupPrivateUpcoming, isPrivateRiderPath, isPrivateRiderPortal, privateRiderPath, privateRiderSlugFromPath, privateRiderDate, privateRiderRank, privateRiderStartList, privateRiderResultsPath, privateRiderTime, readPrivateRiderSession, savePrivateRiderSession } from '../src/utils/privateRiderProfile.ts';
 
 test('private route matches only its exact path, with optional trailing slash', () => {
  assert.equal(isPrivateRiderPath('/matias-albarracin'),true);
@@ -87,4 +87,11 @@ test('restores per-tab, per-profile session tokens without storing passwords',()
  const blocked={...store,getItem:()=>{throw Error('blocked')},setItem:()=>{throw Error('blocked')}};
  assert.equal(readPrivateRiderSession('matias-albarracin',blocked),'');
  assert.doesNotThrow(()=>savePrivateRiderSession('matias-albarracin',token,blocked));
+});
+
+test('common rider entry is separate from the public rider search and existing private URLs',()=>{
+ assert.equal(isPrivateRiderPortal('/jinetes'),true);
+ assert.equal(isPrivateRiderPortal('/jinetes/'),true);
+ assert.equal(isPrivateRiderPortal('/buscar/jinetes'),false);
+ assert.equal(isPrivateRiderPortal('/perfil/damian-3256'),false);
 });

@@ -8,12 +8,12 @@ import { filterPrivateResults, sortPrivateResults, groupPrivateUpcoming, private
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-[#123E59] px-4 py-2 font-bold text-white disabled:opacity-45';
 const card = 'rounded-xl border border-neutral-200 bg-white p-4';
 
-export function PrivateRiderProfile({slug}: {slug: string}) {
+export function PrivateRiderProfile({slug,initialToken}: {slug: string;initialToken?:string}) {
   const [password,setPassword] = useState('');
   const [visible,setVisible] = useState(false);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
-  const [token,setToken] = useState(() => readPrivateRiderSession(slug));
+  const [token,setToken] = useState(() => initialToken || readPrivateRiderSession(slug));
   const [verifyAttempt,setVerifyAttempt] = useState(0);
   const [published,setPublished] = useState<{key:string; ids:Set<string>}|null>(null);
   const [data,setData] = useState<PrivateRiderData|null>(null);

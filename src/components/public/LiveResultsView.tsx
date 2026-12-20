@@ -200,9 +200,9 @@ function ChampionshipStandings({ rows, activeKeys, round=1, sponsors }: {
           <tr>
             <th rowSpan={2} className="rounded-l-lg px-1 py-3 text-center" scope="col" title="Puesto provisorio">Pos.</th>
             <th rowSpan={2} className="px-2 py-3 min-w-[8rem]" scope="col">Jinete / Caballo</th>
-            <th rowSpan={2} className="px-1 py-3 text-center" scope="col">P16</th>
+            <th rowSpan={2} className="px-1 pt-3 align-top text-center" scope="col">P16</th>
             <th colSpan={2} className="px-1 pt-3 text-center" scope="colgroup">P27</th>
-            <th colSpan={2} className="px-1 pt-3 text-center bg-[#A61E4D]" scope="colgroup">P41 · Hoy</th>
+            <th colSpan={2} className="px-1 pt-3 text-center bg-[#A61E4D]" scope="colgroup">P41</th>
             <th rowSpan={2} className="rounded-r-lg px-2 py-3 text-center" scope="col">Total</th>
           </tr>
           <tr>

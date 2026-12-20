@@ -42,3 +42,21 @@ test('Championship has its own direct URL, distinct from the DR live results',()
   assert.equal(resourceHash(location),'#championship-live-results/'+CHA_FINAL_CLASS);
   assert.equal(resourceSuffix(resourceHash(location)),'/championship-live-results/'+CHA_FINAL_CLASS);
 });
+
+import { championshipEntryOrder } from '../src/utils/accumulatedChampionship.ts';
+test('P16 and both P27 rounds reconcile to all twelve reported prior totals',()=>{
+  for(const row of chaFinalBaseline) {
+    assert.equal(Math.round((row.p16!+row.p27r1!+row.p27r2!)*100),Math.round(row.prior*100));
+  }
+});
+test('Entry order follows the active round and never changes calculated ranks',()=>{
+  const entries=empty(), ranks=classify(entries);
+  const first=championshipEntryOrder(ranks,entries.map(e=>e.key));
+  assert.equal(first[0].key,'p:1');assert.equal(first[0].rank,12);assert.equal(first[0].entryNumber,1);
+  assert.equal(first[11].key,'p:12');assert.equal(first[11].rank,1);
+  const second=championshipEntryOrder(ranks,['p:8','p:12','p:11']);
+  assert.deepEqual(second.slice(0,3).map(row=>[row.key,row.entryNumber,row.rank]),[['p:8',1,5],['p:12',2,1],['p:11',3,2]]);
+  assert.equal(second[3].entryNumber,undefined);
+  const classification=championshipEntryOrder(ranks,['p:8','p:12','p:11'],true);
+  assert.equal(classification[0].key,'p:12');assert.equal(classification[0].entryNumber,2);
+});

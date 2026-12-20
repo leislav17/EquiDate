@@ -23,7 +23,7 @@ import { SponsorSection } from './SponsorSection';
 import { BinomialWithSponsors, RotatingBinomialSponsor } from './BinomialSponsorLogos';
 import { useBinomialSponsors } from '../../hooks/useBinomialSponsors';
 import { liveSponsorIdentity, type BinomialSponsorRows } from '../../utils/binomialSponsors';
-import { accumulatedChampionship, chaFinalBaseline, CHA_FINAL_CLASS } from '../../utils/accumulatedChampionship';
+import { accumulatedChampionship, championshipEntryOrder, chaFinalBaseline, CHA_FINAL_CLASS } from '../../utils/accumulatedChampionship';
 
 type Snapshot = {
   classId: string;
@@ -186,31 +186,55 @@ function ResultsRows({ rows, labels, twoPhases, qualifiedKeys, timeOnly, showTot
 }
 
 const championshipNumber = (value: number) => value.toFixed(2).replace('.', ',');
-function ChampionshipStandings({ rows }: { rows: ReturnType<typeof accumulatedChampionship> }) {
+function ChampionshipStandings({ rows, activeKeys, round=1, sponsors }: {
+  rows: ReturnType<typeof accumulatedChampionship>; activeKeys: readonly string[];
+  round?: 1 | 2; sponsors?: BinomialSponsorRows;
+}) {
+  const [rankOrder,setRankOrder]=useState(false);
+  const ordered=championshipEntryOrder(rows,activeKeys,rankOrder);
+  const cell='border-b border-neutral-200 px-1 py-3 text-center text-xs sm:text-sm whitespace-nowrap';
   return <section className="rounded-xl border border-neutral-200 px-3 py-4 sm:px-5">
     <h2 className="font-display text-lg font-extrabold text-[#123E59]">Clasificación provisoria del campeonato</h2>
-    <p className="mt-1 text-xs text-neutral-600">Acumulado anterior + faltas de R1 y R2 de hoy. Menor total, mejor posición. Los recorridos pendientes aún no suman.</p>
+    <p className="mt-1 text-xs text-neutral-600">P16 + R1 y R2 de P27 + R1 y R2 de P41. Los recorridos pendientes aún no suman. El menor total determina el puesto.</p>
+    <div className="mt-3 inline-flex max-w-full flex-wrap rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
+      <button type="button" aria-pressed={!rankOrder} onClick={()=>setRankOrder(false)} className={`px-3 py-2 rounded-md text-xs font-bold ${!rankOrder?'bg-[#123E59] text-white':'text-[#123E59]'}`}>Orden de ingreso R{round}</button>
+      <button type="button" aria-pressed={rankOrder} onClick={()=>setRankOrder(true)} className={`px-3 py-2 rounded-md text-xs font-bold ${rankOrder?'bg-[#123E59] text-white':'text-[#123E59]'}`}>Clasificación</button>
+    </div>
     <div className="mt-3 overflow-x-auto">
       <table className="w-full border-separate border-spacing-0 text-left tabular-nums">
-        <thead className="bg-[#123E59] text-white text-[10px] uppercase sm:text-xs"><tr>
-          <th className="rounded-l-lg px-2 py-3 text-center" scope="col">Pos.</th>
-          <th className="px-2 py-3" scope="col">Jinete / Caballo</th>
-          <th className="px-1 py-3 text-center" scope="col" title="Acumulado anterior">Ant.</th>
-          <th className="px-1 py-3 text-center" scope="col" title="Faltas recorrido 1">R1</th>
-          <th className="px-1 py-3 text-center" scope="col" title="Faltas recorrido 2">R2</th>
-          <th className="rounded-r-lg px-2 py-3 text-center" scope="col">Total</th>
-        </tr></thead>
-        <tbody>{rows.map(row=><tr key={row.key}>
-          <td className="border-b border-neutral-200 px-1 py-3 text-center text-xs font-bold text-[#A61E4D] sm:text-sm">{row.rank != null ? row.rank+'°' : '–'}</td>
+        <thead className="bg-[#123E59] text-white text-[10px] uppercase sm:text-xs">
+          <tr>
+            <th rowSpan={2} className="rounded-l-lg px-1 py-3 text-center" scope="col" title={`Orden de ingreso de R${round}`}>N°</th>
+            <th rowSpan={2} className="px-1 py-3 text-center" scope="col" title="Puesto provisorio">Pos.</th>
+            <th rowSpan={2} className="px-2 py-3 min-w-[8rem]" scope="col">Jinete / Caballo</th>
+            <th rowSpan={2} className="px-1 py-3 text-center" scope="col">P16</th>
+            <th colSpan={2} className="px-1 pt-3 text-center" scope="colgroup">P27</th>
+            <th colSpan={2} className="px-1 pt-3 text-center bg-[#A61E4D]" scope="colgroup">P41 · Hoy</th>
+            <th rowSpan={2} className="rounded-r-lg px-2 py-3 text-center" scope="col">Total</th>
+          </tr>
+          <tr>
+            <th className="px-1 pb-3 text-center" scope="col">R1</th>
+            <th className="px-1 pb-3 text-center" scope="col">R2</th>
+            <th className="px-1 pb-3 text-center bg-[#A61E4D]" scope="col">R1</th>
+            <th className="px-1 pb-3 text-center bg-[#A61E4D]" scope="col">R2</th>
+          </tr>
+        </thead>
+        <tbody>{ordered.map(row=><tr key={row.key}>
+          <td className={cell+' font-bold text-[#123E59]'}>{row.entryNumber ?? '–'}</td>
+          <td className={cell+' font-bold text-[#A61E4D]'}>{row.rank != null ? row.rank+'°' : '–'}</td>
           <td className="border-b border-neutral-200 px-2 py-3 text-xs leading-snug uppercase sm:text-sm">
-            <span className="block font-bold text-[#123E59]">{row.rider}</span>
-            <span className="block mt-1 font-bold italic text-neutral-600">{row.horse}</span>
-            {!row.linked ? <span className="text-[#A61E4D] normal-case">Sin vincular</span> : row.terminal ? <span className="text-[#A61E4D]">{liveStatusLabels[row.terminal]}</span> : row.pending ? <span className="text-[10px] text-neutral-500 normal-case">Pendiente</span> : null}
+            <BinomialWithSponsors logos={sponsors?.get(row.key)}>
+              <span className="block font-bold text-[#123E59]">{row.rider}</span>
+              <span className="block mt-1 font-bold italic text-neutral-600">{row.horse}</span>
+            </BinomialWithSponsors>
+            {!row.linked ? <span className="text-[#A61E4D] normal-case">Sin vincular</span> : row.terminal ? <span className="text-[#A61E4D]">{liveStatusLabels[row.terminal]}</span> : round===2 && row.entryNumber==null ? <span className="text-[10px] text-neutral-500 normal-case">No pasa a R2</span> : row.pending ? <span className="text-[10px] text-neutral-500 normal-case">Pendiente</span> : null}
           </td>
-          <td className="border-b border-neutral-200 px-1 py-3 text-center text-xs sm:text-sm whitespace-nowrap">{championshipNumber(row.prior)}</td>
-          <td className="border-b border-neutral-200 px-1 py-3 text-center text-xs sm:text-sm">{row.r1 ?? '–'}</td>
-          <td className="border-b border-neutral-200 px-1 py-3 text-center text-xs sm:text-sm">{row.r2 ?? '–'}</td>
-          <td className="border-b border-neutral-200 px-2 py-3 text-center text-xs font-extrabold text-[#123E59] sm:text-sm whitespace-nowrap">{row.terminal ? '–' : championshipNumber(row.total/100)}</td>
+          <td className={cell}>{row.p16 != null ? championshipNumber(row.p16) : '–'}</td>
+          <td className={cell}>{row.p27r1 ?? '–'}</td>
+          <td className={cell}>{row.p27r2 ?? '–'}</td>
+          <td className={cell}>{row.r1 ?? '–'}</td>
+          <td className={cell}>{row.r2 ?? '–'}</td>
+          <td className={cell+' font-extrabold text-[#123E59]'}>{row.terminal ? '–' : championshipNumber(row.total/100)}</td>
         </tr>)}</tbody>
       </table>
     </div>
@@ -344,7 +368,8 @@ export const LiveResultsView: React.FC<{classId:string;championshipOnly?:boolean
         {results && snap ? <PublicListZoom><div className="mt-4 space-y-4">
           {trackStatus ? hasResults && <LiveTrackStatus title={trackStatus} />
             : snap.current && <CurrentPairCard pair={snap.current} sponsors={sponsors} />}
-          {championshipSelected ? <ChampionshipStandings rows={accumulatedChampionship(chaFinalBaseline,snap.entries,results.scoreFor)} /> : <>
+          {championshipSelected ? <ChampionshipStandings rows={accumulatedChampionship(chaFinalBaseline,snap.entries,results.scoreFor)} sponsors={sponsors}
+            round={results.secondRoundPublished ? 2 : 1} activeKeys={(results.secondRoundPublished ? results.secondRoundOrder : snap.entries).map(row=>row.key)} /> : <>
           {!beforeSecondRound && <section className={card}><h2 className={heading}>{doubleRound && !results.secondRoundStarted ? 'Resultados del primer recorrido' : 'Clasificación provisoria'}</h2>
             {results.isTod && <p className="text-sm text-neutral-600">{results.todUsesOptimal
               ? 'Orden provisorio por faltas y cercanía al tiempo óptimo cuando está disponible.'
@@ -387,7 +412,7 @@ export const LiveResultsView: React.FC<{classId:string;championshipOnly?:boolean
           <p className="mb-3 text-sm text-neutral-600">Todavía no comenzó la última prueba; se muestran los acumulados anteriores.</p>
           <ChampionshipStandings rows={accumulatedChampionship(chaFinalBaseline,
             (publishedStartList(classId,startHeads,startVersions)?.entries ?? []).map(row=>({...row,key:'p:'+row.position})),
-            ()=>({faults:null,seconds:null}))}/>
+            ()=>({faults:null,seconds:null}))} activeKeys={(publishedStartList(classId,startHeads,startVersions)?.entries ?? []).map(row=>'p:'+row.position)}/>
         </div></PublicListZoom> : <p className="py-6 text-sm text-neutral-600" role={state.status==='error'?'alert':'status'}>{
           showOfficial?'Ya se publicaron los resultados oficiales.':awaitingOfficial?'Cargando resultados oficiales…':state.status==='loading'?'Consultando resultados…':
           state.status==='error'?'No se pudieron consultar las marcas. Reintentando…':'Los resultados en vivo no están disponibles para esta prueba.'

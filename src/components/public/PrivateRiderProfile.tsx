@@ -163,7 +163,7 @@ export function PrivateRiderProfile({slug,initialToken}: {slug: string;initialTo
               <select className="min-h-11 rounded-lg border border-neutral-300 bg-white px-2 font-normal" value={sort} onChange={e=>setSort(e.target.value as PrivateResultSort)}><option value="date">Fecha (más reciente)</option><option value="rank">Puesto (mejor primero)</option><option value="horse">Caballo (A–Z)</option></select>
             </label>
           </div>}
-          {rows.length ? <PublicListZoom>
+          {rows.length ? <PublicListZoom startAtMinimum>
             <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white">
               <table className="w-full min-w-[19rem] table-auto text-left text-xs sm:text-sm">
                 <thead className="bg-[#123E59] text-white"><tr>

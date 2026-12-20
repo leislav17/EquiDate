@@ -224,8 +224,8 @@ function ChampionshipStandings({ rows, activeKeys, round=1, sponsors }: {
           <td className={cell}>{row.p16 != null ? championshipNumber(row.p16) : '–'}</td>
           <td className={cell}>{row.p27r1 ?? '–'}</td>
           <td className={cell}>{row.p27r2 ?? '–'}</td>
-          <td className={cell}>{row.r1 ?? '–'}</td>
-          <td className={cell}>{row.r2 ?? '–'}</td>
+          <td className={cell+' text-[#A61E4D]'}>{row.r1 ?? '–'}</td>
+          <td className={cell+' text-[#A61E4D]'}>{row.r2 ?? '–'}</td>
           <td className={cell+' font-extrabold text-[#123E59]'}>{row.terminal || row.noSecondRound ? '–' : championshipNumber(row.total/100)}</td>
         </tr>)}</tbody>
       </table>

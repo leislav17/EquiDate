@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { ObsData } from '../src/utils/obsLive.ts';
 import { compactCategoryList } from '../src/utils/displayCatalog.ts';
-import { isObsEntryLogo, normalizeObsEntryOptions, obsEntryActivePair, effectiveObsEntryOptions, obsEntryLabels, obsEntrySourceUrl, obsEntryUrl, obsLogoFilename, obsUploadedLogoChoice, obsUploadedLogoPath, readObsEntryOptions } from '../src/utils/obsEntry.ts';
+import { isObsEntryLogo, normalizeObsEntryOptions, obsEntryActivePair, obsEntryOrderLabel, obsEntryRiderCaption, effectiveObsEntryOptions, obsEntryLabels, obsEntrySourceUrl, obsEntryUrl, obsLogoFilename, obsUploadedLogoChoice, obsUploadedLogoPath, readObsEntryOptions } from '../src/utils/obsEntry.ts';
 
 const classId='de96a7ca-0f26-4648-a4c5-81732f13b6ca';
 const logo='abca7bdc-0f26-4648-a4c5-81732f13b6ca';
@@ -60,4 +61,39 @@ test('OBS zócalo displays saved or legacy manual category text without abbrevia
   const saved=effectiveObsEntryOptions({categories:'Primera / Invitados · Copa'},legacy);
   assert.equal(obsEntryLabels(saved,'Prueba','Segunda',compactCategoryList).categories,'Primera / Invitados · Copa');
   assert.equal(obsEntryLabels(normalizeObsEntryOptions({}), 'Prueba','Segunda',compactCategoryList).categories,'2DA');
+});
+
+test('the name line keeps the visible letter or BIS and omits an unassigned number',()=>{
+  for (const [entry_label,position,caption] of [
+    ['A',17,'A. MATÍAS ALBARRACÍN'],
+    [' 1 bis ',2,'1 BIS. MATÍAS ALBARRACÍN'],
+    [undefined,12,'12. MATÍAS ALBARRACÍN'],
+    [null,null,'MATÍAS ALBARRACÍN'],
+    ['',null,'MATÍAS ALBARRACÍN'],
+    ['?',3,'MATÍAS ALBARRACÍN'],
+  ] as const) {
+    const pair={rider:'Matías Albarracín',horse:'Baloubelle',entry_label,position};
+    assert.equal(obsEntryRiderCaption(pair.rider,obsEntryOrderLabel(pair,'p:2')),caption);
+  }
+  assert.equal(obsEntryRiderCaption('(1 bis) Matías Albarracín','1 BIS'),'1 BIS. MATÍAS ALBARRACÍN');
+});
+
+test('only double recorrido replaces the initial label with the saved live R2 number',()=>{
+  const pair={position:2,entry_label:'1 bis',rider:'Matías Albarracín',horse:'Baloubelle',category:'Primera'};
+  const data:ObsData={
+    entry:{name:'1,50 m · DR'},versionId:'version',
+    entries:[{position:1,rider:'Otro jinete',horse:'Otro caballo',category:'Primera'},pair],
+    marks:[
+      {position:1,obstacle_faults:4,time_seconds:72,phase2_faults:null,phase2_seconds:null},
+      {position:2,obstacle_faults:0,time_seconds:69,phase2_faults:null,phase2_seconds:null},
+    ],
+    manual:[],noShows:[],manualNoShows:[],qualifiers:['p:version:1','p:version:2'],
+    outcomes:[],limits:{doubleRoundMode:'faults_only'},doubleRoundOrder:['p:2','p:1'],
+  };
+  assert.equal(obsEntryOrderLabel(pair,'p:2',{...data,marks:data.marks.slice(1)}),'1 BIS');
+  assert.equal(obsEntryOrderLabel(pair,'p:2',{...data,qualifiers:[]}),'1 BIS');
+  assert.equal(obsEntryOrderLabel(pair,'p:2',data),'1');
+  assert.equal(obsEntryOrderLabel(pair,'p:2',{...data,doubleRoundOrder:['p:1','p:2']}),'2');
+  assert.equal(obsEntryOrderLabel(pair,'p:2',{...data,entry:{name:'1,50 m · 1D'}}),'1 BIS');
+  assert.equal(obsEntryOrderLabel(pair,'p:2',{...data,entry:{name:'1,50 m · DC'}}),'1 BIS');
 });

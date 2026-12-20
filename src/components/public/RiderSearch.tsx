@@ -1,4 +1,6 @@
 import { PUBLIC_REFRESH_EVENT } from '../../utils/publicRefresh';
+import { useCompetitionLabels } from '../CompetitionLabels';
+import { distinctClubNames } from '../../utils/displayCatalog';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
 import { useEffect, useMemo, useState } from 'react';
 import { useEquestrian } from '../../context/EquestrianContext';
@@ -21,6 +23,7 @@ const RESULTS_PAGE_SIZE = 40;
 
 export function RiderSearch({ admin = false }: { admin?: boolean }) {
   const data = useEquestrian();
+  const labels = useCompetitionLabels();
   const associationScope = sessionDataScope(data.session);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
@@ -40,7 +43,7 @@ export function RiderSearch({ admin = false }: { admin?: boolean }) {
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => { setChecked([]); setReviewSources([]); }, [associations]);
-  const directory = useMemo(() => riderDirectory(admin ? data.events : data.events.filter(event => eventDiscipline(event) !== 'training'), data.classes, data.startHeads, data.startVersions, data.resultHeads, data.resultVersions, associations), [admin, data.events, data.classes, data.startHeads, data.startVersions, data.resultHeads, data.resultVersions, associations]);
+  const directory = useMemo(() => riderDirectory(admin ? data.events : data.events.filter(event => eventDiscipline(event) !== 'training'), data.classes, data.startHeads, data.startVersions, data.resultHeads, data.resultVersions, associations, data.publishedRiderProfiles), [admin, data.events, data.classes, data.startHeads, data.startVersions, data.resultHeads, data.resultVersions, associations, data.publishedRiderProfiles]);
   const matches = searchRiders(directory, query);
   const suggestions = useMemo(() => admin ? suggestRiderAssociations(directory) : [], [admin, directory]);
   const visibleSuggestions = suggestions.filter(s => !query.trim() || s.candidates.some(c => matches.some(m => m.id === c.id)));
@@ -113,13 +116,13 @@ export function RiderSearch({ admin = false }: { admin?: boolean }) {
         <p role="status" className="mt-3 text-sm">{visibleSuggestions.length ? `${visibleSuggestions.length} sugerencias para revisar` : 'No hay sugerencias pendientes con estos datos.'}</p>
         <div className="mt-4 space-y-4">{visibleSuggestions.map(s => <article key={s.id} className="rounded-xl border border-neutral-200 bg-white p-4">
           <p className="font-semibold text-[#A61E4D]">{s.reasons.join(' · ')}</p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">{s.candidates.map(c => <div key={c.id} className="rounded-lg bg-neutral-50 p-3"><h3 className="uppercase font-bold text-[#123E59]">{c.name}</h3><p className="uppercase text-sm mt-1">{c.horses.join(' · ') || 'Caballo no informado'}</p><p className="uppercase text-sm text-neutral-500">{c.clubs.join(' · ') || 'Club no informado'}</p><p className="text-xs mt-1 text-neutral-500">{new Set(c.records.map(r => data.classes.find(cls => cls.id === r.classId)?.eventId)).size} concursos · {c.records.length} registros{c.id.startsWith('manual:') ? ' · Asociación confirmada' : ''}</p></div>)}</div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">{s.candidates.map(c => <div key={c.id} className="rounded-lg bg-neutral-50 p-3"><h3 className="uppercase font-bold text-[#123E59]">{c.name}</h3><p className="uppercase text-sm mt-1">{c.horses.join(' · ') || 'Caballo no informado'}</p><p className="uppercase text-sm text-neutral-500">{distinctClubNames(c.clubs, labels).join(' · ') || 'Club no informado'}</p><p className="text-xs mt-1 text-neutral-500">{new Set(c.records.map(r => data.classes.find(cls => cls.id === r.classId)?.eventId)).size} concursos · {c.records.length} registros{c.id.startsWith('manual:') ? ' · Asociación confirmada' : ''}</p></div>)}</div>
           <button disabled={busy} onClick={() => { const sources = s.candidates.flatMap(c => c.records.map(r => r.source)); setReviewSources(sources); setChecked(sources); setChosenName(''); setReason(s.reasons.join(' · ')); }} className="min-h-11 mt-3 px-4 rounded-lg border border-[#123E59] text-[#123E59] font-semibold">Revisar asociación</button>
         </article>)}</div>
       </section> : !query.trim() ? <p className="mt-8 text-neutral-500">Escribí para encontrar jinetes.</p> : !candidate ? <div className="mt-6">
         <p role="status">{matches.length ? `${matches.length} coincidencias. Seleccioná el jinete correcto.` : 'No hay coincidencias en los datos publicados.'}</p>
         <ul className="mt-4 space-y-3">{visibleMatches.map((c,index) => <li key={c.id}><button onClick={() => setSelected(c.id)} className="flex w-full min-w-0 items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-4 min-h-16 text-left hover:border-[#123E59]">
-          <span className="block min-w-0"><span className="uppercase block font-bold text-[#123E59] break-words">{c.name}</span><span className="uppercase block text-sm mt-1 break-words">{c.horses.join(' · ') || 'Caballo no informado'}</span><span className="uppercase block text-sm text-neutral-500 break-words">{c.clubs.join(' · ') || 'Club no informado'}</span></span>
+          <span className="block min-w-0"><span className="uppercase block font-bold text-[#123E59] break-words">{c.name}</span><span className="uppercase block text-sm mt-1 break-words">{c.horses.join(' · ') || 'Caballo no informado'}</span><span className="uppercase block text-sm text-neutral-500 break-words">{distinctClubNames(c.clubs, labels).join(' · ') || 'Club no informado'}</span></span>
           <RotatingBinomialSponsor logos={sponsorRows.get(String(index+1))} className="size-16 max-w-[25%] sm:size-20" />
         </button></li>)}</ul>
         {lastPage>0 && <nav aria-label="Páginas de jinetes" className="mt-4 flex items-center justify-between gap-2">

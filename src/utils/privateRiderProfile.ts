@@ -1,8 +1,26 @@
 export const PRIVATE_RIDER_SLUG = 'matias-albarracin';
+export const PRIVATE_RIDER_PORTAL = '/jinetes';
 export const PRIVATE_RIDER_PATH = '/' + PRIVATE_RIDER_SLUG;
 
+const privateRiderSlugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export function privateRiderPath(slug: string) {
+  if (slug.length > 100 || !privateRiderSlugPattern.test(slug)) return undefined;
+  return slug === PRIVATE_RIDER_SLUG ? PRIVATE_RIDER_PATH : '/perfil/' + slug;
+}
+
+export function privateRiderSlugFromPath(path: string) {
+  if (path === PRIVATE_RIDER_PATH || path === PRIVATE_RIDER_PATH + '/') return PRIVATE_RIDER_SLUG;
+  const slug = path.match(/^\/perfil\/([^/]+)\/?$/)?.[1];
+  return slug && privateRiderPath(slug) ? slug : undefined;
+}
+
+export function isPrivateRiderPortal(path: string) {
+  return path === PRIVATE_RIDER_PORTAL || path === PRIVATE_RIDER_PORTAL+'/';
+}
+
 export function isPrivateRiderPath(path: string) {
-  return path === PRIVATE_RIDER_PATH || path === PRIVATE_RIDER_PATH + '/';
+  return Boolean(privateRiderSlugFromPath(path));
 }
 
 export type PrivateRiderRow = {
@@ -89,4 +107,28 @@ export function privateRiderTime(time?: string, status?: string) {
 
 export function privateRiderStartList(path?: string) {
   return path && /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/start-list\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(path) ? path : undefined;
+}
+
+export function privateRiderResultsPath(path?: string) {
+  return path && /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/results\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(path) ? path : undefined;
+}
+
+type RiderSessionStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+const tokenPattern = /^[a-f0-9]{64}$/;
+const sessionKey = (slug: string) => 'equidate:private-rider-session:' + slug;
+
+// The server remains authoritative for expiry, revocation, and which profile this token can read.
+export function readPrivateRiderSession(slug: string, storage?: RiderSessionStorage): string {
+  try {
+    const token = (storage ?? window.sessionStorage).getItem(sessionKey(slug));
+    return token && tokenPattern.test(token) ? token : '';
+  } catch { return ''; }
+}
+
+export function savePrivateRiderSession(slug: string, token: string, storage?: RiderSessionStorage): void {
+  try {
+    const session = storage ?? window.sessionStorage;
+    if (tokenPattern.test(token)) session.setItem(sessionKey(slug),token);
+    else session.removeItem(sessionKey(slug));
+  } catch { /* A restricted tab can still use the in-memory session. */ }
 }

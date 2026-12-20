@@ -35,13 +35,14 @@ test('public imports, aliases, conflicts, revision history and admin-only resolu
  UPDATE public.equidate_roster_profiles SET merged_into=1 WHERE number=3;
  `);
  await db.exec(await readFile(new URL('../supabase/migrations/20261215223900_roster_publication_links.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../supabase/migrations/20261220090144_rider_search_roster_roots.sql',import.meta.url),'utf8'));
  const id=(n:number)=>`00000000-0000-0000-0000-00000000000${n}`;
  async function publish(source:'start'|'result',n:number,name:string,horse='Solaguayre Calchaquí'){
   await db.query(`insert into public.${source}_list_versions values($1,$2)`,[id(n),JSON.stringify([{position:7,rider:name,horse,club:'CHAM',rank:'9'}])]);
   await db.query(`insert into public.${source}_lists values($1,$2)`,[n,id(n)]);
  }
  const projection=async()=>{
-  const r=await db.query<{d:{names:{name:string;version_id:string}[]}}> ('select public.equidate_roster_display_names($1::uuid[],$2::uuid[]) d',[[id(1)],[id(2),id(3),id(4),id(5)]]);
+  const r=await db.query<{d:{names:{name:string;version_id:string}[];rider_profiles:{id:number;name:string;sources:string[]}[]}}> ('select public.equidate_roster_display_names($1::uuid[],$2::uuid[]) d',[[id(1)],[id(2),id(3),id(4),id(5)]]);
   return r.rows[0].d;
  };
  const pending=async()=> (await db.query<{p:{total:number}}>('select public.equidate_roster_pending(0) p')).rows[0].p;
@@ -50,6 +51,7 @@ test('public imports, aliases, conflicts, revision history and admin-only resolu
  await publish('result',4,'Olivia Bisso Dowdall'); // private event
  await db.exec('SET ROLE anon');
  assert.ok(!(await projection()).names.some(r=>r.version_id===id(4)));
+ assert.deepEqual((await projection()).rider_profiles,[{id:1,name:'OLIVIA BISSO DOWDALL',sources:[`start:${id(1)}:7`]}]);
  await assert.rejects(pending,/permission denied/);
  await assert.rejects(db.query('select * from equidate_private.roster_publication_identity'),/permission denied/);
  await db.exec('RESET ROLE; SET ROLE authenticated; SET pilot.admin = false');
@@ -61,6 +63,7 @@ test('public imports, aliases, conflicts, revision history and admin-only resolu
  await db.exec('RESET ROLE');
  await publish('result',3,'Olivia Bisso');
  assert.equal((await projection()).names.filter(r=>r.name==='OLIVIA BISSO DOWDALL'&&r.version_id!==id(4)).length,3);
+ assert.deepEqual((await projection()).rider_profiles,[{id:1,name:'OLIVIA BISSO DOWDALL',sources:[`result:${id(2)}:7`,`result:${id(3)}:7`,`start:${id(1)}:7`]}]);
  const raw=await db.query<{rider:string;rank:string}>("select entries->0->>'rider' rider,entries->0->>'rank' rank from public.result_list_versions where id=$1",[id(2)]);
  assert.deepEqual(raw.rows,[{rider:'Olivia Bisso',rank:'9'}]);
  await db.exec("INSERT INTO public.equidate_roster_profiles(kind,name,source_key) VALUES('rider','Olivia Bisso','local:duplicate')");

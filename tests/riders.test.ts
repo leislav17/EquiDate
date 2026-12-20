@@ -2,14 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { riderDirectory, searchRiders, riderParticipations, suggestRiderAssociations } from '../src/utils/riders.ts';
 import type { CompetitionClass, EquestrianEvent } from '../src/types/equestrian.ts';
+import type { PublishedRiderProfile } from '../src/utils/rosterPublication.ts';
 import type { StartEntry, StartVersion } from '../src/utils/startLists.ts';
 const events = [{ id: 'e', status: 'published' }, { id: 'draft', status: 'draft' }] as EquestrianEvent[];
 const classes = [{ id: 'a', eventId: 'e' }, { id: 'b', eventId: 'e' }, { id: 'private', eventId: 'draft' }] as CompetitionClass[];
 const row = (horse = 'Relámpago', rider = 'Martína Fernández', position = 1): StartEntry => ({ rider, horse, position, club: 'Club A' });
-function directory(startRows = [row()], resultRows = [row()], secondRows: StartEntry[] = []) {
+function directory(startRows = [row()], resultRows = [row()], secondRows: StartEntry[] = [], profiles: PublishedRiderProfile[] = []) {
   const starts = [{ id: 's', class_id: 'a', entries: startRows }, { id: 's2', class_id: 'b', entries: secondRows }, { id: 'secret', class_id: 'private', entries: [row()] }] as StartVersion[];
   const results = [{ id: 'r', class_id: 'a', entries: resultRows, columns: [] }];
-  return riderDirectory(events, classes, starts.map(v => ({ class_id: v.class_id, version_id: v.id, revision: '' })), starts, [{ class_id: 'a', version_id: 'r', revision: '' }], results as any);
+  return riderDirectory(events, classes, starts.map(v => ({ class_id: v.class_id, version_id: v.id, revision: '' })), starts, [{ class_id: 'a', version_id: 'r', revision: '' }], results as any, [], profiles);
 }
 test('Full names group across horses and clubs, with accents and draft isolation', () => {
   const groups = directory([row(), row('Centauro', 'Martina Fernández', 2)], [row()], [{ ...row(), club: 'Club B' }]);
@@ -67,4 +68,19 @@ test('An association on a start also applies to newly imported results with the 
   const groups = riderDirectory(events, classes, [{class_id:'a',version_id:'s',revision:''}], starts, [{class_id:'a',version_id:'r',revision:''}], results, [{source:'start:s:1',identity:'person'}]);
   assert.equal(groups.length, 1);
   assert.equal(riderParticipations(groups[0]).filter(p => p.start && p.result).length, 1);
+});
+
+test('one roster root groups variants; distinct roster roots protect homonyms', () => {
+ const groups=directory(
+   [row('RELÁMPAGO','Martina Fernández',1),row('CENTAURO','Martina Fernández',2)],
+   [row('RELÁMPAGO','Fernández Martina',1)],[],
+   [{id:11,name:'MARTINA FERNÁNDEZ PÉREZ',sources:['start:s:1','result:r:1']},
+    {id:22,name:'MARTINA FERNÁNDEZ',sources:['start:s:2']}]
+ );
+ assert.equal(groups.length,2);
+ const merged=groups.find(g=>g.id==='roster:11')!;
+ assert.equal(merged.name,'MARTINA FERNÁNDEZ PÉREZ');
+ assert.equal(merged.records.length,2);
+ assert.equal(riderParticipations(merged).length,1);
+ assert.equal(groups.find(g=>g.id==='roster:22')?.records.length,1);
 });

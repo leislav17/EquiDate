@@ -60,6 +60,17 @@ export function makeDisplayCatalog(data?:DisplayCatalog|null){
  };
 }
 
+/** Resolve catalog aliases before deduping displayed club names; keep unknown labels visible. */
+export function distinctClubNames(values: readonly string[], catalog=makeDisplayCatalog()): string[] {
+ const clubs = new Map<string,string>();
+ for (const value of values) {
+  const name = catalog.club(value).name;
+  const id = key(name);
+  if (id && !clubs.has(id)) clubs.set(id,name);
+ }
+ return [...clubs.values()];
+}
+
 /** OBS lower thirds always use compact labels, including an edited list of categories. */
 export function compactCategoryList(value:string,catalog=makeDisplayCatalog()):string {
  return value.split(/\s*(?:[/·,;]|\s+y\s+)\s*/i).map(x=>catalog.category(x).short).filter(Boolean).join(' / ').toLocaleUpperCase('es-AR');

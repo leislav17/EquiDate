@@ -1,4 +1,5 @@
 import { frontendEnvironment } from '../../lib/frontendEnvironment';
+import { makeDisplayCatalog } from '../../utils/displayCatalog';
 import { useCompetitionLabels } from '../CompetitionLabels';
 import { normalizeObsEventLogos, obsTableLogoSlot } from '../../utils/obsEventLogos';
 import { liveViewReader } from '../../lib/liveViewRevision';
@@ -104,6 +105,8 @@ async function readFullResults(classId: string, signal: AbortSignal): Promise<{ 
   return live.status === 'live' ? { entries: obsFinishedLiveRows(live.data), heading: 'Resultados' } : null;
 }
 
+const obsCategories=makeDisplayCatalog().category;
+
 export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: { classId: string | null; preview: boolean; fullResults?: boolean }) {
   const labels=useCompetitionLabels();
   const [state, setState] = useState<State>({ status: 'loading' });
@@ -199,11 +202,11 @@ export function ObsStartOrderOverlay({ classId, preview, fullResults = false }: 
               <svg aria-hidden="true" viewBox="0 0 100 40" preserveAspectRatio="none">
                 <polygon points="11 1 89 1 99 20 89 39 11 39 1 20" fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
               </svg>
-              <OrderText text={labels.category(row.category).short.toLocaleUpperCase('es-AR')}/>
+              <OrderText text={obsCategories(row.category).short.toLocaleUpperCase('es-AR')}/>
             </>}</div>
             {'marks' in row
               ? <OrderText className="obs-order-club obs-order-marks" text={row.marks}/>
-              : <OrderText className="obs-order-club" text={labels.club(row.club).name}/>}
+              : <OrderText className="obs-order-club" text={labels.club(row.club).short}/>}
           </li>)}
         </ol>
       </div>

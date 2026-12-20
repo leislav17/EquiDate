@@ -13,12 +13,14 @@ function readIndex() {
   } catch { return defaultIndex; }
 }
 
-export function PublicListZoom({children}:{children:ReactNode}) {
-  const [index,setIndex]=useState(readIndex);
+export function PublicListZoom({children,startAtMinimum=false}:{children:ReactNode;startAtMinimum?:boolean}) {
+  // The private profile always starts compact, independently of the public list preference.
+  const [index,setIndex]=useState(()=>startAtMinimum ? 0 : readIndex());
   const scale=sizes[index];
   const change=(by:number)=>{
     const next=Math.max(0,Math.min(sizes.length-1,index+by));
     setIndex(next);
+    if(startAtMinimum)return;
     try{localStorage.setItem(preferenceKey,String(sizes[next]));}catch{/* optional preference */}
   };
   return <>

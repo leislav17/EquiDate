@@ -7,19 +7,22 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { competitionCategoryLabel } from '../../utils/competitionCategories';
-import { publicLiveRiderName } from '../../utils/publicLiveNames';
-import { effectiveObsEntryOptions, sameObsEntryOptions, isObsEntryLogo, obsEntryActivePair, obsEntryLabels, OBS_ENTRY_REFRESH_MS, OBS_LOGO_BUCKET, obsUploadedLogoPath, obsUploadedLogoFilename, obsUploadedLogoName, readObsEntryOptions, type ObsEntryLogo, type ObsEntryPair } from '../../utils/obsEntry';
+import { liveParts } from '../../utils/livePhases';
+import { readLive } from '../../lib/obsLiveData';
+import { effectiveObsEntryOptions, sameObsEntryOptions, isObsEntryLogo, obsEntryActivePair, obsEntryLabels, obsEntryOrderLabel, obsEntryRiderCaption, OBS_ENTRY_REFRESH_MS, OBS_LOGO_BUCKET, obsUploadedLogoPath, obsUploadedLogoFilename, obsUploadedLogoName, readObsEntryOptions, type ObsEntryLogo, type ObsEntryPair } from '../../utils/obsEntry';
 import { isLiveTrackState, liveTrackStateLabel, type LiveTrackState } from '../../utils/liveTrackState';
 import { previewObsFaults } from '../../utils/obsEntryFaultPreview';
 import './obsEntry.css';
 
-type View = { status:'loading'|'hidden'|'error' } | { status:'visible'; name:string; category:string; trackState?:LiveTrackState; pair:(ObsEntryPair & { key:string }) | null };
+type View = { status:'loading'|'hidden'|'error' } | { status:'visible'; name:string; category:string; trackState?:LiveTrackState; pair:(ObsEntryPair & { key:string; orderLabel?:string|null }) | null };
 const examples:ObsEntryPair[]=[
-  {rider:'Lucía Vulcano',horse:'La Corina Maximus',category:'Tercera'},
-  {rider:'Martina del Valle Rodríguez de los Santos',horse:'Solaguayre Amanecer de la Escondida',category:'3MN'},
+  {rider:'Lucía Vulcano',horse:'La Corina Maximus',category:'Tercera',entry_label:'A'},
+  {rider:'Martina del Valle Rodríguez de los Santos',horse:'Solaguayre Amanecer de la Escondida',category:'3MN',entry_label:'1 bis'},
+  {rider:'Jinete sin número',horse:'Caballo Demo',category:'Tercera'},
 ];
 
-async function readEntry(classId:string,name:string,signal:AbortSignal):Promise<View> {
+async function readEntry(classId:string,cls:Parameters<typeof liveParts>[0] & {name:string},signal:AbortSignal):Promise<View> {
+  const {name}=cls;
   const [snap,share,official,pdf,maintenance]=await Promise.all([
     supabase.from('live_start_snapshots').select('version_id,entries,finished_at').eq('class_id',classId).abortSignal(signal).maybeSingle(),
     supabase.from('live_result_starts').select('public_visible').eq('class_id',classId).abortSignal(signal).maybeSingle(),
@@ -39,11 +42,15 @@ async function readEntry(classId:string,name:string,signal:AbortSignal):Promise<
   ]);
   if(tracking.error||manualTracking.error) return {status:'error'};
   const mid=manualTracking.data?.current_manual_id;
-  const manual=mid ? await supabase.from('manual_live_entries').select('id,rider,horse,category').eq('class_id',classId).eq('id',mid).abortSignal(signal).maybeSingle() : {data:null,error:null};
+  const manual=mid ? await supabase.from('manual_live_entries').select('id,rider,horse,category,entry_label,position').eq('class_id',classId).eq('id',mid).abortSignal(signal).maybeSingle() : {data:null,error:null};
   if(manual.error) return {status:'error'};
   const pair=obsEntryActivePair(entries, manual.data?[manual.data]:[], tracking.data, manualTracking.data);
-  const key=mid?'manual:'+mid:'position:'+tracking.data?.current_position;
-  return {status:'visible',name,category:competitionCategoryLabel(pair?.category)||category,pair:pair?{...pair,key}:null};
+  const key=mid?'m:'+mid:'p:'+tracking.data?.current_position;
+  const {qualifiedSecond,jumpOff}=liveParts(cls);
+  const round=pair && qualifiedSecond && !jumpOff ? await readLive(classId,signal,'start-order') : undefined;
+  const data=round?.status==='live' && round.data.versionId===versionId ? round.data : undefined;
+  const orderLabel=pair && (!round || data) ? obsEntryOrderLabel(pair,key,data) : null;
+  return {status:'visible',name,category:competitionCategoryLabel(pair?.category)||category,pair:pair?{...pair,key,orderLabel}:null};
 }
 
 // The natural text width drives the blue band. Only at its safe width limit
@@ -112,14 +119,14 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
         const next=await readChanged(request.signal, async()=>{
           const [result,cls]=await Promise.all([
             supabase.from('obs_entry_settings').select('settings').eq('class_id',classId).abortSignal(request.signal).maybeSingle(),
-            supabase.from('competition_classes').select('name,event_id').eq('id',classId).abortSignal(request.signal).maybeSingle(),
+            supabase.from('competition_classes').select('name,event_id,description,catalog,live_format').eq('id',classId).abortSignal(request.signal).maybeSingle(),
           ]);
           if(cls.error)return {settingsOk:false,view:{status:'error'}};
           if(!cls.data)return {settingsOk:false,view:{status:'hidden'}};
           const eventId=cls.data.event_id;
           const [defaults,view]=await Promise.all([
             supabase.from('obs_event_logo_defaults').select('lower_left,lower_right').eq('event_id',eventId).abortSignal(request.signal).maybeSingle(),
-            simulating ? undefined : readEntry(classId,cls.data.name,request.signal),
+            simulating ? undefined : readEntry(classId,{...cls.data,liveFormat:cls.data.live_format},request.signal),
           ]);
           return {view,settings:result.data?.settings,settingsOk:!result.error&&!defaults.error,eventId,defaults:normalizeObsEventLogos(defaults.data)};
         });
@@ -143,7 +150,7 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
   const sample=demo===null?null:examples[demo];
   const shown:View=demo===null?view:{
     status:'visible',name:faultPreview?'1,50 m · DR':'1,00 m · 1D · FINAL',category:faultPreview?'Primera':competitionCategoryLabel(sample?.category)||'Tercera',
-    trackState:demoTrack,pair:sample&&demoTrack==='active'?{...sample,key:'demo:'+demo}:null,
+    trackState:demoTrack,pair:sample&&demoTrack==='active'?{...sample,key:'demo:'+demo,orderLabel:obsEntryOrderLabel(sample,'demo:'+demo)}:null,
   };
   const logo=(key:'broadcaster'|'club')=>{
     if(faultPreview&&simulating)return key==='broadcaster'?<img src="/equidate-logo.png" alt="EquiDate"/>:null;
@@ -178,6 +185,7 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
   const label=shown.status==='visible'?obsEntryLabels(opts,shown.name,shown.category,value=>compactCategoryList(value,catalogLabels)):null;
   const categoryText=label?.categories??'';
   const pair=shown.status==='visible'?shown.pair:null;
+  const riderCaption=pair?obsEntryRiderCaption(pair.rider,pair.orderLabel??null):'';
   const notice=shown.status==='visible'?liveTrackStateLabel(shown.trackState??'active'):'';
   return <main className={preview?'obs-entry-preview':'obs-entry-source'}>
     {controls}
@@ -190,8 +198,8 @@ export function ObsEntryOverlay({classId,preview}: {classId:string|null;preview:
           transition={{duration:reducedMotion?0:.30,ease:'easeInOut'}}>
           {logo('broadcaster')}
           {notice?<FitCopy layoutKey={notice}><strong>{notice.toLocaleUpperCase('es-AR')}</strong></FitCopy>
-            :pair&&<FitCopy layoutKey={pair.rider+'|'+pair.horse}>
-              <strong title={pair.rider}>{publicLiveRiderName(pair.rider).toLocaleUpperCase('es-AR')}</strong>
+            :pair&&<FitCopy layoutKey={riderCaption+'|'+pair.horse}>
+              <strong title={riderCaption}>{riderCaption}</strong>
               <em title={pair.horse}>{pair.horse.toLocaleUpperCase('es-AR')}</em>
             </FitCopy>}
           {pair&&previewFaults!=null&&<div className="obs-entry-fault-slot">

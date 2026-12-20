@@ -71,3 +71,84 @@ test('private rider profile unlock, throttling, rotation, authorization and revo
  await db.exec('reset role'); assert.equal(await authorize(slug,beforeDisable.token!),null);
  } finally {await db.close();}
 });
+
+test('admin provisions disabled profiles for active riders, with independent and revocable access',async()=>{
+ const db=new PGlite({extensions:{pgcrypto}});
+ try {
+ await db.exec(`
+   create schema extensions;
+   create schema auth;
+   create schema equidate_private;
+   create role anon; create role authenticated;
+   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
+   create function public.equidate_is_admin() returns boolean language sql stable as $$ select current_setting('test.admin',true)='true' $$;
+   create table public.equidate_roster_profiles(number bigint primary key,kind text,name text,merged_into bigint);
+   create function equidate_private.import_roster_key(v text) returns text language sql immutable as $$select upper(v)$$;
+   create function equidate_private.import_roster_root(p bigint,k text) returns bigint language sql stable as $$select number from public.equidate_roster_profiles where number=p and kind=k $$;
+   insert into public.equidate_roster_profiles values(843,'rider','MATIAS ALBARRACIN',null);
+ `);
+ const sql = await readFile(new URL('../supabase/migrations/20261220014242_private_rider_profile.sql',import.meta.url),'utf8');
+ const [authSql]=sql.split('\n-- Protected rider dashboard data\n');
+ await db.exec(authSql+'\nCOMMIT;');
+ await db.exec(await readFile(new URL('../supabase/migrations/20261220090405_private_rider_profile_provisioning.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../supabase/migrations/20261220104431_private_rider_portal.sql',import.meta.url),'utf8'));
+ await db.exec(`insert into public.equidate_roster_profiles values
+   (950,'rider','DAMIÁN EDUARDO ÑACIC',null),(951,'rider','DAMIÁN EDUARDO ÑACIC',null),
+   (953,'horse','DAMIÁN EDUARDO ÑACIC',null),(954,'rider','DAMIÁN NACIC',950);`);
+ type Result={exists?:boolean;enabled?:boolean;slug?:string;password?:string;token?:string;authorized?:boolean};
+ const rpc=(name:string,...args:unknown[])=>db.query<{v:Result}>(`select public.equidate_private_profile_${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) v`,args).then(v=>v.rows[0].v);
+ const manage=(id:number,action:string)=>rpc('manage_rider',id,action);
+ const authorize=(slug:string,token:string)=>db.query<{v:number|null}>('select equidate_rider_private.authorized_profile($1,$2) v',[slug,token]).then(v=>v.rows[0].v);
+ const admin=()=>db.exec("reset role; set role authenticated; set test.uid='00000000-0000-0000-0000-000000000049'; set test.admin='true';");
+ await db.exec("set role anon");
+ await assert.rejects(manage(950,'status'),/permission denied/);
+ await db.exec("reset role; set role authenticated; set test.uid='00000000-0000-0000-0000-000000000049'; set test.admin='false';");
+ await assert.rejects(manage(950,'create'),/Solo administradores/);
+ await admin();
+ assert.deepEqual(await manage(950,'status'),{exists:false,enabled:false});
+ await assert.rejects(manage(950,'rotate'),/Perfil no configurado/);
+ await assert.rejects(manage(953,'create'),/no existe/);
+ await assert.rejects(manage(954,'create'),/no existe/);
+ assert.deepEqual(await manage(843,'create'),{exists:true,enabled:false,slug:'matias-albarracin'});
+ const slug='damian-eduardo-nacic-950';
+ const otherSlug='damian-eduardo-nacic-951';
+ assert.deepEqual(await manage(950,'create'),{exists:true,enabled:false,slug});
+ assert.deepEqual(await manage(950,'create'),{exists:true,enabled:false,slug});
+ assert.deepEqual(await manage(951,'create'),{exists:true,enabled:false,slug:otherSlug});
+ const a=await manage(950,'rotate'), b=await manage(951,'rotate');
+ assert.match(a.password!,/^[0-9a-f]{32}$/);
+ assert.notEqual(a.password,b.password);
+ assert.deepEqual(await manage(950,'create'),{exists:true,enabled:true,slug});
+ assert.deepEqual(await manage(950,'status'),{exists:true,enabled:true,slug});
+ await db.exec("reset role; set role anon");
+ assert.deepEqual(await rpc('unlock_by_name','  damián  eduardo nacic ',a.password),{authorized:false});
+ assert.deepEqual(await rpc('unlock_by_name','Nombre sin perfil',a.password),{authorized:false});
+ assert.deepEqual(await rpc('unlock_by_name','Matias Albarracin',a.password),{authorized:false});
+ const s=await rpc('unlock',slug,a.password), t=await rpc('unlock',otherSlug,b.password);
+ assert.equal(s.authorized,true);
+ assert.equal(t.authorized,true);
+ await db.exec('reset role');
+ assert.equal(Number(await authorize(slug,s.token!)),950);
+ assert.equal(await authorize(otherSlug,s.token!),null);
+ await db.exec("update public.equidate_roster_profiles set merged_into=951 where number=950");
+ assert.equal(await authorize(slug,s.token!),null);
+ assert.equal(Number(await authorize(otherSlug,t.token!)),951);
+ await db.exec('set role anon');
+ const portal = await rpc('unlock_by_name','  Damian   Nacic ',b.password);
+ assert.equal(portal.authorized,true);
+ assert.equal(portal.slug,otherSlug);
+ assert.match(portal.token!,/^[a-f0-9]{64}$/);
+ assert.deepEqual(await rpc('unlock_by_name','Damián Eduardo Ñacic',a.password),{authorized:false});
+ await db.exec('reset role');
+ assert.equal(Number(await authorize(otherSlug,portal.token!)),951);
+ assert.equal(await authorize(slug,portal.token!),null);
+
+ await db.exec('set role anon');
+ assert.deepEqual(await rpc('unlock',slug,a.password),{authorized:false});
+ await admin();
+ assert.deepEqual(await manage(950,'status'),{exists:false,enabled:false});
+ assert.deepEqual(await manage(951,'disable'),{exists:true,enabled:false,slug:otherSlug});
+ await db.exec('reset role');
+ assert.equal(await authorize(otherSlug,t.token!),null);
+ } finally {await db.close();}
+});

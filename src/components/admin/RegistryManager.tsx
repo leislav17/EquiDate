@@ -184,7 +184,7 @@ export function RegistryManager(){
       <button type="submit" className={rosterPrimary} disabled={busy||!draft.name.trim()}>Guardar ficha</button>
      </form>
      {isAdmin&&current&&<RosterSponsorEditor key={current.number} profile={current.number} disabled={busy}/>}
-     {isAdmin&&current?.number===843&&<RosterPrivateProfile key={current.number}/>}
+     {isAdmin&&current?.kind==='rider'&&current.merged_into==null&&<RosterPrivateProfile key={current.number} riderNumber={current.number} riderName={current.name}/>}
      {current&&<div className="mt-5 space-y-3 border-t pt-4"><h3 className="font-bold text-[#123E59]">Posibles duplicados</h3>
       {matches.length===0&&<p className="text-sm">No hay coincidencias sugeridas.</p>}
       {matches.map(({profile:r,score})=><div key={r.number} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"><div><strong className="uppercase">{profileLabel(r)}</strong><p className="uppercase text-sm">{[r.club,rosterCategoryLabels(r,labels.category).map(c=>c.name).join(' / ')].filter(Boolean).join(' · ')}</p><p className="text-xs text-neutral-600">{score===3?'Mismo nombre':score===2?'Mismo nombre en otro orden':'Nombre parecido'}</p></div>

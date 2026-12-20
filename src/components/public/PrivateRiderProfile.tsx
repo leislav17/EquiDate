@@ -136,21 +136,21 @@ export function PrivateRiderProfile() {
           </div>}
           {rows.length ? <PublicListZoom>
             <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white">
-              <table className="w-full min-w-[19rem] table-fixed text-left text-xs sm:text-sm">
+              <table className="w-full min-w-[19rem] table-auto text-left text-xs sm:text-sm">
                 <thead className="bg-[#123E59] text-white"><tr>
-                  <th scope="col" className="w-[19%] px-1 py-2 sm:px-2">Fecha</th>
-                  <th scope="col" className="w-[22%] px-1 py-2 sm:px-2">Caballo</th>
-                  <th scope="col" className="w-[23%] px-1 py-2 sm:px-2">Prueba</th>
+                  <th scope="col" className="w-[17%] px-1 py-2 sm:px-2">Fecha</th>
+                  <th scope="col" className="w-[21%] px-1 py-2 sm:px-2">Caballo</th>
+                  <th scope="col" className="w-[20%] px-1 py-2 sm:px-2">Prueba</th>
                   <th scope="col" className="w-[12%] px-0.5 py-2 text-center">Puesto</th>
-                  <th scope="col" className="w-[24%] px-1 py-2 sm:px-2">Faltas y tiempo</th>
+                  <th scope="col" className="w-[30%] px-1 py-2 sm:px-2">Faltas y tiempo</th>
                 </tr></thead>
                 <tbody className="divide-y divide-neutral-200">{rows.map((r,i)=>{const marks=privateRiderMarks(r); return <tr className="align-top" key={i}>
-                  <td className="break-words px-1 py-2 tabular-nums sm:px-2">{privateRiderDate(r.date)}</td>
-                  <td className="break-words px-1 py-2 font-semibold sm:px-2">{r.horse}</td>
-                  <td className="break-words px-1 py-2 sm:px-2">{r.class_name}<span className="block text-neutral-500">{r.event}</span></td>
+                  <td className="[overflow-wrap:anywhere] px-1 py-2 tabular-nums sm:px-2">{privateRiderDate(r.date)}</td>
+                  <td className="[overflow-wrap:anywhere] px-1 py-2 font-semibold sm:px-2">{r.horse}</td>
+                  <td className="[overflow-wrap:anywhere] px-1 py-2 sm:px-2">{r.class_name}<span className="block text-neutral-500">{r.event}</span></td>
                   <td className="break-words px-0.5 py-2 text-center font-bold text-[#A61E4D]">{privateRiderRank(r.rank)}</td>
-                  <td className="px-1 py-2 tabular-nums text-neutral-700 sm:px-2" title={marks.label}>
-                    <span aria-hidden="true">{marks.text}</span><span className="sr-only">{marks.label}</span>
+                  <td className="relative px-1 py-2 tabular-nums text-neutral-700 sm:px-2" title={marks.label}>
+                    <span aria-hidden="true" className="inline-block whitespace-nowrap text-[0.6875rem] sm:text-sm">{marks.text}</span><span className="sr-only">{marks.label}</span>
                   </td>
                 </tr>})}</tbody>
               </table>

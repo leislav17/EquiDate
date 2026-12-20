@@ -3,13 +3,13 @@ import { ClassShareButton } from './ClassShareButton';
 import { ClassViewSelector, type OpenClassView } from './ClassViewSelector';
 import { DocumentViewer } from '../viewer/DocumentViewer';
 import { PublicListZoom } from './PublicListZoom';
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ArrowLeft, Bell, Download, Search } from 'lucide-react';
 import { useCanonicalRiderNames } from '../../hooks/useCanonicalRiderNames';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { publishedStartList, startEntryLabel, startPdf, StartEntry } from '../../utils/startLists';
 import { SponsorSection } from './SponsorSection';
-import { BinomialWithSponsors } from './BinomialSponsorLogos';
+import { BinomialWithSponsors, RotatingBinomialSponsor } from './BinomialSponsorLogos';
 import type { BinomialSponsorRows } from '../../utils/binomialSponsors';
 import { useBinomialSponsors } from '../../hooks/useBinomialSponsors';
 
@@ -49,18 +49,11 @@ export function StartListRows({ entries, showTime = entries.some(row => row.sche
             <span className="mt-1 block uppercase font-bold italic text-neutral-600 [overflow-wrap:anywhere]">{row.horse}</span>
           </BinomialWithSponsors>
         </span>
-        <span className="relative hidden col-start-2 row-start-1 min-w-0 @min-[36rem]:block"
-          style={hasSponsors ? { '--start-sponsor-width': `min(48%, ${(rowSponsors?.length ?? 0) * 3.75 + 1.75}rem)` } as CSSProperties : undefined}>
-          <span className="block min-w-0 uppercase font-bold text-[#123E59] [overflow-wrap:anywhere]"
-            style={hasSponsors ? { marginInlineEnd: 'var(--start-sponsor-width)' } : undefined}>{row.rider}</span>
-          {hasSponsors && <span role="group" aria-label="Sponsors del binomio"
-            className="absolute end-1 top-1/2 flex h-14 @min-[52rem]:end-6 max-w-[48%] -translate-y-1/2 items-center gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]">
-            {rowSponsors?.map(logo => <span key={logo.id} title={logo.name}
-              className="flex size-11 shrink-0 items-center justify-center rounded-md border border-neutral-200 bg-white p-0.5 @min-[52rem]:size-14">
-              <img src={logo.image_url} alt={logo.name} loading="lazy" decoding="async"
-                referrerPolicy="no-referrer" className="size-full object-contain"/>
-            </span>)}
-          </span>}
+        <span className="relative hidden col-start-2 row-start-1 min-w-0 @min-[36rem]:block">
+          <span aria-hidden={hasSponsors || undefined} className={`block min-w-0 uppercase font-bold text-[#123E59] [overflow-wrap:anywhere] ${hasSponsors ? 'invisible' : ''}`}>{row.rider}</span>
+          {hasSponsors && <span title={row.rider}
+            className="absolute inset-s-0 end-12 top-0 truncate uppercase font-bold text-[#123E59] @min-[52rem]:end-[5.5rem]">{row.rider}</span>}
+          <RotatingBinomialSponsor logos={rowSponsors} className="absolute end-1 top-1/2 size-10 -translate-y-1/2 @min-[52rem]:end-6 @min-[52rem]:size-14"/>
         </span>
         <span className="hidden col-start-3 row-start-1 min-w-0 uppercase font-bold italic text-neutral-600 [overflow-wrap:anywhere] @min-[36rem]:block">{row.horse}</span>
       </>}

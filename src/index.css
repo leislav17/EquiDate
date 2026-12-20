@@ -93,3 +93,12 @@
   .results-table .result-metric-heading, .results-table .result-group-heading { font-size: 11px; }
   .results-table .result-person { padding-right: 14px; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .binomial-sponsor-track {
+    animation: binomial-sponsor-rotate var(--binomial-sponsor-duration, 0s) steps(var(--binomial-sponsor-count, 1), end) infinite;
+  }
+  @keyframes binomial-sponsor-rotate {
+    to { transform: translateX(var(--binomial-sponsor-offset, 0%)); }
+  }
+}

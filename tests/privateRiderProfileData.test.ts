@@ -49,6 +49,21 @@ test('private read only includes current public records linked to the authorized
  const sql = await readFile(new URL('../supabase/migrations/20261220014242_private_rider_profile.sql',import.meta.url),'utf8');
  const [authSql,dataSql]=sql.split('\n-- Protected rider dashboard data\n');
  await db.exec('BEGIN;\n'+dataSql);
+ await db.exec(`
+   ALTER TABLE result_list_versions ADD COLUMN columns jsonb;
+   UPDATE result_list_versions SET columns='[{"key":"round1_time","group":"Recorrido inicial"},{"key":"round2_time","group":"Desempate"}]',
+     entries=jsonb_set(entries,'{0,values}','{"round1_faults":"0","round1_time":"65,20","round2_faults":"4","round2_time":"45,20","note":"do not return"}')
+     WHERE id=22;
+   CREATE TABLE equidate_rider_private.profiles(id bigint,slug text);
+   INSERT INTO equidate_rider_private.profiles VALUES(1,'matias-albarracin'),(2,'another-rider');
+   CREATE TABLE equidate_rider_private.official_result_copies(profile_id bigint,class_id int,position int,result jsonb);
+   INSERT INTO equidate_rider_private.official_result_copies VALUES
+     (1,2,4,'{"horse":"Copia","date":"2000-01-01","rank":"3","marks":[{"label":"","faults":"0","time":"38,64"}]}'),
+     (2,2,4,'{"horse":"Otra ficha","date":"2000-01-01"}');
+   CREATE FUNCTION equidate_private.import_roster_key(text) RETURNS text LANGUAGE sql AS $$ SELECT lower($1) $$;
+ `);
+ const marksSql = await readFile(new URL('../supabase/migrations/20261220015324_private_rider_result_marks.sql',import.meta.url),'utf8');
+ await db.exec(marksSql);
  await db.exec('SET ROLE anon');
  const call = (slug:string, token:string) => db.query<{v: any}>('select public.equidate_private_profile_data($1,$2) v',[slug,token]).then(r=>r.rows[0].v);
  assert.equal(await call('matias-albarracin','no'),null);
@@ -56,8 +71,12 @@ test('private read only includes current public records linked to the authorized
  const data = await call('matias-albarracin','valid-fixture-token');
  assert.equal(data.name,'MATÍAS ALBARRACÍN');
  assert.deepEqual(data.upcoming.map((r:any)=>[r.horse,r.entry_number,r.scheduled_time,r.schedule_status]),[['Próximo A','A','14:38',undefined],['Próximo B','4','14:30','estimated']]);
- assert.deepEqual(data.results.map((r:any)=>[r.horse,r.rank]), [['Oficial A','1'],['Oficial B','1']]);
- assert.deepEqual(data.results.map((r:any)=>r.path),['/concurso/results/2','/concurso/results/2']);
+ assert.deepEqual(data.results.map((r:any)=>[r.horse,r.rank]), [['Oficial A','1'],['Oficial B','1'],['Copia','3']]);
+ assert.deepEqual(data.results.slice(0,2).map((r:any)=>r.path),['/concurso/results/2','/concurso/results/2']);
+ assert.deepEqual(data.results[0].marks, [{label:'Recorrido inicial',faults:'0',time:'65,20'},{label:'Desempate',faults:'4',time:'45,20'}]);
+ assert.deepEqual(data.results[1].marks,[]);
+ assert.deepEqual(data.results[2].marks,[{label:'',faults:'0',time:'38,64'}]);
+ assert.equal(JSON.stringify(data).includes('do not return'),false);
  assert.equal(data.upcoming[0].class_number,'1');
  assert.deepEqual(Object.keys(data).sort(),['name','results','upcoming']);
  } finally { await db.close(); }

@@ -15,7 +15,9 @@ export type PrivateRiderRow = {
   path?: string;
 };
 export type PrivateUpcoming = PrivateRiderRow & { entry_number: string; scheduled_time?: string; schedule_status?: string };
-export type PrivateResult = PrivateRiderRow & { rank: string };
+export type PrivateMark = { label: string; faults?: string; time?: string };
+export type PrivateResult = PrivateRiderRow & { rank: string; marks?: PrivateMark[]; total_faults?: string };
+export type PrivateResultSort = 'date' | 'rank' | 'horse';
 export type PrivateRiderData = { name: string; upcoming: PrivateUpcoming[]; results: PrivateResult[] };
 
 export function privateRiderDate(input: string) {
@@ -29,6 +31,20 @@ export function privateRiderRank(rank: string) {
 
 export function filterPrivateResults(rows: PrivateResult[], horse: string, year: string) {
   return rows.filter(row => (!horse || row.horse === horse) && (!year || row.date.startsWith(year + '-')));
+}
+
+export function sortPrivateResults(rows: PrivateResult[], sort: PrivateResultSort) {
+  const rank = (value: string) => /^\d+$/.test(value.trim()) ? Number(value) : Infinity;
+  return [...rows].sort((a,b) => {
+    const byDate = b.date.localeCompare(a.date);
+    if (sort === 'rank') {
+      const x = rank(a.rank), y = rank(b.rank);
+      return (x === y ? 0 : x < y ? -1 : 1) || byDate;
+    }
+    if (sort === 'horse') return Number(!a.horse?.trim()) - Number(!b.horse?.trim()) ||
+      (a.horse || '').localeCompare(b.horse || '', 'es', {sensitivity:'base',numeric:true}) || byDate;
+    return byDate;
+  });
 }
 
 export function groupPrivateUpcoming(rows: PrivateUpcoming[]) {

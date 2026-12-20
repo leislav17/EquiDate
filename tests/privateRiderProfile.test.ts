@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { filterPrivateResults, groupPrivateUpcoming, isPrivateRiderPath, privateRiderDate, privateRiderRank, privateRiderStartList, privateRiderTime } from '../src/utils/privateRiderProfile.ts';
+import { sortPrivateResults, filterPrivateResults, groupPrivateUpcoming, isPrivateRiderPath, privateRiderDate, privateRiderRank, privateRiderStartList, privateRiderTime } from '../src/utils/privateRiderProfile.ts';
 
 test('private route matches only its exact path, with optional trailing slash', () => {
  assert.equal(isPrivateRiderPath('/matias-albarracin'),true);
@@ -32,4 +32,13 @@ test('labels times and only links to same-origin start list paths', () => {
  assert.equal(privateRiderTime('25:00','official'),'');
  assert.equal(privateRiderStartList('//example.com'),undefined);
  assert.equal(privateRiderStartList('/nacionales-cha/start-list/5603aa45-16c3-41ea-a123-ed37df870c30'),'/nacionales-cha/start-list/5603aa45-16c3-41ea-a123-ed37df870c30');
+});
+
+test('sorts numeric places with ties intact and non-places last; horse order is separate', () => {
+ const rows = [{...base, rank:'12',horse:'Álamo'}, {...base,rank:'2',horse:'Zorzal'},
+   {...base,rank:'ELIM',horse:'Bayo'}, {...base,rank:'2',horse:'Álamo',date:'2024-12-19'}];
+ assert.deepEqual(sortPrivateResults(rows,'rank').map(r=>r.rank),['2','2','12','ELIM']);
+ assert.deepEqual(sortPrivateResults(rows,'rank').slice(0,2).map(r=>r.horse),['Zorzal','Álamo']);
+ assert.deepEqual(sortPrivateResults(rows,'horse').map(r=>r.horse),['Álamo','Álamo','Bayo','Zorzal']);
+ assert.equal(rows[0].rank,'12');
 });

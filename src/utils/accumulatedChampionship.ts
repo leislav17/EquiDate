@@ -33,7 +33,9 @@ const usableFaults = (score: LiveScore | undefined) => score &&
   !isTerminalLiveStatus(score.status) && score.faults != null && Number.isFinite(score.faults)
   ? score.faults : null;
 export function accumulatedChampionship(baseline: readonly Baseline[], entries: readonly StandingsEntry[],
-    scoreFor: (entry: StandingsEntry, part: 1 | 2) => LiveScore) {
+    scoreFor: (entry: StandingsEntry, part: 1 | 2) => LiveScore,
+    secondRoundKeys?: readonly string[]) {
+  const finalists = secondRoundKeys == null ? undefined : new Set(secondRoundKeys);
   const rows = baseline.map((base, index) => {
     const matchesForPair = entries.filter(entry=>matches(base,entry));
     const entry = matchesForPair.length === 1 ? matchesForPair[0] : undefined;
@@ -47,13 +49,18 @@ export function accumulatedChampionship(baseline: readonly Baseline[], entries: 
     return { ...base, key: entry?.key ?? 'base:'+index, rider: entry?.rider ?? base.rider,
       horse: entry?.horse ?? base.horse, linked: !!entry, terminal,
       r1, r2, total, rank: undefined as number | undefined,
+      noSecondRound: !!entry && !!finalists && !finalists.has(entry.key) && !terminal,
       pending: !entry || first?.seconds == null || second?.seconds == null || first?.status === 'pending' || second?.status === 'pending' };
-  }).sort((a,b)=>Number(!a.linked || !!a.terminal)-Number(!b.linked || !!b.terminal) || a.total-b.total);
-  let last: number | undefined, rank = 0, index = 0;
+  });
+  // After the official R2 order is known, finalists always precede R1-only pairs.
+  // Terminal and unresolved pairs remain visible below classified pairs.
+  const group = (row: typeof rows[number]) => !row.linked || row.terminal ? 2 : row.noSecondRound ? 1 : 0;
+  rows.sort((a,b)=>group(a)-group(b) || a.total-b.total);
+  let last: number | undefined, lastGroup: number | undefined, rank = 0, index = 0;
   for (const row of rows) {
     if (!row.linked || row.terminal) continue;
     index++;
-    if (last !== row.total) { rank=index; last=row.total; }
+    if (last !== row.total || lastGroup !== group(row)) { rank=index; last=row.total; lastGroup=group(row); }
     row.rank=rank;
   }
   return rows;

@@ -219,14 +219,14 @@ function ChampionshipStandings({ rows, activeKeys, round=1, sponsors }: {
               <span className="block font-bold text-[#123E59]">{row.rider}</span>
               <span className="block mt-1 font-bold italic text-neutral-600">{row.horse}</span>
             </BinomialWithSponsors>
-            {!row.linked ? <span className="text-[#A61E4D] normal-case">Sin vincular</span> : row.terminal ? <span className="text-[#A61E4D]">{liveStatusLabels[row.terminal]}</span> : round===2 && row.entryNumber==null ? <span className="text-[10px] text-neutral-500 normal-case">No pasa a R2</span> : row.pending ? <span className="text-[10px] text-neutral-500 normal-case">Pendiente</span> : null}
+            {!row.linked ? <span className="text-[#A61E4D] normal-case">Sin vincular</span> : row.terminal ? <span className="text-[#A61E4D]">{liveStatusLabels[row.terminal]}</span> : row.noSecondRound ? <span className="text-[10px] text-neutral-500 normal-case">No pasa a R2</span> : row.pending ? <span className="text-[10px] text-neutral-500 normal-case">Pendiente</span> : null}
           </td>
           <td className={cell}>{row.p16 != null ? championshipNumber(row.p16) : '–'}</td>
           <td className={cell}>{row.p27r1 ?? '–'}</td>
           <td className={cell}>{row.p27r2 ?? '–'}</td>
           <td className={cell}>{row.r1 ?? '–'}</td>
           <td className={cell}>{row.r2 ?? '–'}</td>
-          <td className={cell+' font-extrabold text-[#123E59]'}>{row.terminal ? '–' : championshipNumber(row.total/100)}</td>
+          <td className={cell+' font-extrabold text-[#123E59]'}>{row.terminal || row.noSecondRound ? '–' : championshipNumber(row.total/100)}</td>
         </tr>)}</tbody>
       </table>
     </div>
@@ -360,7 +360,8 @@ export const LiveResultsView: React.FC<{classId:string;championshipOnly?:boolean
         {results && snap ? <PublicListZoom><div className="mt-4 space-y-4">
           {trackStatus ? hasResults && <LiveTrackStatus title={trackStatus} />
             : snap.current && <CurrentPairCard pair={snap.current} sponsors={sponsors} />}
-          {championshipSelected ? <ChampionshipStandings rows={accumulatedChampionship(chaFinalBaseline,snap.entries,results.scoreFor)} sponsors={sponsors}
+          {championshipSelected ? <ChampionshipStandings rows={accumulatedChampionship(chaFinalBaseline,snap.entries,results.scoreFor,
+            results.secondRoundPublished ? results.secondRoundOrder.map(row=>row.key) : undefined)} sponsors={sponsors}
             round={results.secondRoundPublished ? 2 : 1} activeKeys={(results.secondRoundPublished ? results.secondRoundOrder : snap.entries).map(row=>row.key)} /> : <>
           {!beforeSecondRound && <section className={card}><h2 className={heading}>{doubleRound && !results.secondRoundStarted ? 'Resultados del primer recorrido' : 'Clasificación provisoria'}</h2>
             {results.isTod && <p className="text-sm text-neutral-600">{results.todUsesOptimal

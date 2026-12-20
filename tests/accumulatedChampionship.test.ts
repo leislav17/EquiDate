@@ -60,3 +60,23 @@ test('Entry order follows the active round and never changes calculated ranks',(
   const classification=championshipEntryOrder(ranks,['p:8','p:12','p:11'],true);
   assert.equal(classification[0].key,'p:12');assert.equal(classification[0].entryNumber,2);
 });
+
+
+test('Once R2 is published, qualifiers precede R1-only finishers and terminal pairs in one table',()=>{
+  const baseline=[{rider:'A',horse:'HA',prior:1},{rider:'B',horse:'HB',prior:4},{rider:'C',horse:'HC',prior:0},{rider:'D',horse:'HD',prior:0},{rider:'E',horse:'HE',prior:2}];
+  const entries:StandingsEntry[]=baseline.map((b,i)=>({key:String(i),rider:b.rider,horse:b.horse}));
+  const scoreFor=(entry:StandingsEntry,part:1|2)=>part===2?{faults:null,seconds:null}:entry.key==='3'?{faults:null,seconds:null,status:'eliminated' as const}:{faults:0,seconds:60};
+  const rows=accumulatedChampionship(baseline,entries,scoreFor,['1','4']);
+  assert.deepEqual(rows.map(r=>r.key),['4','1','2','0','3']);
+  assert.deepEqual(rows.map(r=>r.rank),[1,2,3,4,undefined]);
+  assert.deepEqual(rows.map(r=>r.noSecondRound),[false,false,true,true,false]);
+  assert.equal(rows[0].r2,null);
+  assert.equal(rows[0].pending,true);
+});
+
+test('Equal total cannot tie across the R2 qualification cut',()=>{
+  const entries:StandingsEntry[]=[{key:'a',rider:'A',horse:'HA'},{key:'b',rider:'B',horse:'HB'}];
+  const baseline=[{rider:'A',horse:'HA',prior:1},{rider:'B',horse:'HB',prior:1}];
+  const rows=accumulatedChampionship(baseline,entries,()=>({faults:0,seconds:60}),['b']);
+  assert.deepEqual(rows.map(r=>[r.key,r.rank]),[['b',1],['a',2]]);
+});

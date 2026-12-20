@@ -16,7 +16,11 @@ export function parseBinomialSponsors(
   const data = record(value);
   const versions = record(data?.versions);
   if (versions && surface in versions && expectedVersion !== undefined && versions[surface] !== expectedVersion) return emptySponsorRows;
-  const rows = record(data?.[surface]);
+  return parseSponsorRows(data?.[surface]);
+}
+
+export function parseSponsorRows(value: unknown): BinomialSponsorRows {
+  const rows = record(value);
   if (!rows) return emptySponsorRows;
   const out = new Map<string, BinomialSponsor[]>();
   for (const [key, logos] of Object.entries(rows)) {

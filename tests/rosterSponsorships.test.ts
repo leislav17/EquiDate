@@ -16,7 +16,7 @@ test('sponsorships respect permissions, scope, canonical links, live visibility 
    CREATE FUNCTION public.equidate_is_admin() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT current_setting('pilot.admin',true)='true' $$;
    CREATE TABLE public.equidate_roster_profiles(number bigint PRIMARY KEY,kind text NOT NULL,name text NOT NULL,
      merged_into bigint REFERENCES public.equidate_roster_profiles(number));
-   CREATE TABLE public.events(id uuid PRIMARY KEY,name text,status text,hide_global_sponsors boolean NOT NULL DEFAULT false);
+   CREATE TABLE public.events(id uuid PRIMARY KEY,name text,status text,hide_global_sponsors boolean NOT NULL DEFAULT false, discipline text);
    CREATE TABLE public.competition_classes(id uuid PRIMARY KEY,event_id uuid REFERENCES public.events(id),number text,name text,event_date date);
    CREATE TABLE public.start_list_versions(id uuid PRIMARY KEY,entries jsonb);
    CREATE TABLE public.result_list_versions(id uuid PRIMARY KEY,entries jsonb);
@@ -31,7 +31,7 @@ test('sponsorships respect permissions, scope, canonical links, live visibility 
    CREATE TABLE equidate_live_internal.live_roster_dismissals(class_id uuid,entry_key text,kind text,name_key text);
    CREATE TABLE public.sponsors(id uuid PRIMARY KEY,name text,image_url text,scope text,event_id uuid,active boolean,
      starts_at date,ends_at date,sort_order int);
-   INSERT INTO public.events VALUES ('${uuid(101)}','Test','published',false),
+   INSERT INTO public.events(id,name,status,hide_global_sponsors) VALUES ('${uuid(101)}','Test','published',false),
                                    ('${uuid(102)}','Private','draft',false),
                                    ('${uuid(103)}','Other','published',false);
    INSERT INTO public.competition_classes VALUES ('${uuid(201)}','${uuid(101)}','1','Prueba',CURRENT_DATE),
@@ -50,6 +50,7 @@ test('sponsorships respect permissions, scope, canonical links, live visibility 
   `);
   await db.exec(await migration('20261215223900_roster_publication_links'));
   await db.exec(await migration('20261219232841_roster_sponsorships'));
+  await db.exec(await migration('20261220012434_rider_search_sponsors'));
   const admin=()=>db.exec(`RESET ROLE; SET ROLE authenticated; SET pilot.actor='${uuid(555)}'; SET pilot.admin='true'`);
   const asAnon=()=>db.exec('RESET ROLE; SET ROLE anon');
   const set=(p:number,ids?:number[])=>
@@ -104,6 +105,15 @@ test('sponsorships respect permissions, scope, canonical links, live visibility 
   assert.equal(logos.live['m:'+uuid(503)],undefined); // ambiguous exact name
   assert.equal(logos.live['m:'+uuid(505)],undefined); // explicit operator X suppresses fallback
   assert.deepEqual(ids((await batch(203)).live['m:'+uuid(504)]),[301,302,306].map(uuid)); // live without initial list
+  const directory = (refs: unknown) => db.query<{value:Record<string,{id:string}[]>}>(
+    'select public.equidate_public_rider_search_sponsors($1::jsonb) as value',[JSON.stringify(refs)]).then(r=>r.rows[0].value);
+  const publicRiderLogos=await directory([
+    [`start:${uuid(401)}:7`,`start:${uuid(401)}:9`],
+    [`start:${uuid(402)}:4`], [`start:${uuid(401)}:800`], ['start:not-a-uuid:1'],
+  ]);
+  assert.deepEqual(ids(publicRiderLogos[1]),[301,302].map(uuid)); // only active global rider assignments, including inherited ones
+  assert.deepEqual(Object.keys(publicRiderLogos),['1']); // draft, nonexistent and malformed references do not resolve
+  assert.deepEqual(await directory(null),{});
   assert.deepEqual(await batch(202),{start:{},live:{},results:{},versions:{start:null,live:null,results:null}});
 
   await db.exec(`RESET ROLE; UPDATE public.live_result_starts SET public_visible=false WHERE class_id='${uuid(201)}'`);

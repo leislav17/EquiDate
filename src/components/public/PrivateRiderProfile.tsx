@@ -1,5 +1,6 @@
-import { Fragment, useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, LockKeyhole } from 'lucide-react';
+import { PublicListZoom } from './PublicListZoom';
 import { EquiDateHeaderLogo } from '../common/EquiDateHeaderLogo';
 import { publicReadClient } from '../../lib/supabase';
 import { filterPrivateResults, sortPrivateResults, groupPrivateUpcoming, privateRiderDate, privateRiderRank, privateRiderStartList, privateRiderTime, PRIVATE_RIDER_SLUG, type PrivateRiderData, type PrivateResultSort } from '../../utils/privateRiderProfile';
@@ -133,20 +134,37 @@ export function PrivateRiderProfile() {
               <select className="min-h-11 rounded-lg border border-neutral-300 bg-white px-2 font-normal" value={sort} onChange={e=>setSort(e.target.value as PrivateResultSort)}><option value="date">Fecha (más reciente)</option><option value="rank">Puesto (mejor primero)</option><option value="horse">Caballo (A–Z)</option></select>
             </label>
           </div>}
-          {rows.length ? <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white"><table className="w-full table-fixed text-left text-xs sm:text-sm">
-            <thead className="bg-[#123E59] text-white"><tr><th scope="col" className="w-[24%] p-2">Fecha</th><th scope="col" className="p-2">Caballo</th><th scope="col" className="w-[30%] p-2">Prueba</th><th scope="col" className="w-12 p-1 text-center sm:w-20">Puesto</th></tr></thead>
-            <tbody>{rows.map((r,i)=><Fragment key={i}><tr className="border-t border-neutral-200 align-top first:border-t-0"><td className="p-2 tabular-nums">{privateRiderDate(r.date)}</td><td className="break-words p-2 font-semibold">{r.horse}</td><td className="break-words p-2">{r.class_name}<span className="block text-neutral-500">{r.event}</span></td><td className="p-1 pt-2 text-center font-bold text-[#A61E4D]">{privateRiderRank(r.rank)}</td></tr>
-              {(!!r.marks?.length || r.total_faults != null)&&<tr><td colSpan={4} className="px-2 pb-2">
-                <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-md bg-[#f4f6f8] px-2 py-1.5 text-neutral-700">
-                  {r.marks?.map((m,j)=><span key={j} className="inline-flex flex-wrap gap-x-1">
-                    {m.label&&<strong>{m.label}:</strong>}
-                    <span className="whitespace-nowrap tabular-nums">{[m.faults!=null ? 'Faltas: '+m.faults : '',m.time!=null ? 'Tiempo: '+m.time+' s' : ''].filter(Boolean).join(' · ')}</span>
-                  </span>)}
-                  {r.total_faults!=null&&<strong className="whitespace-nowrap">Total faltas: {r.total_faults}</strong>}
-                </div>
-              </td></tr>}
-            </Fragment>)}</tbody>
-          </table></div> : <p className={card}>{data.results.length?'No hay resultados con estos filtros.':'Todavía no hay resultados oficiales vinculados a tu ficha.'}</p>}
+          {rows.length ? <PublicListZoom>
+            <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white">
+              <table className="w-full min-w-[19rem] table-fixed text-left text-xs sm:text-sm">
+                <thead className="bg-[#123E59] text-white"><tr>
+                  <th scope="col" className="w-[19%] px-1 py-2 sm:px-2">Fecha</th>
+                  <th scope="col" className="w-[22%] px-1 py-2 sm:px-2">Caballo</th>
+                  <th scope="col" className="w-[23%] px-1 py-2 sm:px-2">Prueba</th>
+                  <th scope="col" className="w-[12%] px-0.5 py-2 text-center">Puesto</th>
+                  <th scope="col" className="w-[24%] px-1 py-2 sm:px-2">Faltas y tiempo</th>
+                </tr></thead>
+                <tbody className="divide-y divide-neutral-200">{rows.map((r,i)=><tr className="align-top" key={i}>
+                  <td className="break-words px-1 py-2 tabular-nums sm:px-2">{privateRiderDate(r.date)}</td>
+                  <td className="break-words px-1 py-2 font-semibold sm:px-2">{r.horse}</td>
+                  <td className="break-words px-1 py-2 sm:px-2">{r.class_name}<span className="block text-neutral-500">{r.event}</span></td>
+                  <td className="break-words px-0.5 py-2 text-center font-bold text-[#A61E4D]">{privateRiderRank(r.rank)}</td>
+                  <td className="space-y-1 break-words px-1 py-2 text-neutral-700 sm:px-2">
+                    {r.marks?.map((m,j)=><div key={j}>
+                      {m.label&&<div className="font-semibold text-[#123E59]">{m.label}</div>}
+                      <div className="tabular-nums">
+                        {m.faults!=null&&<span className="whitespace-nowrap">{m.faults} faltas</span>}
+                        {m.faults!=null&&m.time!=null&&<span>{' · '}</span>}
+                        {m.time!=null&&<span className="whitespace-nowrap">{m.time} s</span>}
+                      </div>
+                    </div>)}
+                    {r.total_faults!=null&&<div className="font-semibold">Total: {r.total_faults} faltas</div>}
+                    {!r.marks?.length&&r.total_faults==null&&'—'}
+                  </td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+          </PublicListZoom> : <p className={card}>{data.results.length?'No hay resultados con estos filtros.':'Todavía no hay resultados oficiales vinculados a tu ficha.'}</p>}
         </section>
       </>}
     </main>

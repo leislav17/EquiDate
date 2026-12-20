@@ -3,7 +3,7 @@ import { Eye, EyeOff, LockKeyhole } from 'lucide-react';
 import { PublicListZoom } from './PublicListZoom';
 import { EquiDateHeaderLogo } from '../common/EquiDateHeaderLogo';
 import { publicReadClient } from '../../lib/supabase';
-import { filterPrivateResults, sortPrivateResults, groupPrivateUpcoming, privateRiderDate, privateRiderRank, privateRiderStartList, privateRiderTime, PRIVATE_RIDER_SLUG, type PrivateRiderData, type PrivateResultSort } from '../../utils/privateRiderProfile';
+import { filterPrivateResults, sortPrivateResults, groupPrivateUpcoming, privateRiderDate, privateRiderMarks, privateRiderRank, privateRiderStartList, privateRiderTime, PRIVATE_RIDER_SLUG, type PrivateRiderData, type PrivateResultSort } from '../../utils/privateRiderProfile';
 
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-[#123E59] px-4 py-2 font-bold text-white disabled:opacity-45';
 const card = 'rounded-xl border border-neutral-200 bg-white p-4';
@@ -144,24 +144,15 @@ export function PrivateRiderProfile() {
                   <th scope="col" className="w-[12%] px-0.5 py-2 text-center">Puesto</th>
                   <th scope="col" className="w-[24%] px-1 py-2 sm:px-2">Faltas y tiempo</th>
                 </tr></thead>
-                <tbody className="divide-y divide-neutral-200">{rows.map((r,i)=><tr className="align-top" key={i}>
+                <tbody className="divide-y divide-neutral-200">{rows.map((r,i)=>{const marks=privateRiderMarks(r); return <tr className="align-top" key={i}>
                   <td className="break-words px-1 py-2 tabular-nums sm:px-2">{privateRiderDate(r.date)}</td>
                   <td className="break-words px-1 py-2 font-semibold sm:px-2">{r.horse}</td>
                   <td className="break-words px-1 py-2 sm:px-2">{r.class_name}<span className="block text-neutral-500">{r.event}</span></td>
                   <td className="break-words px-0.5 py-2 text-center font-bold text-[#A61E4D]">{privateRiderRank(r.rank)}</td>
-                  <td className="space-y-1 break-words px-1 py-2 text-neutral-700 sm:px-2">
-                    {r.marks?.map((m,j)=><div key={j}>
-                      {m.label&&<div className="font-semibold text-[#123E59]">{m.label}</div>}
-                      <div className="tabular-nums">
-                        {m.faults!=null&&<span className="whitespace-nowrap">{m.faults} faltas</span>}
-                        {m.faults!=null&&m.time!=null&&<span>{' · '}</span>}
-                        {m.time!=null&&<span className="whitespace-nowrap">{m.time} s</span>}
-                      </div>
-                    </div>)}
-                    {r.total_faults!=null&&<div className="font-semibold">Total: {r.total_faults} faltas</div>}
-                    {!r.marks?.length&&r.total_faults==null&&'—'}
+                  <td className="px-1 py-2 tabular-nums text-neutral-700 sm:px-2" title={marks.label}>
+                    <span aria-hidden="true">{marks.text}</span><span className="sr-only">{marks.label}</span>
                   </td>
-                </tr>)}</tbody>
+                </tr>})}</tbody>
               </table>
             </div>
           </PublicListZoom> : <p className={card}>{data.results.length?'No hay resultados con estos filtros.':'Todavía no hay resultados oficiales vinculados a tu ficha.'}</p>}

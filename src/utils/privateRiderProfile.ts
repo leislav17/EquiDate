@@ -29,6 +29,28 @@ export function privateRiderRank(rank: string) {
   return /^\d+$/.test(rank) ? rank + '°' : rank || '—';
 }
 
+const markTime = (time?: string) => time?.replace('.', ',') || '–';
+const markPair = (mark: PrivateMark) => [mark.faults ?? '–', markTime(mark.time)];
+const isPhase = (label: string) => /^fase\s*[12]$/i.test(label.trim());
+
+export function privateRiderMarks(result: Pick<PrivateResult, 'marks' | 'total_faults'>) {
+  const marks = result.marks ?? [];
+  const [first, second] = marks;
+  const label = marks.map(m => [m.label, m.faults == null ? '' : `Faltas: ${m.faults}`, m.time == null ? '' : `Tiempo: ${markTime(m.time)} segundos`].filter(Boolean).join(', '));
+  if (!first) return { text: '–', label: 'Sin faltas ni tiempo registrados' };
+  if (marks.length === 1 && first.faults == null && first.time != null)
+    return { text: markTime(first.time), label: label.join('; ') };
+  if (marks.length === 2 && /^desempate$/i.test(second.label.trim()))
+    return { text: [first.faults ?? '–', ...markPair(second)].join(' / '), label: label.join('; ') };
+  if (marks.length === 2 && marks.every(m => isPhase(m.label)) && second.time != null) {
+    const total = result.total_faults ?? (
+      first.faults != null && second.faults != null && /^\d+$/.test(first.faults) && /^\d+$/.test(second.faults)
+        ? String(Number(first.faults) + Number(second.faults)) : undefined);
+    if (total != null) return { text: [total, markTime(second.time)].join(' / '), label: `Faltas totales: ${total}; tiempo de la segunda fase: ${markTime(second.time)} segundos` };
+  }
+  return { text: marks.flatMap(markPair).join(' / '), label: label.join('; ') };
+}
+
 export function filterPrivateResults(rows: PrivateResult[], horse: string, year: string) {
   return rows.filter(row => (!horse || row.horse === horse) && (!year || row.date.startsWith(year + '-')));
 }

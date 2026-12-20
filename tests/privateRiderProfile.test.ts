@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { sortPrivateResults, filterPrivateResults, groupPrivateUpcoming, isPrivateRiderPath, privateRiderDate, privateRiderRank, privateRiderStartList, privateRiderTime } from '../src/utils/privateRiderProfile.ts';
+import { privateRiderMarks, sortPrivateResults, filterPrivateResults, groupPrivateUpcoming, isPrivateRiderPath, privateRiderDate, privateRiderRank, privateRiderStartList, privateRiderTime } from '../src/utils/privateRiderProfile.ts';
 
 test('private route matches only its exact path, with optional trailing slash', () => {
  assert.equal(isPrivateRiderPath('/matias-albarracin'),true);
@@ -41,4 +41,16 @@ test('sorts numeric places with ties intact and non-places last; horse order is 
  assert.deepEqual(sortPrivateResults(rows,'rank').slice(0,2).map(r=>r.horse),['Zorzal','Álamo']);
  assert.deepEqual(sortPrivateResults(rows,'horse').map(r=>r.horse),['Álamo','Álamo','Bayo','Zorzal']);
  assert.equal(rows[0].rank,'12');
+});
+
+test('private profile shows the same compact sequences as OBS', () => {
+ const first = {label:'Recorrido 1',faults:'0',time:'65,81'};
+ const second = {label:'Recorrido 2',faults:'4',time:'58.80'};
+ assert.equal(privateRiderMarks({marks:[first,second]}).text,'0 / 65,81 / 4 / 58,80');
+ assert.equal(privateRiderMarks({marks:[first]}).text,'0 / 65,81');
+ assert.equal(privateRiderMarks({marks:[first,{...second,label:'Desempate'}]}).text,'0 / 4 / 58,80');
+ assert.equal(privateRiderMarks({marks:[{...first,label:'Fase 1'},{...second,label:'Fase 2'}]}).text,'4 / 58,80');
+ assert.equal(privateRiderMarks({marks:[{label:'',time:'69,15'}]}).text,'69,15');
+ assert.equal(privateRiderMarks({marks:[{label:'',faults:'0'}]}).text,'0 / –');
+ assert.equal(privateRiderMarks({}).text,'–');
 });

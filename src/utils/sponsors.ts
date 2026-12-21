@@ -104,6 +104,24 @@ export function groupSponsorsByCategory(
   return groups;
 }
 
+/** Directory cards stay adjacent by category, but a multi-category sponsor is shown once.
+ * Filtering uses its full membership, regardless of where the all-rubros grid placed it.
+ */
+export function directorySponsorGrid(groups: SponsorGroup[], category: string = ''): SponsorItem[] {
+  const seen = new Set<string>();
+  const visible: SponsorItem[] = [];
+  for (const group of groups) {
+    if (category && (group.category?.id ?? '__uncategorized__') !== category) continue;
+    for (const item of group.items) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        visible.push(item);
+      }
+    }
+  }
+  return visible;
+}
+
 export interface ResolveSponsorsOptions {
   slot: SponsorSlot;
   eventId?: string | null;

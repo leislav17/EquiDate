@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { readFile } from 'node:fs/promises';
 import {
+  directorySponsorGrid,
   groupSponsorsByCategory,
   isSponsorActiveOnDate,
   normalizeSponsorCategoryName,
@@ -187,6 +188,21 @@ test('groupSponsorsByCategory orders groups by category sortOrder, skips empty c
   }
 });
 
+test('directory grid is flat, deduplicated, ordered by rubro, and filters all memberships', () => {
+  const categories = [baseCategory({ id: 'a', sortOrder: 10 }), baseCategory({ id: 'b', sortOrder: 20 })];
+  const items = [
+    baseSponsor({ id: 'multi', categoryIds: ['a', 'b'] }),
+    baseSponsor({ id: 'second', categoryIds: ['b'] }),
+    baseSponsor({ id: 'first', categoryIds: ['a'] }),
+    baseSponsor({ id: 'none', categoryIds: [] }),
+  ];
+  const groups = groupSponsorsByCategory(items, categories);
+  assert.deepEqual(directorySponsorGrid(groups).map(s => s.id), ['multi', 'first', 'second', 'none']);
+  assert.deepEqual(directorySponsorGrid(groups, 'b').map(s => s.id), ['multi', 'second']);
+  assert.deepEqual(directorySponsorGrid(groups, '__uncategorized__').map(s => s.id), ['none']);
+  assert.deepEqual(directorySponsorGrid(groups, 'unknown'), []);
+});
+ 
 test('Sponsors and categories SQL migrations enforce RLS, admin-only writes, and integrity constraints', async (t) => {
   const db = new PGlite();
   const publishedEventId = '00000000-0000-4000-8000-000000000101';

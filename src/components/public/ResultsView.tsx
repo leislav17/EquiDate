@@ -12,7 +12,7 @@ import { dressageFinalKey, publishedResults, resultPdf, resultColumnGroups, type
 import { resultDisplayColumns, resultDisplayValue } from '../../utils/resultDisplay';
 import { DressageResultRows } from './DressageResultRows';
 import { SponsorSection } from './SponsorSection';
-import { BinomialWithSponsors, RotatingBinomialSponsor } from './BinomialSponsorLogos';
+import { RotatingBinomialSponsor } from './BinomialSponsorLogos';
 import type { BinomialSponsor, BinomialSponsorRows } from '../../utils/binomialSponsors';
 import { useBinomialSponsors } from '../../hooks/useBinomialSponsors';
 import { resultPlaqueData, type ResultPlaque, type ResultPlaqueContext } from '../../utils/resultPlaque';
@@ -72,16 +72,18 @@ function JumpingResultIdentity({ row, plaque, logos, edit }: {
   const rider = <p className="uppercase font-bold text-[#123E59] [overflow-wrap:anywhere]">{row.rider}</p>;
   const horse = <p className="uppercase text-neutral-700 [overflow-wrap:anywhere]">{row.horse}</p>;
   const club = (row.club || row.category) && <p className="uppercase mt-0.5 text-[10px] sm:text-[11px] text-neutral-500 [overflow-wrap:anywhere]"><ClubCategoryLine club={row.club} category={row.category} clubFirst/></p>;
+  const hasLogos = !!logos?.length;
   return <div className="grid gap-y-0.5">
-    <div className={logos?.length ? 'hidden sm:contents' : 'contents'}>
-      <BinomialWithSponsors logos={logos}><div className={`relative ${plaque ? 'pr-8' : ''}`}>{rider}{plaque && <PlaqueDownload plaque={plaque} />}</div>{horse}</BinomialWithSponsors>
-      {club}
-    </div>
-    {!!logos?.length && <div className="relative grid gap-y-0.5 sm:hidden">
-      <div className={plaque ? 'me-[calc(1.625rem+min(24%,3rem)+0.375rem)] grid min-w-0 gap-y-0.5' : 'me-[calc(min(24%,3rem)+0.375rem)] grid min-w-0 gap-y-0.5'}>{rider}{horse}{club}</div>
-      <RotatingBinomialSponsor logos={logos} className={`absolute top-1/2 aspect-square w-[min(24%,3rem)] -translate-y-1/2 ${plaque ? 'end-[1.625rem]' : 'end-0'}`}/>
+    <div className={`relative grid gap-y-0.5 [--result-sponsor-width:min(24%,3rem)] ${club ? 'sm:[--result-sponsor-width:min(24%,4rem)]' : ''}`}>
+      <div className={`grid min-w-0 gap-y-0.5 ${hasLogos
+        ? plaque ? 'me-[calc(2.25rem+var(--result-sponsor-width)+0.375rem)]' : 'me-[calc(var(--result-sponsor-width)+0.375rem)]'
+        : ''}`}>
+        <div className={plaque && !hasLogos ? 'pr-8' : ''}>{rider}</div>
+        {horse}{club}
+      </div>
+      <RotatingBinomialSponsor logos={logos} className={`absolute top-1/2 aspect-square w-[var(--result-sponsor-width)] -translate-y-1/2 ${plaque ? 'end-9' : 'end-0'}`}/>
       {plaque && <PlaqueDownload plaque={plaque}/>}
-    </div>}
+    </div>
     <ResultRowPencil row={row} edit={edit} />
   </div>;
 }

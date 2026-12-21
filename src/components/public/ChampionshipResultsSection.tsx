@@ -4,6 +4,7 @@ import { publicReadClient } from '../../lib/supabase';
 import { championshipPlaqueData, championshipPosition } from '../../utils/resultPlaque';
 import { ClubCategoryLine } from '../CompetitionLabels';
 import { PlaqueDownload } from './ResultsView';
+import { compareChampionships } from '../../utils/championshipOrder';
 
 type ChampionshipEntry={position:number;rider:string;horse:string;club?:string|null};
 type ChampionshipResult={id:string;title:string;category:string;height_label:string|null;entries:ChampionshipEntry[]};
@@ -16,7 +17,7 @@ export function ChampionshipResultsSection({eventId}:{eventId:string}){
       const {data,error}=await publicReadClient().from('championship_results')
         .select('id,title,category,height_label,entries')
         .eq('event_id',eventId).eq('published',true).order('title').order('category').abortSignal(abort.signal);
-      if(!abort.signal.aborted&&!error&&data)setResults(data as ChampionshipResult[]);
+      if(!abort.signal.aborted&&!error&&data)setResults((data as ChampionshipResult[]).sort(compareChampionships));
     })();
     return ()=>abort.abort();
   },[eventId]);

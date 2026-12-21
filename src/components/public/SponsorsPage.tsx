@@ -40,7 +40,7 @@ const SponsorDirectoryCard: React.FC<{ sponsor: SponsorItem }> = ({ sponsor }) =
             decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className="block h-full w-full object-contain"
+            className="block h-auto w-auto max-h-full max-w-full rounded-xl object-contain sm:rounded-2xl"
           />
         )}
       </div>

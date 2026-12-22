@@ -376,9 +376,7 @@ export const LiveResultsView: React.FC<{classId:string;championshipOnly?:boolean
             results.secondRoundPublished ? results.secondRoundOrder.map(row=>row.key) : undefined)} sponsors={sponsors}
             round={results.secondRoundPublished ? 2 : 1} activeKeys={(results.secondRoundPublished ? results.secondRoundOrder : snap.entries).map(row=>row.key)} /> : <>
           {!beforeSecondRound && <section className={card}><h2 className={heading}>{doubleRound && !results.secondRoundStarted ? 'Resultados del primer recorrido' : 'Clasificación provisoria'}</h2>
-            {results.isTod && <p className="text-sm text-neutral-600">{results.todUsesOptimal
-              ? 'Orden provisorio por faltas y cercanía al tiempo óptimo cuando está disponible.'
-              : 'Orden provisorio por faltas. La clasificación se podrá ver cuando se conozca el tiempo óptimo de la prueba al finalizar la misma.'}</p>}
+            {results.isTod && !results.todUsesOptimal && <p className="text-sm text-neutral-600">La clasificación por puestos se calculará al cargar el tiempo óptimo.</p>}
             {results.tableC && results.knockdownSeconds == null && <p className="text-sm text-neutral-600">La clasificación se verá cuando se configuren los segundos por derribo.</p>}
             {!results.configured && !results.isTod && <p className="text-sm text-neutral-600">Marcas sin puesto: la clasificación automática todavía no está definida para este formato.</p>}
             {!results.groups.length && <p className="text-sm text-neutral-600">Todavía no hay resultados para mostrar.</p>}

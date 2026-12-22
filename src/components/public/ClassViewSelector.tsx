@@ -1,5 +1,7 @@
 import { PUBLIC_REFRESH_EVENT } from '../../utils/publicRefresh';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { TransmissionShareContext } from './TransmissionShareContext';
+import { transmissionPath } from '../../utils/transmissionNavigation';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { supabase } from '../../lib/supabase';
 import { publishedResults } from '../../utils/results';
@@ -57,6 +59,8 @@ export function ClassViewSelector({ classId, current, live, onOpen }: {
 }) {
   const { classes, events, startHeads, startVersions, resultHeads, resultVersions, documents } = useEquestrian();
   const entry = classes.find(item => item.id === classId);
+  const transmission = useContext(TransmissionShareContext);
+  const event = events.find(item => item.id === entry?.eventId);
   const hasOrder = current === 'start-list' || !!publishedStartList(classId, startHeads, startVersions)
     || documents.some(doc => doc.classId === classId && doc.type === 'START_LIST');
   const official = current === 'results' || live === 'official' || !!publishedResults(classId, resultHeads, resultVersions)
@@ -76,7 +80,7 @@ export function ClassViewSelector({ classId, current, live, onOpen }: {
   return <nav aria-label="Vista de la prueba" className="inline-flex flex-wrap max-w-full rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
     {choices.map(([view, label]) => <a
       key={view}
-      href={`#${view}/${classId}`}
+      href={transmission && event ? transmissionPath(event,{...transmission,selection:{kind:view,id:classId}}) : `#${view}/${classId}`}
       aria-current={selected === view ? 'page' : undefined}
       onClick={event => {
         if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;

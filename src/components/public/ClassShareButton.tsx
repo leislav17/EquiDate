@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { TransmissionShareContext } from './TransmissionShareContext';
+import { transmissionPath } from '../../utils/transmissionNavigation';
 import { Link2 } from 'lucide-react';
 import type { ClassView } from './ClassViewSelector';
 
@@ -6,10 +8,13 @@ export function ClassShareButton({ view, classId, event }: {
   view: ClassView; classId: string; event?: { id: string; slug?: string };
 }) {
   const [copied, setCopied] = useState(false);
+  const transmission = useContext(TransmissionShareContext);
   if (!event) return null;
 
   const share = async () => {
-    const path = '/' + encodeURIComponent(event.slug || event.id) + '/' + view + '/' + encodeURIComponent(classId);
+    const path = transmission
+      ? transmissionPath(event,{...transmission,selection:{kind:view,id:classId}})
+      : '/' + encodeURIComponent(event.slug || event.id) + '/' + view + '/' + encodeURIComponent(classId);
     const url = new URL(path, window.location.origin).href;
     setCopied(false);
     if (typeof navigator.share === 'function') {

@@ -8,7 +8,9 @@ import { documentTypeLabel, isGeneralDocumentType } from '../../utils/documents'
 import { CompetitionDay, DocumentItem } from '../../types/equestrian';
 import { publishedStartList, startParticipantCount } from '../../utils/startLists';
 import { publishedResults } from '../../utils/results';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { TransmissionShareContext } from './TransmissionShareContext';
+import { transmissionPath, type TransmissionView } from '../../utils/transmissionNavigation';
 import { supabase } from '../../lib/supabase';
 import { TransmissionButton } from './TransmissionButton';
 import { CHA_FINAL_CLASS } from '../../utils/accumulatedChampionship';
@@ -26,6 +28,11 @@ export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStar
 }) {
   const labels=useCompetitionLabels();
   const { classes, arenas, streams, events, documents, setViewingDocumentId, startHeads, startVersions, resultHeads, resultVersions } = useEquestrian();
+  const transmission = useContext(TransmissionShareContext);
+  const event = events.find(item=>item.id===eventId);
+  const listHref = (kind:TransmissionView,id:string) => transmission && event
+    ? transmissionPath(event,{...transmission,selection:{kind,id}})
+    : kind==='document' ? '#document-'+id : `#${kind}/${id}`;
   const [liveClasses, setLiveClasses] = useState(new Map<string, 'live' | 'finished'>());
   const allDayClasses = classes.filter(entry => entry.eventId === eventId && entry.date === date);
   const publishedClassIds = new Set(allDayClasses.filter(entry => publishedResults(entry.id, resultHeads, resultVersions)).map(entry => entry.id));
@@ -96,12 +103,16 @@ export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStar
     const icon = doc.type === 'RESULT' ? <Award className="w-4 h-4 shrink-0" /> : <Bell className="w-4 h-4 shrink-0" />;
     const className = "inline-flex items-center gap-2 min-h-11 max-w-full px-3 py-2 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-xs font-bold text-[#123E59] text-left cursor-pointer";
     if (doc.classId && (doc.type === 'START_LIST' || doc.type === 'RESULT')) return <a
-      key={doc.id} title={doc.name} href={`#${doc.type === 'RESULT' ? 'results' : 'start-list'}/${doc.classId}`}
+      key={doc.id} title={doc.name} href={listHref(doc.type === 'RESULT' ? 'results' : 'start-list',doc.classId)}
       className={className}
       onClick={e => {
         if (onOpenListDocument && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpenListDocument(doc); }
       }}
     >{icon}<span className="break-words">{label}</span></a>;
+    if (transmission && onOpenListDocument) return <a key={doc.id} title={doc.name}
+      href={listHref('document',doc.id)} className={className} onClick={e=>{
+        if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpenListDocument(doc); }
+      }}>{icon}<span className="break-words">{label}</span></a>;
     return <button
       key={doc.id}
       title={doc.name}
@@ -143,21 +154,21 @@ export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStar
         </div>
         <div className="mt-4 flex items-start justify-between gap-2">
           <div className="flex min-w-0 flex-1 flex-wrap gap-2">
-            {list && <a href={`#start-list/${entry.id}`} onClick={e => {
+            {list && <a href={listHref('start-list',entry.id)} onClick={e => {
               if (onOpenStartList && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpenStartList(entry.id); }
             }} className="inline-flex items-center gap-2 min-h-11 px-3 py-2 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-xs font-bold text-[#123E59]"><Bell className="w-4 h-4" />Listado</a>}
             {showLiveResults && liveStatus && !publishedResults(entry.id, resultHeads, resultVersions) && !documents.some(doc => doc.eventId === eventId && doc.eventDate === date && doc.classId === entry.id && doc.type === 'RESULT') && (events.find(event => event.id === eventId)?.discipline || 'jumping') === 'jumping' && (
-              <a href={`#live-results/${entry.id}`} onClick={e => {
+              <a href={listHref('live-results',entry.id)} onClick={e => {
                 if (onOpenLiveResults && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpenLiveResults(entry.id); }
               }} aria-label={liveStatus === 'finished' ? liveLabel : 'Resultados en vivo'}
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold bg-[#A61E4D] text-white hover:bg-[#85163c]">
                 <Award aria-hidden="true" className="size-5 shrink-0" />{liveLabel}
               </a>
             )}
-            {showLiveResults && supportsLive && entry.id === CHA_FINAL_CLASS && !publishedClassIds.has(entry.id) && <a href={`#championship-live-results/${entry.id}`} onClick={e=>{
+            {showLiveResults && supportsLive && entry.id === CHA_FINAL_CLASS && !publishedClassIds.has(entry.id) && <a href={listHref('championship-live-results',entry.id)} onClick={e=>{
               if (onOpenChampionshipResults && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpenChampionshipResults(entry.id); }
             }} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#A61E4D] bg-white px-3 py-2 text-xs font-bold text-[#A61E4D] hover:bg-rose-50"><Award className="size-5 shrink-0" aria-hidden="true"/>Resultados campeonato en vivo</a>}
-            {results && <a href={`#results/${entry.id}`} onClick={e => {
+            {results && <a href={listHref('results',entry.id)} onClick={e => {
               if (onOpenResults && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpenResults(entry.id); }
             }} className="inline-flex items-center gap-2 min-h-11 px-3 py-2 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-xs font-bold text-[#123E59]"><Award className="w-4 h-4" />Resultados</a>}
             {attached.filter(doc => (!list || doc.type !== 'START_LIST') && (!results || doc.type !== 'RESULT')).map(action)}

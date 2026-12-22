@@ -1,3 +1,4 @@
+import { parseTransmissionRoute } from './transmissionNavigation.ts';
 import { eventReference, isAdminRoute, resolveEvent, resourceHash, type RouteLocation } from './navigation.ts';
 
 export const DEFAULT_SHARE_TITLE = 'EquiDate';
@@ -57,8 +58,12 @@ export function resolveShareTitle(location: RouteLocation, events: ShareEvent[])
   const eventName = event?.name?.trim();
   if (!eventName) return DEFAULT_SHARE_TITLE;
 
-  if (resourceHash(location).startsWith('#transmission/')) {
-    return `EquiDate | Transmisión en vivo · ${eventName}`;
+  const resource = resourceHash(location);
+  if (resource.startsWith('#transmission/')) {
+    const selection = parseTransmissionRoute(resource.slice('#transmission/'.length)).selection;
+    const labels = { 'live-results':' y resultados en vivo', 'championship-live-results':' y campeonato en vivo',
+      'start-list':' y orden de ingreso', 'results':' y resultados', 'document':'' };
+    return `EquiDate | Transmisión en vivo${selection ? labels[selection.kind] : ''} · ${eventName}`;
   }
 
   return `EquiDate | ${eventName}`;

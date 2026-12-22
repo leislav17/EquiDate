@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { Eye, EyeOff, LockKeyhole } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, LockKeyhole } from 'lucide-react';
 import { PrivateRiderProfile } from './PrivateRiderProfile';
-import { EquiDateHeaderLogo } from '../common/EquiDateHeaderLogo';
+import { PublicOnlyHeader } from '../common/PublicHeaderNavigation';
 import { publicReadClient } from '../../lib/supabase';
 import { privateRiderPath, savePrivateRiderSession } from '../../utils/privateRiderProfile';
 
@@ -36,12 +36,11 @@ export function PrivateRiderPortal() {
 
   if(access) return <PrivateRiderProfile key={access.slug} slug={access.slug} initialToken={access.token}/>;
   return <div className="min-h-screen bg-[#f4f6f8] text-neutral-900">
-    <header className="border-b border-[#0e3247] bg-[#123E59] text-white shadow-sm">
-      <div className="equidate-container flex h-16 items-center justify-center">
-        <a href="/" aria-label="EquiDate — Inicio" className="flex min-h-11 items-center gap-1.5 rounded-lg sm:gap-3"><EquiDateHeaderLogo/></a>
-      </div>
-    </header>
-    <main className="mx-auto max-w-sm px-4 py-8">
+    <PublicOnlyHeader/>
+    <main className="mx-auto max-w-sm px-4 py-6">
+      <a href="/" className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#123E59] hover:underline">
+        <ArrowLeft size={18} aria-hidden="true"/> Volver a inicio
+      </a>
       <section className="rounded-xl border border-neutral-200 bg-white p-4">
         <LockKeyhole aria-hidden="true" className="mb-3 text-[#A61E4D]" size={23}/>
         <h1 className="text-2xl font-extrabold text-[#123E59]">Acceso para jinetes</h1>

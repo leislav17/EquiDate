@@ -1,17 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useEquestrian } from '../../context/EquestrianContext';
-import { ArrowLeft, ChevronDown, Menu, UserRound, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Menu, UserRound } from 'lucide-react';
 import type { EventDiscipline } from '../../types/equestrian';
 import { disciplineLabels } from '../../utils/disciplines';
 import { navigate } from '../../utils/navigation';
 import { accountModules,accountRole } from '../../utils/accountNavigation';
+import { HeaderSearchLink, PublicHeaderMenu } from './PublicHeaderNavigation';
 import { EquiDateHeaderLogo } from './EquiDateHeaderLogo';
 
 export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: boolean }> = ({ discipline, unpinOnMobile = false }) => {
   const { activeView, setActiveView, isAdmin, session, logoutAdmin, routeLocation } = useEquestrian();
   const [open, setOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
   const userMenu = useRef<HTMLDivElement>(null);
   const hasAccount = Boolean(session?.user);
   const role = accountRole(isAdmin, session?.user?.app_metadata);
@@ -27,13 +27,6 @@ export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: bo
     document.addEventListener('keydown', closeEscape);
     return () => { document.removeEventListener('pointerdown', closeOutside); document.removeEventListener('keydown', closeEscape); };
   }, [userMenuOpen]);
-  useEffect(() => {
-    if (!open) { dialog.current?.close(); return; }
-    dialog.current?.showModal();
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = previous; };
-  }, [open]);
   const signOut = async (destination?: 'admin') => {
     if (signingOut) return;
     setSigningOut(true);
@@ -53,9 +46,10 @@ export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: bo
         <EquiDateHeaderLogo compact={hasAccount}/>
       </button>
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
+        {activeView === 'public' && <HeaderSearchLink onNavigate={go}/>}
         {hasAccount && <div ref={userMenu} className="relative">
           <button type="button" ref={accountButton} aria-label={`Cuenta de ${session?.user?.email || 'EquiDate'}`} aria-expanded={userMenuOpen} aria-controls="account-user-menu" onClick={() => setUserMenuOpen(value => !value)} className="min-h-11 flex items-center gap-1 px-1 sm:px-2 rounded-lg text-xs font-bold hover:bg-white/10">
-            <UserRound className="w-4 h-4 shrink-0" /><span className="max-w-[65px] sm:max-w-[160px] truncate">{session?.user?.email || 'Usuario'}</span><ChevronDown className="w-3.5 h-3.5 shrink-0" />
+            <UserRound className="w-4 h-4 shrink-0" /><span className={`max-w-[65px] sm:max-w-[160px] truncate ${activeView === 'public' ? 'hidden sm:inline' : ''}`}>{session?.user?.email || 'Usuario'}</span><ChevronDown className="w-3.5 h-3.5 shrink-0" />
           </button>
           {userMenuOpen && <div id="account-user-menu" className="absolute right-0 top-full mt-1 min-w-44 bg-white text-neutral-800 border border-neutral-200 rounded-xl shadow-lg p-1 z-50">
             <button type="button" disabled={signingOut} onClick={() => void signOut('admin')} className="w-full text-left px-4 py-3 rounded-lg text-sm hover:bg-neutral-100">Cambiar de usuario</button>
@@ -84,33 +78,14 @@ export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: bo
         </div>
       </nav>
     )}
-    <dialog id="main-menu" ref={dialog} aria-labelledby="menu-title" onCancel={() => setOpen(false)} onClose={() => setOpen(false)} onClick={e => { if (e.target === dialog.current) setOpen(false); }} className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-black/40 p-0 backdrop:bg-transparent text-neutral-900">
-      <div className="h-full w-[min(85vw,340px)] bg-[#123E59] text-white p-5 shadow-xl overflow-y-auto">
-        <div className="relative flex justify-center items-center pb-5 border-b-2 border-[#A61E4D]">
-          <h2 id="menu-title" className="sr-only">Menú de EquiDate</h2>
-          <svg viewBox="630 761 4075 3618" className="w-20 h-20" role="img" aria-label="EquiDate">
-            <image href="/equidate-symbol.png" width="5225" height="5225" />
-          </svg>
-          <button aria-label="Cerrar menú" onClick={() => setOpen(false)} className="absolute right-0 top-0 min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-white/10"><X /></button>
-        </div>
-        <nav aria-label="Menú principal" className="mt-6 flex flex-col gap-2">
-          {hasAccount && <>
-            <p className="px-3 text-xs uppercase tracking-wider text-white/60">{role === 'admin' ? 'Administración' : 'Mi cuenta'}</p>
-            {modules.map(({title,url}) => <button key={url} type="button" onClick={() => go(url)}
-              className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">{title}</button>)}
-            <button type="button" disabled={signingOut} onClick={() => void signOut()} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">
-              {signingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
-            </button>
-          </>}
-          <p className={`px-3 text-xs uppercase tracking-wider text-white/60 ${hasAccount?'mt-4 pt-4 border-t border-white/20':''}`}>Público</p>
-          <button onClick={() => go('/')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Inicio</button>
-          <button onClick={() => go('/training')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Pasadas</button>
-          <button onClick={() => go('/buscar/jinetes')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Buscar jinetes</button>
-          <button onClick={() => go('/informacion-util')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Información útil</button>
-          <button onClick={() => go('/sponsors')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Sponsors EquiDate</button>
-
-        </nav>
-      </div>
-    </dialog>
+    <PublicHeaderMenu open={open} onClose={() => setOpen(false)} onNavigate={go}
+      accountItems={hasAccount ? <>
+        <p className="px-3 text-xs uppercase tracking-wider text-white/60">{role === 'admin' ? 'Administración' : 'Mi cuenta'}</p>
+        {modules.map(({title,url}) => <button key={url} type="button" onClick={() => go(url)}
+          className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">{title}</button>)}
+        <button type="button" disabled={signingOut} onClick={() => void signOut()} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">
+          {signingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
+        </button>
+      </> : undefined}/>
   </header>;
 };

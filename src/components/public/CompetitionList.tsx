@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { disciplineLabels, eventDiscipline } from '../../utils/disciplines';
+import { competitionPage, competitionPageNumbers } from '../../utils/competitionPagination';
 import { EquestrianEvent, EventDiscipline } from '../../types/equestrian';
 import { SponsorSection } from './SponsorSection';
 import { HomeLiveStreams, useHomeLiveStreams } from './HomeLiveStreams';
@@ -193,6 +194,28 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
       .sort((a, b) => a.startDate.localeCompare(b.startDate));
   }, [events, activeYear, selectedMonth, argentinaTodayStr]);
 
+  const filterKey = `${discipline}:${activeYear}:${selectedMonth}`;
+  const [pagination, setPagination] = useState({ filterKey, page: 1 });
+  const listRef = useRef<HTMLDivElement>(null);
+  const { page, pageCount, items: pageEvents } = competitionPage(filteredEvents,
+    pagination.filterKey === filterKey ? pagination.page : 1);
+  useEffect(() => {
+    setPagination(previous => previous.filterKey === filterKey && previous.page === page
+      ? previous : { filterKey, page });
+  }, [filterKey, page]);
+  const goToPage = (target: number) => {
+    const next = competitionPage(filteredEvents, target).page;
+    setPagination({ filterKey, page: next });
+    if (next !== page) listRef.current?.scrollIntoView({ block: 'start' });
+  };
+
+  const paginationButton = 'inline-flex shrink-0 size-9 sm:size-10 items-center justify-center rounded-full border text-xs sm:text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#123E59]';
+  const pageNumberButtons = (max: 5 | 9) => competitionPageNumbers(page, pageCount, max).map((number, i) =>
+    typeof number === 'number'
+      ? <button key={number} type="button" aria-label={`Página ${number}`} aria-current={number === page ? 'page' : undefined}
+          onClick={() => goToPage(number)} className={`${paginationButton} ${number === page ? 'border-[#A61E4D] bg-[#A61E4D] text-white' : 'border-[#123E59] bg-white text-[#123E59] hover:bg-[#eaf1f5]'}`}>{number}</button>
+      : <span key={`ellipsis-${i}`} aria-hidden="true" className={`${paginationButton} border-[#123E59] bg-white text-[#123E59]`}>…</span>);
+
   // Find all current events (ACTUAL) across all published events regardless of filter
   const currentEvents = useMemo(() => {
     return events.filter(
@@ -315,6 +338,7 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
 
   // Reset filters action
   const handleResetFilters = () => {
+    setPagination({ filterKey, page: 1 });
     setActiveYear(argentinaDate.year);
     setSelectedMonth(-2); // Próximos concursos
   };
@@ -722,7 +746,7 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
         {/* 4. CARDS DE CONCURSOS O CALENDARIO                      */}
         {/* ======================================================== */}
         {viewMode === 'list' ? (
-          <div className="space-y-3.5">
+          <div ref={listRef} className="space-y-3 sm:space-y-3.5 scroll-mt-24">
             {filteredEvents.length === 0 ? (
               <div className="text-center py-16 px-4 bg-white border border-neutral-200/80 rounded-2xl shadow-xs">
                 <Clock className="w-8 h-8 text-neutral-300 mx-auto mb-2" />
@@ -742,10 +766,19 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                 </button>
               </div>
             ) : (
-              filteredEvents.map((evt) => {
+              pageEvents.map((evt) => {
                 const temporalStatus = getEventTemporalStatus(evt.startDate, evt.endDate);
                 const isCurrent = temporalStatus === 'ACTUAL';
                 const formattedDateStr = formatCardDate(evt.startDate, evt.endDate);
+                const statusBadge = isCurrent ? (
+                  <span className="inline-flex items-center justify-center gap-1 px-1.5 py-0.5 rounded bg-[#A61E4D] text-white text-[10px] font-black uppercase tracking-wide">
+                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />ACTUAL
+                  </span>
+                ) : temporalStatus === 'PROXIMO' ? (
+                  <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-blue-50 text-[#123E59] text-[10px] font-extrabold uppercase tracking-wide">PRÓXIMO</span>
+                ) : (
+                  <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-500 text-[10px] font-bold uppercase tracking-wide">FINALIZADO</span>
+                );
 
                 return (
                   <div
@@ -759,13 +792,13 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                         setSelectedEventId(evt.id);
                       }
                     }}
-                    className="bg-white border border-neutral-200/80 hover:border-[#123E59] rounded-2xl p-4 sm:p-5 shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-col sm:flex-row gap-4 sm:items-center justify-between"
+                    className="bg-white border border-neutral-200/80 hover:border-[#123E59] rounded-2xl p-3 sm:p-4 shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 sm:gap-4 justify-between"
                   >
                     {/* Left: Thumbnail (optional image) + Information */}
-                    <div className="flex items-start sm:items-center gap-4 flex-1 min-w-0">
+                    <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0">
                       {/* Optional Event Image */}
                       {evt.imageUrl && (
-                        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden shrink-0 bg-neutral-100 border border-neutral-200/70">
+                        <div className="w-[76px] h-[76px] sm:w-24 sm:h-24 rounded-xl overflow-hidden shrink-0 bg-neutral-100 border border-neutral-200/70">
                           <img
                             src={evt.imageUrl}
                             alt=""
@@ -775,28 +808,12 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                         </div>
                       )}
 
-                      {/* Content block: 1. Estado, 2. Nombre, 3. Ubicación, 4. Fecha */}
-                      <div className="space-y-1.5 flex-1 min-w-0">
-                        {/* 1. ESTADO */}
-                        <div className="flex items-center gap-2">
-                          {isCurrent ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#A61E4D] text-white text-[10px] font-black uppercase tracking-wider">
-                              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                              ACTUAL
-                            </span>
-                          ) : temporalStatus === 'PROXIMO' ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-blue-50 text-[#123E59] text-[10px] font-extrabold uppercase tracking-wider">
-                              PRÓXIMO
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-neutral-100 text-neutral-500 text-[10px] font-bold uppercase tracking-wider">
-                              FINALIZADO
-                            </span>
-                          )}
-                        </div>
+                      {/* Status and contest information stay together, vertically centered. */}
+                      <div className="space-y-1 sm:space-y-1.5 flex-1 min-w-0">
+                        <div className="flex items-center">{statusBadge}</div>
 
                         {/* 2. NOMBRE */}
-                        <h4 className="font-display text-base sm:text-lg font-bold text-neutral-900 group-hover:text-[#123E59] transition-colors leading-snug truncate">
+                        <h4 className="font-display text-base sm:text-lg font-bold text-neutral-900 group-hover:text-[#123E59] transition-colors leading-snug truncate" title={evt.name}>
                           {evt.name}
                         </h4>
 
@@ -820,7 +837,7 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                     </div>
 
                     {/* Right: Navigation indicator */}
-                    <div className="flex items-center justify-end sm:pl-3 border-t sm:border-t-0 border-neutral-100 pt-2 sm:pt-0">
+                    <div className="flex items-center justify-end shrink-0 border-t sm:border-t-0 border-neutral-100 pt-1.5 sm:pt-0 sm:pl-3">
                       <div className="w-8 h-8 rounded-full bg-neutral-100 group-hover:bg-[#123E59] text-neutral-500 group-hover:text-white flex items-center justify-center transition-colors shrink-0">
                         <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                       </div>
@@ -828,6 +845,25 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                   </div>
                 );
               })
+            )}
+            {pageCount > 1 && (
+              <nav aria-label="Páginas de concursos" className="space-y-2 py-2">
+                <div className="flex items-center justify-center gap-1 sm:gap-2">
+                  <button type="button" aria-label="Página anterior" disabled={page === 1}
+                    onClick={() => goToPage(page - 1)}
+                    className="inline-flex h-9 sm:h-10 min-w-9 shrink-0 items-center justify-center gap-1 rounded-full border border-[#123E59] bg-white px-2 sm:px-3 text-xs sm:text-sm font-bold text-[#123E59] hover:bg-[#eaf1f5] disabled:opacity-40 disabled:cursor-not-allowed">
+                    <ChevronLeft size={16} aria-hidden="true" /><span className="hidden md:inline">Anterior</span>
+                  </button>
+                  <div className="flex items-center gap-1 sm:hidden">{pageNumberButtons(5)}</div>
+                  <div className="hidden sm:flex items-center gap-2">{pageNumberButtons(9)}</div>
+                  <button type="button" aria-label="Página siguiente" disabled={page === pageCount}
+                    onClick={() => goToPage(page + 1)}
+                    className="inline-flex h-9 sm:h-10 min-w-9 shrink-0 items-center justify-center gap-1 rounded-full border border-[#123E59] bg-white px-2 sm:px-3 text-xs sm:text-sm font-bold text-[#123E59] hover:bg-[#eaf1f5] disabled:opacity-40 disabled:cursor-not-allowed">
+                    <span className="hidden md:inline">Siguiente</span><ChevronRight size={16} aria-hidden="true" />
+                  </button>
+                </div>
+                <span className="sr-only" role="status">Página {page} de {pageCount}</span>
+              </nav>
             )}
           </div>
         ) : (

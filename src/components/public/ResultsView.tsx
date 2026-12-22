@@ -12,7 +12,7 @@ import { dressageFinalKey, publishedResults, resultPdf, resultColumnGroups, type
 import { resultDisplayColumns, resultDisplayValue } from '../../utils/resultDisplay';
 import { DressageResultRows } from './DressageResultRows';
 import { SponsorSection } from './SponsorSection';
-import { BinomialWithSponsors, RotatingBinomialSponsor } from './BinomialSponsorLogos';
+import { RotatingBinomialSponsor } from './BinomialSponsorLogos';
 import type { BinomialSponsor, BinomialSponsorRows } from '../../utils/binomialSponsors';
 import { useBinomialSponsors } from '../../hooks/useBinomialSponsors';
 import { resultPlaqueData, type ResultPlaque, type ResultPlaqueContext } from '../../utils/resultPlaque';
@@ -72,16 +72,18 @@ function JumpingResultIdentity({ row, plaque, logos, edit }: {
   const rider = <p className="uppercase font-bold text-[#123E59] [overflow-wrap:anywhere]">{row.rider}</p>;
   const horse = <p className="uppercase text-neutral-700 [overflow-wrap:anywhere]">{row.horse}</p>;
   const club = (row.club || row.category) && <p className="uppercase mt-0.5 text-[10px] sm:text-[11px] text-neutral-500 [overflow-wrap:anywhere]"><ClubCategoryLine club={row.club} category={row.category} clubFirst/></p>;
+  const hasLogos = !!logos?.length;
   return <div className="grid gap-y-0.5">
-    <div className={logos?.length ? 'hidden sm:contents' : 'contents'}>
-      <BinomialWithSponsors logos={logos}><div className={`relative ${plaque ? 'pr-8' : ''}`}>{rider}{plaque && <PlaqueDownload plaque={plaque} />}</div>{horse}</BinomialWithSponsors>
-      {club}
-    </div>
-    {!!logos?.length && <div className="relative grid gap-y-0.5 sm:hidden">
-      <div className={plaque ? 'me-[calc(1.625rem+min(24%,3rem)+0.375rem)] grid min-w-0 gap-y-0.5' : 'me-[calc(min(24%,3rem)+0.375rem)] grid min-w-0 gap-y-0.5'}>{rider}{horse}{club}</div>
-      <RotatingBinomialSponsor logos={logos} className={`absolute top-1/2 aspect-square w-[min(24%,3rem)] -translate-y-1/2 ${plaque ? 'end-[1.625rem]' : 'end-0'}`}/>
+    <div className={`relative grid gap-y-0.5 [--result-sponsor-width:min(24%,3rem)] ${club ? 'sm:[--result-sponsor-width:min(24%,4rem)]' : ''}`}>
+      <div className={`grid min-w-0 gap-y-0.5 ${hasLogos
+        ? plaque ? 'me-[calc(2.25rem+var(--result-sponsor-width)+0.375rem)]' : 'me-[calc(var(--result-sponsor-width)+0.375rem)]'
+        : ''}`}>
+        <div className={plaque && !hasLogos ? 'pr-8' : ''}>{rider}</div>
+        {horse}{club}
+      </div>
+      <RotatingBinomialSponsor logos={logos} className={`absolute top-1/2 aspect-square w-[var(--result-sponsor-width)] -translate-y-1/2 ${plaque ? 'end-9' : 'end-0'}`}/>
       {plaque && <PlaqueDownload plaque={plaque}/>}
-    </div>}
+    </div>
     <ResultRowPencil row={row} edit={edit} />
   </div>;
 }
@@ -182,7 +184,7 @@ export function ResultsView({ classId, embedded = false, onOpenClassView }: { cl
         <ClassShareButton view="results" classId={classId} event={event} />
       </div>
       <DocumentViewer document={resultDoc} mode="inline" />
-    </> : result && <PublicListZoom>
+    </> : result && <>
       {!embedded && <p className="text-sm text-neutral-500 mt-6 break-words">{event?.name} · {entry.date.split('-').reverse().join('/')} · {arenas.find(a => a.id === entry.arenaId)?.name}</p>}
       <div className="flex items-start justify-between gap-3 mt-2"><div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry.number}</p><h1 className="font-display text-2xl font-bold text-[#123E59] break-words">{entry.name}</h1></div>
         {pdf && <a href={downloadUrl} download aria-label="Descargar resultados en PDF" title="Descargar resultados en PDF" className="min-w-11 min-h-11 shrink-0 flex items-center justify-center rounded-lg border text-[#123E59]"><Download size={20} /></a>}
@@ -191,13 +193,15 @@ export function ResultsView({ classId, embedded = false, onOpenClassView }: { cl
         <ClassViewSelector classId={classId} current="results" onOpen={onOpenClassView} />
         <ClassShareButton view="results" classId={classId} event={event} />
       </div>
+      <PublicListZoom>
       <ResultDetailsPanel details={result.details} />
       <h2 className="font-semibold mt-5">Resultados <span className="font-normal text-neutral-500">· {result.entries.length} participantes</span></h2>
       <label className="flex items-center gap-2 border border-neutral-200 rounded-lg px-3 mt-5 mb-3"><Search size={18} className="text-neutral-400" /><input aria-label="Buscar en resultados" placeholder="Buscar jinete, caballo o club" className="min-h-11 w-full min-w-0 bg-transparent text-sm" value={search} onChange={e => setSearch(e.target.value)} /></label>
       <ResultRows entries={rows} columns={result.columns} sponsors={sponsors} plaqueContext={eventName ? { eventName, className: entry.name, classNumber: entry.number } : undefined} />
       {!result.entries.length && <p className="py-8 text-neutral-500">Resultados publicados sin participantes.</p>}
       {!!result.entries.length && !rows.length && <p className="py-8 text-neutral-500">No hay coincidencias.</p>}
-    </PublicListZoom>}
+      </PublicListZoom>
+    </>}
     {!embedded && <SponsorSection
       slot="listings_footer"
       eventId={entry?.eventId}

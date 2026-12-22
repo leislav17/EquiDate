@@ -1,6 +1,6 @@
 import { displayCatalogKey as key, type DisplayRecord } from './displayCatalog.ts';
 
-export type ClubCatalogRow=DisplayRecord & {id:string};
+export type ClubCatalogRow=DisplayRecord & {id:string;image_path?:string|null};
 export type ClubDraft={id:string;name:string;code:string;aliases:string};
 export const blankClubDraft:ClubDraft={id:'',name:'',code:'',aliases:''};
 

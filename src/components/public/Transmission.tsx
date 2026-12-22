@@ -1,11 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { CompetitionDay } from '../../types/equestrian';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { formatDayHeader } from '../../utils/dateUtils';
 import { getYouTubeId, sortArenas } from '../../utils/schedule';
-import { useSessionListSelection } from '../../hooks/useNavigationSession';
+import { navigate } from '../../utils/navigation';
+import { parseTransmissionRoute, transmissionPath, transmissionSelectionAvailable, type TransmissionSelection } from '../../utils/transmissionNavigation';
+import { TransmissionShareContext } from './TransmissionShareContext';
 import { DayProgram } from './DayProgram';
 import { StartListView } from './StartListView';
 import { ResultsView } from './ResultsView';
@@ -78,12 +80,15 @@ function useTrackResultPublications(eventId: string, date: string, arenaId?: str
   }, [ids, refreshData]);
 }
 
-function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: string; youtubeUrl: string }) {
-  const { arenas, streams, classes, documents, sponsors, sponsorsAvailable, getEventById, setSelectedEventId, setActiveView } = useEquestrian();
+function Player({ day, arenaId, youtubeUrl, requestedSelection }: { day: CompetitionDay; arenaId?: string; youtubeUrl: string; requestedSelection?: TransmissionSelection }) {
+  const { arenas, streams, classes, documents, sponsors, sponsorsAvailable, getEventById, setSelectedEventId, setActiveView, routeLocation } = useEquestrian();
   useTrackResultPublications(day.eventId, day.date, arenaId);
-  const [selectedList, setSelectedList] = useSessionListSelection(`event:${day.eventId}:player:${day.id}:${arenaId || 'primary'}`, selection => selection.kind !== 'document'
-    ? classes.some(c => c.id === selection.id && c.eventId === day.eventId && c.date === day.date && (!arenaId || c.arenaId === arenaId))
-    : documents.some(d => d.id === selection.id && d.eventId === day.eventId && d.eventDate === day.date));
+  const event = getEventById(day.eventId);
+  const selectedList = requestedSelection && transmissionSelectionAvailable(requestedSelection,
+    {eventId:day.eventId,date:day.date,arenaId},classes,documents) ? requestedSelection : null;
+  const setSelectedList = (selection: TransmissionSelection|null) => {
+    navigate(transmissionPath(event ?? {id:day.eventId},{dayId:day.id,arenaId,selection:selection ?? undefined}) + routeLocation.search);
+  };
   const restoredSelection = useRef(true);
   const videoRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -102,10 +107,9 @@ function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: s
   }, [selectedList]);
   const openClassView = (view: ClassView) => {
     if (selectedList && selectedList.kind !== 'document')
-      setSelectedList({ kind: view === 'start-list' ? 'structured' : view, id: selectedList.id });
+      setSelectedList({ kind: view, id: selectedList.id });
   };
   const selectedDocument = selectedList?.kind === 'document' ? documents.find(doc => doc.id === selectedList.id && doc.eventId === day.eventId && doc.eventDate === day.date) : undefined;
-  const event = getEventById(day.eventId);
   const label = useTransmissionLabel(day);
   const videoId = getYouTubeId(youtubeUrl);
   const streamSponsors = sponsorsAvailable ? resolveSponsorsForSlot(sponsors, {
@@ -162,34 +166,36 @@ function Player({ day, arenaId, youtubeUrl }: { day: CompetitionDay; arenaId?: s
             <span>Volver a pruebas de la jornada{multiple && arena && <span className="block font-normal">{arena.name}</span>}</span>
           </button>
         : <h2 className="mb-3 shrink-0 font-display text-xl font-bold text-[#123E59] break-words">{agendaTitle}</h2>}
+      <TransmissionShareContext.Provider value={{dayId:day.id,arenaId}}>
       <div ref={panelRef} role="region" aria-label={selectedList ? 'Detalle de la prueba' : agendaTitle} tabIndex={0}
         className="min-w-0 lg:min-h-0 lg:overflow-y-auto lg:overscroll-y-contain lg:[scrollbar-gutter:stable]">
-        {selectedList?.kind === 'structured' ? <StartListView key={selectedList.id} classId={selectedList.id} embedded hideBack onOpenClassView={openClassView} />
+        {selectedList?.kind === 'start-list' ? <StartListView key={selectedList.id} classId={selectedList.id} embedded hideBack onOpenClassView={openClassView} />
           : selectedList?.kind === 'live-results' ? <LiveResultsView key={selectedList.id} classId={selectedList.id} embedded hideBack onOpenClassView={openClassView} />
           : selectedList?.kind === 'championship-live-results' ? <LiveResultsView key={selectedList.id+':championship'} classId={selectedList.id} championshipOnly embedded hideBack onOpenClassView={openClassView} />
           : selectedList?.kind === 'results' ? <ResultsView key={selectedList.id} classId={selectedList.id} embedded onOpenClassView={openClassView} />
           : selectedList?.kind === 'document' ? <section aria-label="Listado de la prueba" className="space-y-3">
             {selectedDocument ? <DocumentViewer document={selectedDocument} mode="inline" /> : <p>Este listado ya no está disponible.</p>}
           </section> : <DayProgram eventId={day.eventId} date={day.date} arenaId={arenaId} showLiveResults
-              onOpenStartList={id => setSelectedList({ kind: 'structured', id })}
+              onOpenStartList={id => setSelectedList({ kind: 'start-list', id })}
               onOpenLiveResults={id => setSelectedList({kind:'live-results',id})}
               onOpenChampionshipResults={id=>setSelectedList({kind:'championship-live-results',id})}
               onOpenResults={id => setSelectedList({ kind: 'results', id })}
-              onOpenListDocument={doc => setSelectedList(doc.classId && doc.type === 'START_LIST' ? { kind: 'structured', id: doc.classId }
+              onOpenListDocument={doc => setSelectedList(doc.classId && doc.type === 'START_LIST' ? { kind: 'start-list', id: doc.classId }
                 : doc.classId && doc.type === 'RESULT' ? { kind: 'results', id: doc.classId } : { kind: 'document', id: doc.id })} />}
       </div>
+      </TransmissionShareContext.Provider>
     </section>
   </div>;
 }
 
 export function TransmissionPage({ dayId: route }: { dayId: string }) {
   const { days, arenas, streams, arenaError, isLoading } = useEquestrian();
-  const [dayId, requestedArena] = route.split('/');
+  const {dayId,arenaId:requestedArena,selection} = useMemo(() => parseTransmissionRoute(route), [route]);
   const day = days.find(entry => entry.id === dayId);
   const arena = arenas.find(item => item.eventId === day?.eventId && (requestedArena ? item.id === requestedArena : item.isPrimary));
   const stream = streams.find(item => item.dayId === dayId && item.arenaId === arena?.id);
   if (isLoading) return <p role="status" className="equidate-container py-6 text-center">Cargando transmisión…</p>;
   if (!day || (requestedArena && !arena)) return <div className="equidate-container py-6 text-center"><p>Jornada o pista no disponible.</p><a href="#" className="underline">Volver a concursos</a></div>;
   const youtubeUrl = arenaError && !requestedArena ? day.youtubeUrl : stream?.youtubeUrl || '';
-  return <Player key={`${day.id}/${arena?.id || ''}`} day={day} arenaId={arena?.id} youtubeUrl={youtubeUrl} />;
+  return <Player key={`${day.id}/${arena?.id || ''}`} day={day} arenaId={arena?.id} youtubeUrl={youtubeUrl} requestedSelection={selection} />;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { compareChampionships } from '../../utils/championshipOrder';
 
 type Entry = { position: number; rider: string; horse: string; club?: string | null };
 type Result = { id: string; title: string; category: string; height_label: string | null; published: boolean; entries: Entry[]; updated_at: string };
@@ -32,7 +33,7 @@ export function ChampionshipResultsAdmin({eventId,onDirtyChange,onBusyChange}:{
       .abortSignal(stop.signal).then(({data,error})=>{
         if(stop.signal.aborted)return;
         if(error)setError('No se pudieron cargar los campeonatos.');
-        else setResults(data as Result[]);
+        else setResults((data as Result[]).sort(compareChampionships));
         setLoading(false);
       });
     return ()=>stop.abort();
@@ -80,7 +81,7 @@ export function ChampionshipResultsAdmin({eventId,onDirtyChange,onBusyChange}:{
       const {data,error}=await query.select(fields).maybeSingle();
       if(error||!data)throw Error();
       const saved = data as Result;
-      setResults(previous=>[...previous.filter(row=>row.id!==saved.id),saved].sort((a,b)=>a.title.localeCompare(b.title,'es')));
+      setResults(previous=>[...previous.filter(row=>row.id!==saved.id),saved].sort(compareChampionships));
       open(saved);
       setMessage(published?'Clasificación publicada.':editing!=='new'&&editing.published?'Clasificación retirada de la vista pública.':'Borrador guardado.');
     } catch {

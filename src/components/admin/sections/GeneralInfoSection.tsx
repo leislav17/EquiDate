@@ -4,6 +4,9 @@ import { useEquestrian } from '../../../context/EquestrianContext';
 import { Upload, Trash2, Image as ImageIcon, Check, AlertTriangle, Loader2 } from 'lucide-react';
 import { disciplineLabels, eventDiscipline, listDiscipline } from '../../../utils/disciplines';
 import { eventPath } from '../../../utils/navigation';
+import { supabase } from '../../../lib/supabase';
+import { clubLogoUrl } from '../../../lib/clubLogoUpload';
+import { clubForVenue, eventImageForVenue, type ClubWithImage } from '../../../utils/clubImages';
 
 interface GeneralInfoSectionProps {
   event: EquestrianEvent | null;
@@ -25,7 +28,14 @@ export const GeneralInfoSection: React.FC<GeneralInfoSectionProps> = ({
   const [slug, setSlug] = useState('');
   const [venue, setVenue] = useState(event?.venue || '');
   const [city, setCity] = useState(event?.city || 'Buenos Aires');
-  const [imageUrl, setImageUrl] = useState(event?.imageUrl || '');
+  const [clubs, setClubs] = useState<ClubWithImage[]>([]);
+  const [clubLoading, setClubLoading] = useState(true);
+  const [clubLoadError, setClubLoadError] = useState(false);
+  const [customImage, setCustomImage] = useState<string|null>(event ? (event.imageUrl || '') : null);
+  const selectedClub = clubForVenue(clubs, venue);
+  const defaultClubImage = clubLogoUrl(selectedClub?.image_path);
+  const imageUrl = eventImageForVenue(defaultClubImage, customImage);
+  const setImageUrl = (value:string) => setCustomImage(value);
   const [startDate, setStartDate] = useState(event?.startDate || '2026-10-24');
   const [endDate, setEndDate] = useState(event?.endDate || '2026-10-25');
 
@@ -40,6 +50,28 @@ export const GeneralInfoSection: React.FC<GeneralInfoSectionProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    const stop = new AbortController();
+    async function loadClubs() {
+      setClubLoading(true);setClubLoadError(false);
+      try {
+        const rows:ClubWithImage[]=[];
+        for (let i=0;;i+=500) {
+          const response=await supabase.from('equidate_club_catalog').select('id,name,code,aliases,image_path')
+            .order('name').order('id').range(i,i+499).abortSignal(stop.signal);
+          if (stop.signal.aborted) return;
+          if (response.error) throw response.error;
+          rows.push(...response.data);
+          if(response.data.length<500)break;
+        }
+        setClubs(rows);
+      } catch { if(!stop.signal.aborted)setClubLoadError(true); }
+      finally { if(!stop.signal.aborted)setClubLoading(false); }
+    }
+    void loadClubs();
+    return ()=>stop.abort();
+  }, []);
+
   // Sync if event changes
   useEffect(() => {
     setSlug('');
@@ -47,10 +79,10 @@ export const GeneralInfoSection: React.FC<GeneralInfoSectionProps> = ({
       setName(event.name);
       setVenue(event.venue);
       setCity(event.city || '');
-      setImageUrl(event.imageUrl || '');
+      setCustomImage(event.imageUrl || '');
       setStartDate(event.startDate);
       setEndDate(event.endDate);
-    }
+    } else { setCustomImage(null); }
     setErrorMessage('');
     setSuccessMessage('');
   }, [event]);
@@ -117,7 +149,7 @@ export const GeneralInfoSection: React.FC<GeneralInfoSectionProps> = ({
         const newId = await addEvent({
           ...(slug.trim() ? { slug: slug.trim() } : {}),
           name: name.trim(),
-          venue: venue.trim(),
+          venue: selectedClub?.name || venue.trim(),
           city: city.trim() || undefined,
           imageUrl: imageUrl.trim() || undefined,
           startDate,
@@ -244,11 +276,18 @@ export const GeneralInfoSection: React.FC<GeneralInfoSectionProps> = ({
               <input
                 type="text"
                 required
+                list="event-club-options"
                 value={venue}
                 onChange={(e) => setVenue(e.target.value)}
                 placeholder="Ej: Club Hípico Argentino"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 text-sm font-medium text-neutral-900 focus:outline-none focus:ring-2 focus:ring-[#123E59] focus:border-transparent transition-all"
               />
+              <datalist id="event-club-options">
+                {clubs.map(club=><option key={club.id??club.name} value={club.name}>{club.code??''}</option>)}
+              </datalist>
+              {clubLoadError ? <p className="mt-1 text-xs text-neutral-500">No se pudo consultar el padrón. Podés ingresar la sede manualmente.</p>
+                : <p className="mt-1 text-xs text-neutral-500">{clubLoading?'Cargando clubes del padrón…':'Buscá por nombre del club o ingresá una sede nueva.'}</p>}
+
             </div>
 
             <div>
@@ -304,14 +343,17 @@ export const GeneralInfoSection: React.FC<GeneralInfoSectionProps> = ({
             </h3>
             {imageUrl && (
               <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                Imagen cargada
+                {customImage===null&&defaultClubImage?'Imagen del club':'Imagen cargada'}
               </span>
             )}
           </div>
 
           <p className="text-xs text-neutral-500">
-            Se muestra como fondo destacado en el carrusel de inicio y en la ficha del concurso.
+            Se muestra en la tarjeta y en la ficha del concurso. Si el club tiene una imagen en el padrón, se utiliza por defecto al crear el concurso.
           </p>
+
+          {customImage!==null&&defaultClubImage&&<button type="button" disabled={uploadingImage||saving} onClick={()=>setCustomImage(null)}
+            className="text-xs font-semibold text-[#123E59] underline">Usar imagen del club</button>}
 
           <input
             type="file"
@@ -343,7 +385,7 @@ export const GeneralInfoSection: React.FC<GeneralInfoSectionProps> = ({
                   {imageUrl.split('/').pop()?.split('?')[0] || 'Imagen seleccionada'}
                 </p>
                 <p className="text-[11px] text-neutral-500">
-                  Visible en la tarjeta y en la cabecera del concurso.
+                  {customImage===null&&defaultClubImage?'Tomada del padrón de clubes. Podés reemplazarla únicamente para este concurso.':'Visible en la tarjeta y en la cabecera del concurso.'}
                 </p>
 
                 <div className="flex items-center gap-2 pt-1">
@@ -432,7 +474,7 @@ export const GeneralInfoSection: React.FC<GeneralInfoSectionProps> = ({
         <div className="flex items-center justify-between gap-4 pt-2">
           <button
             type="submit"
-            disabled={saving || uploadingImage}
+            disabled={saving || uploadingImage || (!event && clubLoading)}
             className="flex items-center justify-center gap-2 px-6 py-3 bg-[#123E59] hover:bg-[#0e3247] text-white rounded-xl text-sm font-bold transition-all shadow-xs active:scale-[0.98] cursor-pointer disabled:opacity-50 min-h-12"
           >
             {saving ? (

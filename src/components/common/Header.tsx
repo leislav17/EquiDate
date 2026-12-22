@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useEquestrian } from '../../context/EquestrianContext';
-import { ArrowLeft, ChevronDown, Menu, UserRound, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Menu, Search, UserRound, X } from 'lucide-react';
 import type { EventDiscipline } from '../../types/equestrian';
 import { disciplineLabels } from '../../utils/disciplines';
 import { navigate } from '../../utils/navigation';
 import { accountModules,accountRole } from '../../utils/accountNavigation';
+import { PRIVATE_RIDER_PORTAL } from '../../utils/privateRiderProfile';
 import { EquiDateHeaderLogo } from './EquiDateHeaderLogo';
 
 export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: boolean }> = ({ discipline, unpinOnMobile = false }) => {
@@ -53,9 +54,17 @@ export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: bo
         <EquiDateHeaderLogo compact={hasAccount}/>
       </button>
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
+        {activeView === 'public' && <a href="/buscar/jinetes" aria-label="Buscar jinetes" title="Buscar jinetes"
+          onClick={e => {
+            if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault(); go('/buscar/jinetes');
+          }}
+          className="min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/30 shrink-0">
+          <Search size={24} aria-hidden="true" />
+        </a>}
         {hasAccount && <div ref={userMenu} className="relative">
           <button type="button" ref={accountButton} aria-label={`Cuenta de ${session?.user?.email || 'EquiDate'}`} aria-expanded={userMenuOpen} aria-controls="account-user-menu" onClick={() => setUserMenuOpen(value => !value)} className="min-h-11 flex items-center gap-1 px-1 sm:px-2 rounded-lg text-xs font-bold hover:bg-white/10">
-            <UserRound className="w-4 h-4 shrink-0" /><span className="max-w-[65px] sm:max-w-[160px] truncate">{session?.user?.email || 'Usuario'}</span><ChevronDown className="w-3.5 h-3.5 shrink-0" />
+            <UserRound className="w-4 h-4 shrink-0" /><span className={`max-w-[65px] sm:max-w-[160px] truncate ${activeView === 'public' ? 'hidden sm:inline' : ''}`}>{session?.user?.email || 'Usuario'}</span><ChevronDown className="w-3.5 h-3.5 shrink-0" />
           </button>
           {userMenuOpen && <div id="account-user-menu" className="absolute right-0 top-full mt-1 min-w-44 bg-white text-neutral-800 border border-neutral-200 rounded-xl shadow-lg p-1 z-50">
             <button type="button" disabled={signingOut} onClick={() => void signOut('admin')} className="w-full text-left px-4 py-3 rounded-lg text-sm hover:bg-neutral-100">Cambiar de usuario</button>
@@ -105,7 +114,8 @@ export const Header: React.FC<{ discipline?: EventDiscipline; unpinOnMobile?: bo
           <p className={`px-3 text-xs uppercase tracking-wider text-white/60 ${hasAccount?'mt-4 pt-4 border-t border-white/20':''}`}>Público</p>
           <button onClick={() => go('/')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Inicio</button>
           <button onClick={() => go('/training')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Pasadas</button>
-          <button onClick={() => go('/buscar/jinetes')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Buscar jinetes</button>
+          {/* Private rider portal is mounted on document navigation in main.tsx. */}
+          <a href={PRIVATE_RIDER_PORTAL} className="flex items-center text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Jinetes</a>
           <button onClick={() => go('/informacion-util')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Información útil</button>
           <button onClick={() => go('/sponsors')} className="text-left min-h-12 rounded-lg px-3 hover:bg-white/10">Sponsors EquiDate</button>
 

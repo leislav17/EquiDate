@@ -746,6 +746,15 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                 const temporalStatus = getEventTemporalStatus(evt.startDate, evt.endDate);
                 const isCurrent = temporalStatus === 'ACTUAL';
                 const formattedDateStr = formatCardDate(evt.startDate, evt.endDate);
+                const statusBadge = isCurrent ? (
+                  <span className="inline-flex items-center justify-center gap-1 px-1.5 py-0.5 rounded bg-[#A61E4D] text-white text-[10px] font-black uppercase tracking-wide">
+                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />ACTUAL
+                  </span>
+                ) : temporalStatus === 'PROXIMO' ? (
+                  <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-blue-50 text-[#123E59] text-[10px] font-extrabold uppercase tracking-wide">PRÓXIMO</span>
+                ) : (
+                  <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-500 text-[10px] font-bold uppercase tracking-wide">FINALIZADO</span>
+                );
 
                 return (
                   <div
@@ -759,44 +768,31 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                         setSelectedEventId(evt.id);
                       }
                     }}
-                    className="bg-white border border-neutral-200/80 hover:border-[#123E59] rounded-2xl p-4 sm:p-5 shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-col sm:flex-row gap-4 sm:items-center justify-between"
+                    className="bg-white border border-neutral-200/80 hover:border-[#123E59] rounded-2xl p-3 sm:p-4 shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-row items-center gap-2.5 sm:gap-4 justify-between"
                   >
                     {/* Left: Thumbnail (optional image) + Information */}
-                    <div className="flex items-start sm:items-center gap-4 flex-1 min-w-0">
+                    <div className="flex items-start gap-3 sm:gap-4 flex-1 min-w-0">
                       {/* Optional Event Image */}
                       {evt.imageUrl && (
-                        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden shrink-0 bg-neutral-100 border border-neutral-200/70">
-                          <img
-                            src={evt.imageUrl}
-                            alt=""
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            referrerPolicy="no-referrer"
-                          />
+                        <div className="w-20 sm:w-24 shrink-0 flex flex-col gap-1">
+                          {statusBadge}
+                          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden bg-neutral-100 border border-neutral-200/70">
+                            <img
+                              src={evt.imageUrl}
+                              alt=""
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              referrerPolicy="no-referrer"
+                            />
+                          </div>
                         </div>
                       )}
 
-                      {/* Content block: 1. Estado, 2. Nombre, 3. Ubicación, 4. Fecha */}
+                      {/* Start the information at the top instead of below the status badge. */}
                       <div className="space-y-1.5 flex-1 min-w-0">
-                        {/* 1. ESTADO */}
-                        <div className="flex items-center gap-2">
-                          {isCurrent ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#A61E4D] text-white text-[10px] font-black uppercase tracking-wider">
-                              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                              ACTUAL
-                            </span>
-                          ) : temporalStatus === 'PROXIMO' ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-blue-50 text-[#123E59] text-[10px] font-extrabold uppercase tracking-wider">
-                              PRÓXIMO
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-neutral-100 text-neutral-500 text-[10px] font-bold uppercase tracking-wider">
-                              FINALIZADO
-                            </span>
-                          )}
-                        </div>
+                        {!evt.imageUrl && <div className="flex">{statusBadge}</div>}
 
                         {/* 2. NOMBRE */}
-                        <h4 className="font-display text-base sm:text-lg font-bold text-neutral-900 group-hover:text-[#123E59] transition-colors leading-snug truncate">
+                        <h4 className="font-display text-base sm:text-lg font-bold text-neutral-900 group-hover:text-[#123E59] transition-colors leading-snug line-clamp-2">
                           {evt.name}
                         </h4>
 
@@ -820,7 +816,7 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                     </div>
 
                     {/* Right: Navigation indicator */}
-                    <div className="flex items-center justify-end sm:pl-3 border-t sm:border-t-0 border-neutral-100 pt-2 sm:pt-0">
+                    <div className="flex items-center justify-end shrink-0">
                       <div className="w-8 h-8 rounded-full bg-neutral-100 group-hover:bg-[#123E59] text-neutral-500 group-hover:text-white flex items-center justify-center transition-colors shrink-0">
                         <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                       </div>

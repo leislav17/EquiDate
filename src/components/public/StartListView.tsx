@@ -95,7 +95,7 @@ export function StartListView({ classId, onBack, embedded = false, hideBack = fa
           <ClassShareButton view="start-list" classId={classId} event={event} />
         </div>
         <DocumentViewer document={orderDoc} mode="inline" />
-      </> : list && <PublicListZoom>
+      </> : list && <>
         {!embedded && <p className="text-sm text-neutral-500 mt-6 break-words">{event?.name} · {entry.date.split('-').reverse().join('/')} · {arenas.find(a => a.id === entry.arenaId)?.name}</p>}
         <div className="flex items-start justify-between gap-3 mt-2">
           <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry.number}</p><Heading className="font-display text-2xl font-bold text-[#123E59] break-words">{entry.name}</Heading></div>
@@ -105,13 +105,15 @@ export function StartListView({ classId, onBack, embedded = false, hideBack = fa
           <ClassViewSelector classId={classId} current="start-list" onOpen={onOpenClassView} />
           <ClassShareButton view="start-list" classId={classId} event={event} />
         </div>
+        <PublicListZoom>
         <h2 className="font-semibold mt-5">Orden de ingreso <span className="text-neutral-500 font-normal">· {list.entries.length} participantes</span></h2>
         <label className="flex items-center gap-2 border border-neutral-200 rounded-lg px-3 mt-5 mb-3"><Search size={18} className="text-neutral-400" /><input aria-label="Buscar jinete, caballo, categoría, club u horario" value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar jinete, caballo, categoría o club" className="min-h-11 w-full min-w-0 bg-transparent text-sm outline-none" /></label>
         <StartListHeader showTime={showTime} />
         <StartListRows entries={rows} showTime={showTime} sponsors={sponsors} />
         {!list.entries.length && <p className="py-8 text-neutral-500">Listado publicado sin participantes.</p>}
         {!!list.entries.length && !rows.length && <p className="py-8 text-neutral-500">No hay coincidencias.</p>}
-      </PublicListZoom>}
+        </PublicListZoom>
+      </>}
       </div>
       {!embedded && (
         <SponsorSection

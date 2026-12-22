@@ -349,9 +349,18 @@ export const LiveResultsView: React.FC<{classId:string;championshipOnly?:boolean
     <div className={embedded ? '' : 'equidate-container'}>
       {!hideBack && <button onClick={()=>onBack?onBack():setSelectedEventId(entry?.eventId||null)} className="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-[#123E59]"><ArrowLeft size={18}/>{embedded?'Volver a las pruebas de la jornada':'Volver al concurso'}</button>}
       <div className={embedded ? (hideBack ? '' : 'mt-4') : 'mt-4 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6'}>
-        <p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry?.number}</p>
-        <h1 className="font-display text-2xl font-bold text-[#123E59] break-words">{championshipSelected ? 'Resultados campeonato en vivo' : (entry?.name || 'Resultados en vivo')}</h1>
-        {championshipSelected && <p className="mt-1 text-sm font-semibold text-[#123E59]">{entry?.name}</p>}
+        <div className="flex items-start justify-between gap-3 mt-2">
+          <div className="min-w-0">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry?.number}</p>
+            <h1 className="font-display text-2xl font-bold text-[#123E59] break-words">{championshipSelected ? 'Resultados campeonato en vivo' : (entry?.name || 'Resultados en vivo')}</h1>
+            {championshipSelected && <p className="mt-1 text-sm font-semibold text-[#123E59]">{entry?.name}</p>}
+          </div>
+        </div>
+        {!operatorPreview && (snap || showOfficial || championshipSelected) && <div className="mt-4 flex flex-wrap items-center gap-2">
+          <ClassViewSelector classId={classId} current={championshipSelected ? 'championship-live-results' : 'live-results'}
+            live={showOfficial ? 'official' : snap?.finishedAt ? 'finished' : snap ? 'live' : 'closed'} onOpen={onOpenClassView} />
+          {(snap || championshipSelected) && <ClassShareButton view={championshipSelected ? 'championship-live-results' : 'live-results'} classId={classId} event={event} />}
+        </div>}
         {!showOfficial && !awaitingOfficial && <p className="mt-2 text-sm font-bold text-[#A61E4D]">Resultados provisorios · No oficiales</p>}
         {refreshFailed && snap && <p className="mt-2 text-sm text-neutral-600" role="status">No se pudo actualizar. Mostrando los últimos resultados recibidos.</p>}
         {!!results?.optimalTimes.length && <p className="mt-1 text-sm font-semibold text-[#123E59]">
@@ -360,11 +369,6 @@ export const LiveResultsView: React.FC<{classId:string;championshipOnly?:boolean
             + new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(seconds) + ' s'
           ).join(' · ')}
         </p>}
-        {!operatorPreview && (snap || showOfficial || championshipSelected) && <div className="mt-5 flex flex-wrap items-center gap-2">
-          <ClassViewSelector classId={classId} current={championshipSelected ? 'championship-live-results' : 'live-results'}
-            live={showOfficial ? 'official' : snap?.finishedAt ? 'finished' : snap ? 'live' : 'closed'} onOpen={onOpenClassView} />
-          {(snap || championshipSelected) && <ClassShareButton view={championshipSelected ? 'championship-live-results' : 'live-results'} classId={classId} event={event} />}
-        </div>}
         {results && snap ? <PublicListZoom><div className="mt-4 space-y-4">
           {trackStatus ? hasResults && <LiveTrackStatus title={trackStatus} />
             : snap.current && <CurrentPairCard pair={snap.current} sponsors={sponsors} />}

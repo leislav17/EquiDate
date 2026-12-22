@@ -184,7 +184,7 @@ export function ResultsView({ classId, embedded = false, onOpenClassView }: { cl
         <ClassShareButton view="results" classId={classId} event={event} />
       </div>
       <DocumentViewer document={resultDoc} mode="inline" />
-    </> : result && <PublicListZoom>
+    </> : result && <>
       {!embedded && <p className="text-sm text-neutral-500 mt-6 break-words">{event?.name} · {entry.date.split('-').reverse().join('/')} · {arenas.find(a => a.id === entry.arenaId)?.name}</p>}
       <div className="flex items-start justify-between gap-3 mt-2"><div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry.number}</p><h1 className="font-display text-2xl font-bold text-[#123E59] break-words">{entry.name}</h1></div>
         {pdf && <a href={downloadUrl} download aria-label="Descargar resultados en PDF" title="Descargar resultados en PDF" className="min-w-11 min-h-11 shrink-0 flex items-center justify-center rounded-lg border text-[#123E59]"><Download size={20} /></a>}
@@ -193,13 +193,15 @@ export function ResultsView({ classId, embedded = false, onOpenClassView }: { cl
         <ClassViewSelector classId={classId} current="results" onOpen={onOpenClassView} />
         <ClassShareButton view="results" classId={classId} event={event} />
       </div>
+      <PublicListZoom>
       <ResultDetailsPanel details={result.details} />
       <h2 className="font-semibold mt-5">Resultados <span className="font-normal text-neutral-500">· {result.entries.length} participantes</span></h2>
       <label className="flex items-center gap-2 border border-neutral-200 rounded-lg px-3 mt-5 mb-3"><Search size={18} className="text-neutral-400" /><input aria-label="Buscar en resultados" placeholder="Buscar jinete, caballo o club" className="min-h-11 w-full min-w-0 bg-transparent text-sm" value={search} onChange={e => setSearch(e.target.value)} /></label>
       <ResultRows entries={rows} columns={result.columns} sponsors={sponsors} plaqueContext={eventName ? { eventName, className: entry.name, classNumber: entry.number } : undefined} />
       {!result.entries.length && <p className="py-8 text-neutral-500">Resultados publicados sin participantes.</p>}
       {!!result.entries.length && !rows.length && <p className="py-8 text-neutral-500">No hay coincidencias.</p>}
-    </PublicListZoom>}
+      </PublicListZoom>
+    </>}
     {!embedded && <SponsorSection
       slot="listings_footer"
       eventId={entry?.eventId}

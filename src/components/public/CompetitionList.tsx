@@ -27,7 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { disciplineLabels, eventDiscipline } from '../../utils/disciplines';
-import { competitionPage } from '../../utils/competitionPagination';
+import { competitionPage, competitionPageNumbers } from '../../utils/competitionPagination';
 import { EquestrianEvent, EventDiscipline } from '../../types/equestrian';
 import { SponsorSection } from './SponsorSection';
 import { HomeLiveStreams, useHomeLiveStreams } from './HomeLiveStreams';
@@ -211,6 +211,13 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
     setPageInput(String(next));
     if (next !== page) listRef.current?.scrollIntoView({ block: 'start' });
   };
+
+  const paginationButton = 'inline-flex shrink-0 size-9 sm:size-10 items-center justify-center rounded-full border border-[#123E59] text-xs sm:text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#123E59]';
+  const pageNumberButtons = (max: 5 | 9) => competitionPageNumbers(page, pageCount, max).map((number, i) =>
+    typeof number === 'number'
+      ? <button key={number} type="button" aria-label={`Página ${number}`} aria-current={number === page ? 'page' : undefined}
+          onClick={() => goToPage(number)} className={`${paginationButton} ${number === page ? 'bg-[#A61E4D] text-white' : 'bg-white text-[#123E59] hover:bg-[#eaf1f5]'}`}>{number}</button>
+      : <span key={`ellipsis-${i}`} aria-hidden="true" className={`${paginationButton} bg-white text-[#123E59]`}>…</span>);
 
   // Find all current events (ACTUAL) across all published events regardless of filter
   const currentEvents = useMemo(() => {
@@ -844,27 +851,31 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
               })
             )}
             {pageCount > 1 && (
-              <nav aria-label="Páginas de concursos" className="flex items-center justify-center gap-2 sm:gap-4 rounded-xl border border-neutral-200 bg-white px-2 py-2">
-                <button type="button" aria-label="Página anterior" disabled={page === 1}
-                  onClick={() => goToPage(page - 1)}
-                  className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-sm font-bold text-[#123E59] hover:bg-neutral-100 disabled:opacity-35 disabled:cursor-not-allowed">
-                  <ChevronLeft size={18} aria-hidden="true" /><span className="hidden sm:inline">Anterior</span>
-                </button>
-                <form className="flex min-w-0 items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold text-[#123E59]"
+              <nav aria-label="Páginas de concursos" className="space-y-2 py-2">
+                <div className="flex items-center justify-center gap-1 sm:gap-2">
+                  <button type="button" aria-label="Página anterior" disabled={page === 1}
+                    onClick={() => goToPage(page - 1)}
+                    className="inline-flex h-9 sm:h-10 min-w-9 shrink-0 items-center justify-center gap-1 rounded-full border border-[#123E59] bg-white px-2 sm:px-3 text-xs sm:text-sm font-bold text-[#123E59] hover:bg-[#eaf1f5] disabled:opacity-40 disabled:cursor-not-allowed">
+                    <ChevronLeft size={16} aria-hidden="true" /><span className="hidden md:inline">Anterior</span>
+                  </button>
+                  <div className="flex items-center gap-1 sm:hidden">{pageNumberButtons(5)}</div>
+                  <div className="hidden sm:flex items-center gap-2">{pageNumberButtons(9)}</div>
+                  <button type="button" aria-label="Página siguiente" disabled={page === pageCount}
+                    onClick={() => goToPage(page + 1)}
+                    className="inline-flex h-9 sm:h-10 min-w-9 shrink-0 items-center justify-center gap-1 rounded-full border border-[#123E59] bg-white px-2 sm:px-3 text-xs sm:text-sm font-bold text-[#123E59] hover:bg-[#eaf1f5] disabled:opacity-40 disabled:cursor-not-allowed">
+                    <span className="hidden md:inline">Siguiente</span><ChevronRight size={16} aria-hidden="true" />
+                  </button>
+                </div>
+                <form className="flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold text-[#123E59]"
                   onSubmit={e => { e.preventDefault(); if (pageInput.trim()) goToPage(Number(pageInput)); else setPageInput(String(page)); }}>
-                  <label htmlFor="competition-page">Página</label>
+                  <label htmlFor="competition-page">Ir a página</label>
                   <input id="competition-page" inputMode="numeric" pattern="[0-9]+" value={pageInput}
                     onChange={e => setPageInput(e.target.value.replace(/[^0-9]/g, ''))}
-                    className="h-10 w-12 rounded-md border border-neutral-300 bg-white text-center text-sm font-bold outline-none focus:ring-2 focus:ring-[#93c5fd]" aria-label="Ir a la página" />
+                    className="h-9 w-12 rounded-full border border-[#123E59] bg-white text-center font-bold outline-none focus:ring-2 focus:ring-[#93c5fd]" aria-label="Ir a la página" />
                   <span className="whitespace-nowrap">de {pageCount}</span>
                   <span className="sr-only" role="status">Página {page} de {pageCount}</span>
-                  <button type="submit" className="min-h-10 rounded-md bg-[#123E59] px-2.5 font-bold text-white">Ir</button>
+                  <button type="submit" className="h-9 rounded-full border border-[#123E59] bg-[#123E59] px-3 font-bold text-white">Ir</button>
                 </form>
-                <button type="button" aria-label="Página siguiente" disabled={page === pageCount}
-                  onClick={() => goToPage(page + 1)}
-                  className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-sm font-bold text-[#123E59] hover:bg-neutral-100 disabled:opacity-35 disabled:cursor-not-allowed">
-                  <span className="hidden sm:inline">Siguiente</span><ChevronRight size={18} aria-hidden="true" />
-                </button>
               </nav>
             )}
           </div>

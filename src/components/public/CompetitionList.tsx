@@ -199,25 +199,22 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
   const listRef = useRef<HTMLDivElement>(null);
   const { page, pageCount, items: pageEvents } = competitionPage(filteredEvents,
     pagination.filterKey === filterKey ? pagination.page : 1);
-  const [pageInput, setPageInput] = useState('1');
   useEffect(() => {
     setPagination(previous => previous.filterKey === filterKey && previous.page === page
       ? previous : { filterKey, page });
-    setPageInput(String(page));
   }, [filterKey, page]);
   const goToPage = (target: number) => {
     const next = competitionPage(filteredEvents, target).page;
     setPagination({ filterKey, page: next });
-    setPageInput(String(next));
     if (next !== page) listRef.current?.scrollIntoView({ block: 'start' });
   };
 
-  const paginationButton = 'inline-flex shrink-0 size-9 sm:size-10 items-center justify-center rounded-full border border-[#123E59] text-xs sm:text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#123E59]';
+  const paginationButton = 'inline-flex shrink-0 size-9 sm:size-10 items-center justify-center rounded-full border text-xs sm:text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#123E59]';
   const pageNumberButtons = (max: 5 | 9) => competitionPageNumbers(page, pageCount, max).map((number, i) =>
     typeof number === 'number'
       ? <button key={number} type="button" aria-label={`Página ${number}`} aria-current={number === page ? 'page' : undefined}
-          onClick={() => goToPage(number)} className={`${paginationButton} ${number === page ? 'bg-[#A61E4D] text-white' : 'bg-white text-[#123E59] hover:bg-[#eaf1f5]'}`}>{number}</button>
-      : <span key={`ellipsis-${i}`} aria-hidden="true" className={`${paginationButton} bg-white text-[#123E59]`}>…</span>);
+          onClick={() => goToPage(number)} className={`${paginationButton} ${number === page ? 'border-[#A61E4D] bg-[#A61E4D] text-white' : 'border-[#123E59] bg-white text-[#123E59] hover:bg-[#eaf1f5]'}`}>{number}</button>
+      : <span key={`ellipsis-${i}`} aria-hidden="true" className={`${paginationButton} border-[#123E59] bg-white text-[#123E59]`}>…</span>);
 
   // Find all current events (ACTUAL) across all published events regardless of filter
   const currentEvents = useMemo(() => {
@@ -342,7 +339,6 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
   // Reset filters action
   const handleResetFilters = () => {
     setPagination({ filterKey, page: 1 });
-    setPageInput('1');
     setActiveYear(argentinaDate.year);
     setSelectedMonth(-2); // Próximos concursos
   };
@@ -866,16 +862,7 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                     <span className="hidden md:inline">Siguiente</span><ChevronRight size={16} aria-hidden="true" />
                   </button>
                 </div>
-                <form className="flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold text-[#123E59]"
-                  onSubmit={e => { e.preventDefault(); if (pageInput.trim()) goToPage(Number(pageInput)); else setPageInput(String(page)); }}>
-                  <label htmlFor="competition-page">Ir a página</label>
-                  <input id="competition-page" inputMode="numeric" pattern="[0-9]+" value={pageInput}
-                    onChange={e => setPageInput(e.target.value.replace(/[^0-9]/g, ''))}
-                    className="h-9 w-12 rounded-full border border-[#123E59] bg-white text-center font-bold outline-none focus:ring-2 focus:ring-[#93c5fd]" aria-label="Ir a la página" />
-                  <span className="whitespace-nowrap">de {pageCount}</span>
-                  <span className="sr-only" role="status">Página {page} de {pageCount}</span>
-                  <button type="submit" className="h-9 rounded-full border border-[#123E59] bg-[#123E59] px-3 font-bold text-white">Ir</button>
-                </form>
+                <span className="sr-only" role="status">Página {page} de {pageCount}</span>
               </nav>
             )}
           </div>

@@ -722,7 +722,7 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
         {/* 4. CARDS DE CONCURSOS O CALENDARIO                      */}
         {/* ======================================================== */}
         {viewMode === 'list' ? (
-          <div className="space-y-3.5">
+          <div className="space-y-3 sm:space-y-3.5">
             {filteredEvents.length === 0 ? (
               <div className="text-center py-16 px-4 bg-white border border-neutral-200/80 rounded-2xl shadow-xs">
                 <Clock className="w-8 h-8 text-neutral-300 mx-auto mb-2" />
@@ -768,31 +768,28 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                         setSelectedEventId(evt.id);
                       }
                     }}
-                    className="bg-white border border-neutral-200/80 hover:border-[#123E59] rounded-2xl p-3 sm:p-4 shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-4 justify-between"
+                    className="bg-white border border-neutral-200/80 hover:border-[#123E59] rounded-2xl p-3 sm:p-4 shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 sm:gap-4 justify-between"
                   >
                     {/* Left: Thumbnail (optional image) + Information */}
                     <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0">
                       {/* Optional Event Image */}
                       {evt.imageUrl && (
-                        <div className="w-20 sm:w-24 shrink-0 flex flex-col gap-1">
-                          {statusBadge}
-                          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden bg-neutral-100 border border-neutral-200/70">
-                            <img
-                              src={evt.imageUrl}
-                              alt=""
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                              referrerPolicy="no-referrer"
-                            />
-                          </div>
+                        <div className="w-[76px] h-[76px] sm:w-24 sm:h-24 rounded-xl overflow-hidden shrink-0 bg-neutral-100 border border-neutral-200/70">
+                          <img
+                            src={evt.imageUrl}
+                            alt=""
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            referrerPolicy="no-referrer"
+                          />
                         </div>
                       )}
 
-                      {/* Center the event information vertically against the complete thumbnail and status block. */}
-                      <div className="space-y-1.5 flex-1 min-w-0">
-                        {!evt.imageUrl && <div className="flex">{statusBadge}</div>}
+                      {/* Status and contest information stay together, vertically centered. */}
+                      <div className="space-y-1 sm:space-y-1.5 flex-1 min-w-0">
+                        <div className="flex items-center">{statusBadge}</div>
 
                         {/* 2. NOMBRE */}
-                        <h4 className="font-display text-base sm:text-lg font-bold text-neutral-900 group-hover:text-[#123E59] transition-colors leading-snug line-clamp-2">
+                        <h4 className="font-display text-base sm:text-lg font-bold text-neutral-900 group-hover:text-[#123E59] transition-colors leading-snug truncate" title={evt.name}>
                           {evt.name}
                         </h4>
 

@@ -113,9 +113,9 @@ export const SponsorSection: React.FC<SponsorSectionProps> = ({
   return (
     <aside
       aria-label="Sponsors de EquiDate"
-      className={`w-full min-w-0 pt-4 mt-6 border-t border-neutral-200/80 ${className}`}
+      className={`w-full min-w-0 border-t border-neutral-200/80 ${slot === 'home_footer' ? 'pt-3 mt-4 sm:pt-4 sm:mt-6' : 'pt-4 mt-6'} ${className}`}
     >
-      <div className="flex items-center justify-end mb-3">
+      <div className={`flex items-center justify-end ${slot === 'home_footer' ? 'mb-2 sm:mb-3' : 'mb-3'}`}>
         <span className="text-[11px] text-neutral-400 font-medium">Sponsors de EquiDate</span>
       </div>
 

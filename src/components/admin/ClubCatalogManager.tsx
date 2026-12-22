@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { clubLogoUrl, uploadClubLogo } from '../../lib/clubLogoUpload';
+import type { ClubWithImage } from '../../utils/clubImages';
 import { supabase } from '../../lib/supabase';
 import { useCompetitionLabels } from '../CompetitionLabels';
 import { displayCatalogKey, type DisplayRecord } from '../../utils/displayCatalog';
@@ -7,11 +9,12 @@ import { blankClubDraft, clubAliasArrayLiteral, clubCatalogMatches, clubCatalogO
 import type { ClubRef } from '../../utils/registryClubs';
 import { RosterDialog, rosterButton, rosterInput, rosterPrimary } from './RosterControls';
 
-type EditableClub=DisplayRecord & {id?:string};
+type EditableClub=ClubWithImage;
+type ClubSave=DisplayRecord & {image_path?:string|null};
 const PAGE=50;
-const snapshot=(row:DisplayRecord)=>({name:row.name,code:row.code,aliases:row.aliases});
+const snapshot=(row:EditableClub)=>({name:row.name,code:row.code,aliases:row.aliases,image_path:row.image_path??null});
 const danger=rosterButton+' !text-[#A61E4D] hover:!bg-rose-50';
-type MergeReview={payload:DisplayRecord; matches:EditableClub[]; source?:EditableClub};
+type MergeReview={payload:ClubSave; matches:EditableClub[]; source?:EditableClub};
 export function ClubCatalogManager({discovered=[]}:{discovered?:readonly ClubRef[]}={}){
  const [rows,setRows]=useState<ClubCatalogRow[]>([]);
  const [deletedKeys,setDeletedKeys]=useState<string[]>([]);
@@ -26,6 +29,10 @@ export function ClubCatalogManager({discovered=[]}:{discovered?:readonly ClubRef
  const [formError,setFormError]=useState('');
  const [notice,setNotice]=useState('');
  const [busy,setBusy]=useState(false);
+ const [logoPath,setLogoPath]=useState<string|null>(null);
+ const [logoTouched,setLogoTouched]=useState(false);
+ const [uploadingLogo,setUploadingLogo]=useState(false);
+ const logoInput=useRef<HTMLInputElement>(null);
  const [loading,setLoading]=useState(true);
  const {refresh}=useCompetitionLabels();
  async function load(){
@@ -33,7 +40,7 @@ export function ClubCatalogManager({discovered=[]}:{discovered?:readonly ClubRef
   try{
    const all:ClubCatalogRow[]=[];
    for(let i=0;;i+=500){
-    const r=await supabase.from('equidate_club_catalog').select('id,name,code,aliases').order('name').order('id').range(i,i+499);
+    const r=await supabase.from('equidate_club_catalog').select('id,name,code,aliases,image_path').order('name').order('id').range(i,i+499);
     if(r.error)throw r.error;
     all.push(...r.data);
     if(r.data.length<500)break;
@@ -48,8 +55,9 @@ export function ClubCatalogManager({discovered=[]}:{discovered?:readonly ClubRef
  useEffect(()=>{void load();},[]);
  function edit(row?:EditableClub){
   setMerge(null);setDeleting(null);setOriginal(row);setDraft(row?draftForClub(row):blankClubDraft);setFormError('');setNotice('');
+  setLogoPath(row?.image_path??null);setLogoTouched(false);
  }
- async function mutate(operation:'save'|'merge'|'delete'|'hide_inferred',payload?:DisplayRecord,source?:EditableClub){
+ async function mutate(operation:'save'|'merge'|'delete'|'hide_inferred',payload?:ClubSave,source?:EditableClub){
   if(mutationLock.current)return;
   mutationLock.current=true;setBusy(true);setFormError('');
   try{
@@ -58,7 +66,8 @@ export function ClubCatalogManager({discovered=[]}:{discovered?:readonly ClubRef
     if(original?.id){
      const update=supabase.from('equidate_club_catalog').update(payload)
        .eq('id',original.id).eq('name',original.name).filter('aliases','eq',clubAliasArrayLiteral(original.aliases));
-     r=await (original.code===null?update.is('code',null):update.eq('code',original.code)).select('id').maybeSingle();
+     const currentLogo=original.image_path?update.eq('image_path',original.image_path):update.is('image_path',null);
+     r=await (original.code===null?currentLogo.is('code',null):currentLogo.eq('code',original.code)).select('id').maybeSingle();
     }else r=await supabase.from('equidate_club_catalog').insert(payload).select('id').maybeSingle();
     if(r.error)throw new Error(r.error.code==='23505'?'Ese nombre, sigla o variante ya existe.':'No se pudo guardar el club.');
     if(!r.data){await load();throw new Error('El club cambió mientras lo editabas. Cerrá y volvé a abrirlo.');}
@@ -79,17 +88,25 @@ export function ClubCatalogManager({discovered=[]}:{discovered?:readonly ClubRef
   }catch(e){setFormError((e as Error).message||'No se pudo guardar el cambio.');}
   finally{mutationLock.current=false;setBusy(false);}
  }
+ async function changeLogo(file?:File){
+  if(!file||busy||uploadingLogo)return;
+  setUploadingLogo(true);setFormError('');
+  try{setLogoPath(await uploadClubLogo(file));setLogoTouched(true);}
+  catch(e){setFormError((e as Error).message||'No se pudo subir la imagen.');}
+  finally{setUploadingLogo(false);}
+ }
+ const withLogo=(payload:DisplayRecord):ClubSave=>logoTouched?{...payload,image_path:logoPath}:payload;
  function save(event:FormEvent){
   event.preventDefault();
-  if(!draft||busy||loading||error)return;
+  if(!draft||busy||uploadingLogo||loading||error)return;
   setFormError('');
   try{
    const visiblePeers=all.filter(row=>row.id?row.id!==draft.id:row.name!==original?.name);
-   let payload=makeClubCatalogPayload(draft,original);
+   let payload=withLogo(makeClubCatalogPayload(draft,original));
    const overlaps=clubCatalogOverlaps(payload,visiblePeers);
    if(!overlaps.length){void mutate('save',payload);return;}
    const inferredNames=overlaps.filter(row=>!row.id).map(row=>row.name);
-   payload=makeClubCatalogPayload({...draft,aliases:[draft.aliases,...inferredNames].join('\n')},original);
+   payload=withLogo(makeClubCatalogPayload({...draft,aliases:[draft.aliases,...inferredNames].join('\n')},original));
    const configured=clubCatalogOverlaps(payload,visiblePeers.filter(row=>row.id));
    const reviewRows=[...configured,...overlaps.filter(row=>!row.id)];
    if(configured.length>1)throw new Error('Coincide con más de un club. Uní de a una ficha: '+configured.map(row=>row.name).join(', ')+'.');
@@ -125,7 +142,7 @@ export function ClubCatalogManager({discovered=[]}:{discovered?:readonly ClubRef
       <th scope="col" className="px-3 py-2">Variantes</th><th scope="col" className="px-3 py-2">Acciones</th>
      </tr></thead>
      <tbody className="divide-y divide-neutral-200">{shown.slice(pageIndex*PAGE,(pageIndex+1)*PAGE).map(row=><tr key={row.id??displayCatalogKey(row.name)}>
-      <td className="px-3 py-2 font-semibold uppercase">{row.name}</td>
+      <td className="px-3 py-2 font-semibold uppercase"><div className="flex items-center gap-2">{row.image_path&&<img src={clubLogoUrl(row.image_path)} alt="" loading="lazy" className="size-9 shrink-0 rounded border border-neutral-200 bg-white object-contain"/>}{row.name}</div></td>
       <td className="px-3 py-2">{row.code??'—'}</td>
       <td className="px-3 py-2">{row.aliases.join(' · ')||'—'}</td>
       <td className="px-3 py-2"><div className="flex gap-2">
@@ -142,7 +159,7 @@ export function ClubCatalogManager({discovered=[]}:{discovered?:readonly ClubRef
     <button type="button" className={rosterButton} disabled={(pageIndex+1)*PAGE>=shown.length} onClick={()=>setPage(pageIndex+1)}>Siguiente</button>
    </div>
   </>}
-  {draft&&<RosterDialog title={merge?'Confirmar unión de clubes':original?'Editar club · '+original.name:'Agregar club'} close={()=>{setDraft(null);setMerge(null);}} busy={busy}>
+  {draft&&<RosterDialog title={merge?'Confirmar unión de clubes':original?'Editar club · '+original.name:'Agregar club'} close={()=>{setDraft(null);setMerge(null);}} busy={busy||uploadingLogo}>
    {merge?<div className="space-y-3">
     <p>Vas a conservar la ficha de <strong>{merge.payload.name}</strong>. Los otros nombres van a quedar como variantes:</p>
     <ul className="list-disc pl-6">{merge.matches.map(row=><li key={row.id??row.name}>{row.name}</li>)}</ul>
@@ -153,12 +170,24 @@ export function ClubCatalogManager({discovered=[]}:{discovered?:readonly ClubRef
      <button type="button" disabled={busy} className={rosterButton} onClick={()=>{setMerge(null);setFormError('');}}>Volver a editar</button>
     </div>
    </div>:<form onSubmit={save} className="space-y-4">
-    <fieldset disabled={busy} className="space-y-3">
+    <fieldset disabled={busy||uploadingLogo} className="space-y-3">
      <label className="block font-semibold">Nombre oficial<input className={rosterInput} required maxLength={200} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
      <label className="block font-semibold">Sigla para pantallas chicas<input className={rosterInput} maxLength={24} value={draft.code} onChange={e=>setDraft({...draft,code:e.target.value})}/></label>
      <label className="block font-semibold">Variantes del nombre o la sigla
       <textarea className={rosterInput+' py-2'} rows={4} value={draft.aliases} onChange={e=>setDraft({...draft,aliases:e.target.value})}/></label>
      <p className="text-sm text-neutral-600">Una por línea. Los nombres y siglas anteriores quedan como variantes si los reemplazás.</p>
+     <div className="space-y-2">
+      <p className="font-semibold">Imagen del club (opcional)</p>
+      <div className="flex items-center gap-3 rounded-lg border border-neutral-200 bg-white p-3">
+       {logoPath&&<img src={clubLogoUrl(logoPath)} alt="Imagen del club" className="size-20 shrink-0 rounded border border-neutral-200 object-contain"/>}
+       <div className="flex flex-wrap gap-2">
+        <input ref={logoInput} type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" className="hidden" onChange={e=>{const file=e.target.files?.[0];e.target.value='';void changeLogo(file);}}/>
+        <button type="button" className={rosterButton} onClick={()=>logoInput.current?.click()}><Upload size={16}/>{uploadingLogo?'Subiendo…':logoPath?'Reemplazar imagen':'Subir imagen'}</button>
+        {logoPath&&<button type="button" className={danger} onClick={()=>{setLogoPath(null);setLogoTouched(true);}}><Trash2 size={16}/> Quitar</button>}
+       </div>
+      </div>
+      <p className="text-xs text-neutral-600">JPG, PNG o WebP, hasta 5 MB. Se usa por defecto en los nuevos concursos del club.</p>
+     </div>
      {formError&&<p role="alert" className="text-red-700">{formError}</p>}
      <button className={rosterPrimary} type="submit">Guardar club</button>
     </fieldset>

@@ -771,7 +771,7 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                     className="bg-white border border-neutral-200/80 hover:border-[#123E59] rounded-2xl p-3 sm:p-4 shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-row items-center gap-2.5 sm:gap-4 justify-between"
                   >
                     {/* Left: Thumbnail (optional image) + Information */}
-                    <div className="flex items-start gap-3 sm:gap-4 flex-1 min-w-0">
+                    <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0">
                       {/* Optional Event Image */}
                       {evt.imageUrl && (
                         <div className="w-20 sm:w-24 shrink-0 flex flex-col gap-1">
@@ -787,7 +787,7 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                         </div>
                       )}
 
-                      {/* Start the information at the top instead of below the status badge. */}
+                      {/* Center the event information vertically against the complete thumbnail and status block. */}
                       <div className="space-y-1.5 flex-1 min-w-0">
                         {!evt.imageUrl && <div className="flex">{statusBadge}</div>}
 

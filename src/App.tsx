@@ -190,14 +190,6 @@ const AppContent: React.FC = () => {
         )}
       </main>
 
-      {/* Discreet Minimal Footer */}
-      <footer className={`mt-auto py-6 border-t border-neutral-200/80 text-center text-xs text-neutral-400 ${transmissionId ? 'lg:hidden' : ''}`}>
-        <div className="equidate-container flex items-center justify-center">
-          <p className="font-semibold text-neutral-600">
-            EquiDate · Toda la información de tus concursos en un solo lugar
-          </p>
-        </div>
-      </footer>
       {refreshStatus}
     </div>
   );

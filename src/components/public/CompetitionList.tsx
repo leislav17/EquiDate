@@ -768,7 +768,7 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                         setSelectedEventId(evt.id);
                       }
                     }}
-                    className="bg-white border border-neutral-200/80 hover:border-[#123E59] rounded-2xl p-3 sm:p-4 shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-row items-center gap-2.5 sm:gap-4 justify-between"
+                    className="bg-white border border-neutral-200/80 hover:border-[#123E59] rounded-2xl p-3 sm:p-4 shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-4 justify-between"
                   >
                     {/* Left: Thumbnail (optional image) + Information */}
                     <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0">
@@ -816,7 +816,7 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                     </div>
 
                     {/* Right: Navigation indicator */}
-                    <div className="flex items-center justify-end shrink-0">
+                    <div className="flex items-center justify-end shrink-0 border-t sm:border-t-0 border-neutral-100 pt-1.5 sm:pt-0 sm:pl-3">
                       <div className="w-8 h-8 rounded-full bg-neutral-100 group-hover:bg-[#123E59] text-neutral-500 group-hover:text-white flex items-center justify-center transition-colors shrink-0">
                         <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                       </div>

@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { disciplineLabels, eventDiscipline } from '../../utils/disciplines';
+import { competitionPage } from '../../utils/competitionPagination';
 import { EquestrianEvent, EventDiscipline } from '../../types/equestrian';
 import { SponsorSection } from './SponsorSection';
 import { HomeLiveStreams, useHomeLiveStreams } from './HomeLiveStreams';
@@ -193,6 +194,24 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
       .sort((a, b) => a.startDate.localeCompare(b.startDate));
   }, [events, activeYear, selectedMonth, argentinaTodayStr]);
 
+  const filterKey = `${discipline}:${activeYear}:${selectedMonth}`;
+  const [pagination, setPagination] = useState({ filterKey, page: 1 });
+  const listRef = useRef<HTMLDivElement>(null);
+  const { page, pageCount, items: pageEvents } = competitionPage(filteredEvents,
+    pagination.filterKey === filterKey ? pagination.page : 1);
+  const [pageInput, setPageInput] = useState('1');
+  useEffect(() => {
+    setPagination(previous => previous.filterKey === filterKey && previous.page === page
+      ? previous : { filterKey, page });
+    setPageInput(String(page));
+  }, [filterKey, page]);
+  const goToPage = (target: number) => {
+    const next = competitionPage(filteredEvents, target).page;
+    setPagination({ filterKey, page: next });
+    setPageInput(String(next));
+    if (next !== page) listRef.current?.scrollIntoView({ block: 'start' });
+  };
+
   // Find all current events (ACTUAL) across all published events regardless of filter
   const currentEvents = useMemo(() => {
     return events.filter(
@@ -315,6 +334,8 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
 
   // Reset filters action
   const handleResetFilters = () => {
+    setPagination({ filterKey, page: 1 });
+    setPageInput('1');
     setActiveYear(argentinaDate.year);
     setSelectedMonth(-2); // Próximos concursos
   };
@@ -722,7 +743,7 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
         {/* 4. CARDS DE CONCURSOS O CALENDARIO                      */}
         {/* ======================================================== */}
         {viewMode === 'list' ? (
-          <div className="space-y-3 sm:space-y-3.5">
+          <div ref={listRef} className="space-y-3 sm:space-y-3.5 scroll-mt-24">
             {filteredEvents.length === 0 ? (
               <div className="text-center py-16 px-4 bg-white border border-neutral-200/80 rounded-2xl shadow-xs">
                 <Clock className="w-8 h-8 text-neutral-300 mx-auto mb-2" />
@@ -742,7 +763,7 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                 </button>
               </div>
             ) : (
-              filteredEvents.map((evt) => {
+              pageEvents.map((evt) => {
                 const temporalStatus = getEventTemporalStatus(evt.startDate, evt.endDate);
                 const isCurrent = temporalStatus === 'ACTUAL';
                 const formattedDateStr = formatCardDate(evt.startDate, evt.endDate);
@@ -821,6 +842,30 @@ export const CompetitionList: React.FC<{ discipline: EventDiscipline }> = ({ dis
                   </div>
                 );
               })
+            )}
+            {pageCount > 1 && (
+              <nav aria-label="Páginas de concursos" className="flex items-center justify-center gap-2 sm:gap-4 rounded-xl border border-neutral-200 bg-white px-2 py-2">
+                <button type="button" aria-label="Página anterior" disabled={page === 1}
+                  onClick={() => goToPage(page - 1)}
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-sm font-bold text-[#123E59] hover:bg-neutral-100 disabled:opacity-35 disabled:cursor-not-allowed">
+                  <ChevronLeft size={18} aria-hidden="true" /><span className="hidden sm:inline">Anterior</span>
+                </button>
+                <form className="flex min-w-0 items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold text-[#123E59]"
+                  onSubmit={e => { e.preventDefault(); if (pageInput.trim()) goToPage(Number(pageInput)); else setPageInput(String(page)); }}>
+                  <label htmlFor="competition-page">Página</label>
+                  <input id="competition-page" inputMode="numeric" pattern="[0-9]+" value={pageInput}
+                    onChange={e => setPageInput(e.target.value.replace(/[^0-9]/g, ''))}
+                    className="h-10 w-12 rounded-md border border-neutral-300 bg-white text-center text-sm font-bold outline-none focus:ring-2 focus:ring-[#93c5fd]" aria-label="Ir a la página" />
+                  <span className="whitespace-nowrap">de {pageCount}</span>
+                  <span className="sr-only" role="status">Página {page} de {pageCount}</span>
+                  <button type="submit" className="min-h-10 rounded-md bg-[#123E59] px-2.5 font-bold text-white">Ir</button>
+                </form>
+                <button type="button" aria-label="Página siguiente" disabled={page === pageCount}
+                  onClick={() => goToPage(page + 1)}
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-sm font-bold text-[#123E59] hover:bg-neutral-100 disabled:opacity-35 disabled:cursor-not-allowed">
+                  <span className="hidden sm:inline">Siguiente</span><ChevronRight size={18} aria-hidden="true" />
+                </button>
+              </nav>
             )}
           </div>
         ) : (

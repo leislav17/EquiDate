@@ -13,6 +13,7 @@ test('base 100 positions, empty and ties policy, final multiplier',()=>{
  assert.deepEqual(scoreSummerStage(rows,1,'average').map(x=>x.points),[99,99,97]);
  assert.deepEqual(scoreSummerStage(rows,1,'shared').map(x=>x.points),[100,100,97]);
  assert.deepEqual(scoreSummerStage(rows,1.5,'shared').map(x=>x.points),[150,150,145.5]);
+ assert.deepEqual(scoreSummerStage(rows,1.25,'shared').map(x=>x.points),[125,125,121.25]);
 });
 test('TOD has no points before known optimum, then ranks both entries',()=>{
  const entries=[{...pair('A','Escuela Mayor'),key:'p:1',mark:{obstacle_faults:0,time_seconds:60,phase2_faults:null,phase2_seconds:null}},{...pair('B','Escuela Mayor'),key:'p:2',mark:{obstacle_faults:0,time_seconds:62,phase2_faults:null,phase2_seconds:null}}];

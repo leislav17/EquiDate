@@ -20,5 +20,9 @@ test('official stage points are isolated from marks and private before publicati
  await assert.rejects(db.exec("update championship_stage_points set entries='[]'"));await db.exec('reset role');
  await assert.rejects(db.query('update championship_stage_points set entries=$1::jsonb',[JSON.stringify([...rows,...rows])]));
  await assert.rejects(db.query('update championship_stage_points set entries=$1::jsonb',[JSON.stringify([{...rows[0],points:-1}])]));
+ await db.exec(readFileSync('supabase/migrations/20261225152500_championship_multiplier_quarter.sql','utf8'));
+ await db.query('insert into championship_point_rules(event_id,final_multiplier) values($1,1.25)',[e]);
+ assert.equal((await db.query<{final_multiplier:string}>('select final_multiplier from championship_point_rules')).rows[0].final_multiplier,'1.25');
+ await assert.rejects(db.exec('update championship_point_rules set final_multiplier=1.3'));
  await db.close();
 });

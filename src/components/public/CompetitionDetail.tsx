@@ -1,7 +1,7 @@
 import { SummerChampionshipView } from './SummerChampionshipView';
 import { SUMMER_EVENT_ID } from '../../utils/summerChampionship';
 import { ChampionshipResultsSection } from './ChampionshipResultsSection';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useEquestrian } from '../../context/EquestrianContext';
 import {
   formatFullDateRange,
@@ -71,6 +71,7 @@ export const CompetitionDetail: React.FC = () => {
 
   const dayId = (date: string) => competitionDays.find(day => day.eventId === selectedEventId && day.date === date)?.id || `${selectedEventId}:${date}`;
   const { openDays, isInfoOpen, toggleDay, toggleInfo } = useCompetitionDisclosure(selectedEventId, days.map(day => dayId(day.dateStr)));
+  const [championshipOpenFor, setChampionshipOpenFor] = useState<string|null>(null);
 
   if (!event) {
     return (
@@ -322,9 +323,18 @@ export const CompetitionDetail: React.FC = () => {
               </div>
             );
           })}
+          {event.id===SUMMER_EVENT_ID&&(
+            <div className="bg-white border border-neutral-200/80 rounded-2xl overflow-hidden shadow-xs transition-shadow">
+              <button type="button" aria-expanded={championshipOpenFor===event.id}
+                onClick={()=>setChampionshipOpenFor(current=>current===event.id?null:event.id)}
+                className={`w-full px-5 py-4 flex items-center justify-between text-left cursor-pointer select-none transition-colors min-h-[56px] ${championshipOpenFor===event.id?'bg-neutral-100 text-neutral-900':'bg-white hover:bg-neutral-50 text-neutral-800'}`}>
+                <span className="font-display text-base sm:text-lg font-black tracking-tight text-[#123E59] leading-tight break-words">CAMPEONATOS</span>
+                {championshipOpenFor===event.id?<ChevronUp className="w-5 h-5 text-neutral-500 shrink-0"/>:<ChevronDown className="w-5 h-5 text-neutral-500 shrink-0"/>}
+              </button>
+              {championshipOpenFor===event.id&&<div className="p-3.5 sm:p-5 border-t border-neutral-100 bg-neutral-50/50 min-w-0"><SummerChampionshipView hideHeading/></div>}
+            </div>
+          )}
         </div>
-
-        {event.id===SUMMER_EVENT_ID&&<SummerChampionshipView/>}
         <ChampionshipResultsSection key={event.id} eventId={event.id} />
 
         <SponsorSection

@@ -47,7 +47,7 @@ function officialResultRows(result:ResultVersion) {
 function displayCategory(series:string,value:string|undefined){
  return /^ECN\d$/.test(series)?series:summerCategory(value);
 }
-export function SummerChampionshipView({classId,embedded=false,hideBack=false,onBack,onOpenClassView}:{classId?:string;embedded?:boolean;hideBack?:boolean;onBack?:()=>void;onOpenClassView?:OpenClassView}){
+export function SummerChampionshipView({classId,embedded=false,hideBack=false,hideHeading=false,onBack,onOpenClassView}:{classId?:string;embedded?:boolean;hideBack?:boolean;hideHeading?:boolean;onBack?:()=>void;onOpenClassView?:OpenClassView}){
   const {classes,events,startHeads,startVersions,resultHeads,resultVersions,setSelectedEventId}=useEquestrian();
   const entry=classes.find(c=>c.id===classId);
   const initial=entry?summerSeriesFor(entry.eventId,entry.number)?.[0]:'';
@@ -97,8 +97,8 @@ export function SummerChampionshipView({classId,embedded=false,hideBack=false,on
   });
   const groups=summerChampionship(stages);
   const event=events.find(e=>e.id===SUMMER_EVENT_ID);
-  const content=<section className="rounded-2xl border border-neutral-200 bg-white p-3 sm:p-5 space-y-3" aria-label="Campeonato Copa de Verano">
-    <div className="flex items-center gap-2 text-[#123E59]"><Award size={23}/><h2 className="font-display text-lg font-bold">Campeonatos</h2></div>
+  const content=<section className={hideHeading?"space-y-3":"rounded-2xl border border-neutral-200 bg-white p-3 sm:p-5 space-y-3"} aria-label="Campeonato Copa de Verano">
+    {!hideHeading&&<div className="flex items-center gap-2 text-[#123E59]"><Award size={23}/><h2 className="font-display text-lg font-bold">Campeonatos</h2></div>}
     {entry&&<div className="flex flex-wrap items-center gap-2"><ClassViewSelector classId={entry.id} current="championship-live-results" onOpen={onOpenClassView}/><ClassShareButton view="championship-live-results" classId={entry.id} event={event}/></div>}
     <label className="block text-sm font-bold text-[#123E59]">Seleccioná el campeonato
       <select className="block mt-1 w-full max-w-md min-h-11 rounded-lg border border-neutral-300 bg-white px-3" value={selection} onChange={e=>setSelection(e.target.value)}><option value="">Elegir serie</option>{summerSeries.map(([label])=><option key={label}>{label}</option>)}</select>

@@ -1,6 +1,6 @@
 import { liveViewPolling } from '../../utils/liveViewPolling';
 import { useEffect, useMemo, useState } from 'react';
-import { Award, ArrowLeft } from 'lucide-react';
+import { Trophy, ArrowLeft } from 'lucide-react';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { publicReadClient } from '../../lib/supabase';
 import { publishedStartList } from '../../utils/startLists';
@@ -51,7 +51,8 @@ export function SummerChampionshipView({classId,embedded=false,hideBack=false,hi
   const {classes,events,startHeads,startVersions,resultHeads,resultVersions,setSelectedEventId}=useEquestrian();
   const entry=classes.find(c=>c.id===classId);
   const initial=entry?summerSeriesFor(entry.eventId,entry.number)?.[0]:'';
-  const [selection,setSelection]=useState<string>(initial??'');
+  const [chosenSeries,setSelection]=useState<string>('');
+  const selection=classId?(initial??''):chosenSeries;
   const series=summerSeries.find(([label])=>label===selection);
   const stageClasses=useMemo(()=>series?series[1].map(number=>classes.find(c=>c.eventId===SUMMER_EVENT_ID&&c.number===number)):[],[series,classes]);
   const ids=stageClasses.flatMap(c=>c?[c.id]:[]).join(',');
@@ -98,11 +99,11 @@ export function SummerChampionshipView({classId,embedded=false,hideBack=false,hi
   const groups=summerChampionship(stages);
   const event=events.find(e=>e.id===SUMMER_EVENT_ID);
   const content=<section className={hideHeading?"space-y-3":"rounded-2xl border border-neutral-200 bg-white p-3 sm:p-5 space-y-3"} aria-label="Campeonato Copa de Verano">
-    {!hideHeading&&<div className="flex items-center gap-2 text-[#123E59]"><Award size={23}/><h2 className="font-display text-lg font-bold">Campeonatos</h2></div>}
+    {!hideHeading&&<div>{entry&&<p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry.number}</p>}<div className="flex items-center gap-2 text-[#123E59]"><Trophy size={23}/><h2 className="font-display text-lg font-bold">{entry?entry.name:"Campeonatos"}</h2></div></div>}
     {entry&&<div className="flex flex-wrap items-center gap-2"><ClassViewSelector classId={entry.id} current="championship-live-results" onOpen={onOpenClassView}/><ClassShareButton view="championship-live-results" classId={entry.id} event={event}/></div>}
-    <label className="block text-sm font-bold text-[#123E59]">Seleccioná el campeonato
+    {classId?<h3 className="text-base font-bold text-[#123E59]">Campeonato · {selection}</h3>:<label className="block text-sm font-bold text-[#123E59]">Seleccioná el campeonato
       <select className="block mt-1 w-full max-w-md min-h-11 rounded-lg border border-neutral-300 bg-white px-3" value={selection} onChange={e=>setSelection(e.target.value)}><option value="">Elegir serie</option>{summerSeries.map(([label])=><option key={label}>{label}</option>)}</select>
-    </label>
+    </label>}
     {series&&<>{!stages.every(s=>s.official)&&<p className="text-xs font-bold text-[#A61E4D]">Puntos provisorios</p>}
       {stages.some(s=>s.pendingOptimal)&&<p className="text-xs text-neutral-600">Los puntos de tiempo óptimo se calculan al conocer el tiempo óptimo.</p>}
       {stages.some(s=>s.entries.some(r=>r.status==='tie'))&&<p className="text-xs text-neutral-600">Puntaje de binomios empatados pendiente de definición.</p>}

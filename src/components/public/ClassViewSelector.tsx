@@ -67,7 +67,7 @@ export function ClassViewSelector({ classId, current, live, onOpen }: {
   const official = current === 'results' || live === 'official' || !!publishedResults(classId, resultHeads, resultVersions)
     || documents.some(doc => doc.classId === classId && doc.type === 'RESULT');
   const supportsLive = (events.find(event => event.id === entry?.eventId)?.discipline || 'jumping') === 'jumping';
-  const queried = useLiveAvailability(classId, current === 'start-list' && !official && supportsLive && !!entry);
+  const queried = useLiveAvailability(classId, (current === 'start-list' || current === 'championship-live-results') && live == null && !official && supportsLive && !!entry);
   const availability = live ?? queried;
   const hasChampionship = supportsLive && (classId === CHA_FINAL_CLASS && !official || !!(entry && summerSeriesFor(entry.eventId,entry.number)));
   if (!entry || (!hasOrder && !hasChampionship && !(official && current === 'live-results')) || (!official && !hasChampionship && availability !== 'live' && availability !== 'finished')) return null;
@@ -75,10 +75,10 @@ export function ClassViewSelector({ classId, current, live, onOpen }: {
   const resultView = official ? 'results' : 'live-results';
   const choices: [ClassView, string][] = [];
   if (hasOrder) choices.push(['start-list', 'Orden de ingreso']);
-  if (official || availability === 'live' || availability === 'finished') choices.push([resultView, official ? 'Resultados' : availability === 'finished' ? 'Resultados provisorios' : 'En vivo']);
+  if (official || availability === 'live' || availability === 'finished') choices.push([resultView, official || availability === 'finished' ? 'Resultados' : 'En vivo']);
   if (hasChampionship) choices.push(['championship-live-results', 'Campeonato']);
   const selected = current === 'live-results' && official ? undefined : current;
-  return <nav aria-label="Vista de la prueba" className="inline-flex flex-wrap max-w-full rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
+  return <nav aria-label="Vista de la prueba" className={`inline-flex max-w-full rounded-lg border border-neutral-200 bg-neutral-50 p-0.5 ${choices.length===3?"w-full flex-nowrap sm:w-auto":"flex-wrap"}`}>
     {choices.map(([view, label]) => <a
       key={view}
       href={transmission && event ? transmissionPath(event,{...transmission,selection:{kind:view,id:classId}}) : `#${view}/${classId}`}
@@ -88,7 +88,7 @@ export function ClassViewSelector({ classId, current, live, onOpen }: {
         if (view === selected || onOpen) event.preventDefault();
         if (view !== selected) onOpen?.(view);
       }}
-      className={`inline-flex min-h-10 min-w-0 items-center justify-center rounded-md px-2 py-1 text-center text-xs font-bold sm:px-3 sm:text-sm ${selected === view
+      className={`inline-flex min-h-10 min-w-0 items-center justify-center rounded-md px-2 py-1 text-center text-xs font-bold sm:px-3 sm:text-sm ${choices.length===3?"flex-1 px-1 text-[11px] sm:flex-none sm:px-3 sm:text-sm":""} ${selected === view
         ? 'bg-[#123E59] text-white' : 'text-[#123E59] hover:bg-neutral-200'}`}
     >{label}</a>)}
   </nav>;

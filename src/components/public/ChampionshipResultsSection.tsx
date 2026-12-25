@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Award, ChevronDown } from 'lucide-react';
+import { Trophy, ChevronDown } from 'lucide-react';
 import { publicReadClient } from '../../lib/supabase';
 import { championshipPlaqueData, championshipPosition } from '../../utils/resultPlaque';
 import { ClubCategoryLine } from '../CompetitionLabels';
@@ -25,7 +25,7 @@ export function ChampionshipResultsSection({eventId}:{eventId:string}){
   if(!results.length)return null;
   return <section aria-labelledby="championship-results-heading" className="my-7 space-y-3">
     <h2 id="championship-results-heading" className="flex items-center gap-2 font-display text-xl font-black text-[#123E59]">
-      <Award aria-hidden="true" size={23}/>Resultados de campeonatos
+      <Trophy aria-hidden="true" size={23}/>Resultados de campeonatos
     </h2>
     {results.map(row=><details key={row.id} className="group rounded-2xl border border-neutral-200 bg-white">
       <summary className="list-none flex min-h-12 cursor-pointer items-center justify-between gap-2 px-4 py-3 font-bold text-[#123E59] [&::-webkit-details-marker]:hidden">

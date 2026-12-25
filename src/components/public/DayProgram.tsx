@@ -2,7 +2,7 @@ import { summerSeriesFor } from '../../utils/summerChampionship';
 import { PUBLIC_REFRESH_EVENT } from '../../utils/publicRefresh';
 import { CompactLabel, useCompetitionLabels } from '../CompetitionLabels';
 import { entryFeeLabel } from '../../utils/competitionCatalog';
-import { Bell, Award } from 'lucide-react';
+import { Bell, Award, Trophy } from 'lucide-react';
 import { useEquestrian } from '../../context/EquestrianContext';
 import { sortClasses, sortArenas, formatClassSchedule, getYouTubeId } from '../../utils/schedule';
 import { documentTypeLabel, isGeneralDocumentType } from '../../utils/documents';
@@ -168,7 +168,7 @@ export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStar
             )}
             {showLiveResults && supportsLive && (entry.id === CHA_FINAL_CLASS && !publishedClassIds.has(entry.id) || !!summerSeriesFor(entry.eventId,entry.number)) && <a href={listHref('championship-live-results',entry.id)} onClick={e=>{
               if (onOpenChampionshipResults && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpenChampionshipResults(entry.id); }
-            }} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#A61E4D] bg-white px-3 py-2 text-xs font-bold text-[#A61E4D] hover:bg-rose-50"><Award className="size-5 shrink-0" aria-hidden="true"/>Resultados campeonato en vivo</a>}
+            }} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#A61E4D] bg-white px-3 py-2 text-xs font-bold text-[#A61E4D] hover:bg-rose-50"><Trophy className="size-5 shrink-0" aria-hidden="true"/>Resultados campeonato en vivo</a>}
             {results && <a href={listHref('results',entry.id)} onClick={e => {
               if (onOpenResults && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpenResults(entry.id); }
             }} className="inline-flex items-center gap-2 min-h-11 px-3 py-2 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-xs font-bold text-[#123E59]"><Award className="w-4 h-4" />Resultados</a>}

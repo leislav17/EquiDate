@@ -12,6 +12,7 @@ import {
 } from '../../utils/dateUtils';
 import {
   ArrowLeft,
+  Trophy,
   ChevronDown,
   ChevronUp,
   FileText,
@@ -328,7 +329,7 @@ export const CompetitionDetail: React.FC = () => {
               <button type="button" aria-expanded={championshipOpenFor===event.id}
                 onClick={()=>setChampionshipOpenFor(current=>current===event.id?null:event.id)}
                 className={`w-full px-5 py-4 flex items-center justify-between text-left cursor-pointer select-none transition-colors min-h-[56px] ${championshipOpenFor===event.id?'bg-neutral-100 text-neutral-900':'bg-white hover:bg-neutral-50 text-neutral-800'}`}>
-                <span className="font-display text-base sm:text-lg font-black tracking-tight text-[#123E59] leading-tight break-words">CAMPEONATOS</span>
+                <span className="flex items-center gap-2 font-display text-base sm:text-lg font-black tracking-tight text-[#123E59] leading-tight break-words"><Trophy className="size-5 shrink-0" aria-hidden="true"/>CAMPEONATOS</span>
                 {championshipOpenFor===event.id?<ChevronUp className="w-5 h-5 text-neutral-500 shrink-0"/>:<ChevronDown className="w-5 h-5 text-neutral-500 shrink-0"/>}
               </button>
               {championshipOpenFor===event.id&&<div className="p-3.5 sm:p-5 border-t border-neutral-100 bg-neutral-50/50 min-w-0"><SummerChampionshipView hideHeading/></div>}

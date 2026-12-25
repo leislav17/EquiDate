@@ -1,3 +1,4 @@
+import { ChampionshipTieBreakPublic } from './ChampionshipTieBreakPublic';
 import { useSummerChampionshipAvailability } from '../../hooks/useSummerChampionshipAvailability';
 import { SummerChampionshipView } from './SummerChampionshipView';
 import { SUMMER_EVENT_ID } from '../../utils/summerChampionship';
@@ -338,6 +339,7 @@ export const CompetitionDetail: React.FC = () => {
             </div>
           )}
         </div>
+        <ChampionshipTieBreakPublic key={event.id+":tie"} eventId={event.id}/>
         <ChampionshipResultsSection key={event.id} eventId={event.id} />
 
         <SponsorSection

@@ -1,3 +1,4 @@
+import { championshipPlacementPoints } from './championshipScoring.ts';
 import { competitionCategoryLabel } from './competitionCategories.ts';
 import type { StandingsEntry } from './liveStandings.ts';
 
@@ -26,7 +27,7 @@ export type SummerStageEntry=SummerPair & {rank?:number;points:number|null;statu
 export type SummerStage={entries:SummerStageEntry[];official:boolean;finished:boolean;pendingOptimal?:boolean};
 export type TiePolicy='shared'|'average'|'pending';
 export const summerPairKey=(p:SummerPair)=>JSON.stringify([norm(p.rider),norm(p.horse),norm(summerCategory(p.category))]);
-export const base100=(rank:number)=>Number.isInteger(rank)&&rank>=1 ? Math.max(0,rank===1?100:100-rank) : null;
+export const base100=(rank:number)=>championshipPlacementPoints(rank,'base100');
 const rounded=(n:number)=>Math.round(n*100)/100;
 export function scoreSummerStage(rows:(SummerPair&{rank?:number;status?:SummerStageEntry['status']})[],multiplier:number,ties:TiePolicy):SummerStageEntry[]{
   const counts=new Map<string,number>();

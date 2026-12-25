@@ -1,0 +1,28 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+test('separate championship tie-break never creates a competition class; drafts private, official choice preserved',async()=>{
+ const db=new PGlite();
+ await db.exec(`create role anon; create role authenticated; create schema equidate_private;
+ create table public.events(id uuid primary key,status text);
+ grant select on public.events to anon,authenticated;
+ create function public.equidate_is_admin() returns boolean language sql stable as 'select false';`);
+ await db.exec(readFileSync('supabase/migrations/20261219151800_official_championship_results.sql','utf8'));
+ await db.exec(readFileSync('supabase/migrations/20261225153000_championship_tiebreaks.sql','utf8'));
+ const e='00000000-0000-0000-0000-000000000001',c='00000000-0000-0000-0000-000000000002';
+ await db.query("insert into events values($1,'published')",[e]);
+ const pairs=[{position:1,rider:'A',horse:'H1'},{position:1,rider:'B',horse:'H2'}];
+ await db.query("insert into championship_results(id,event_id,title,category,entries,tie_break_rule,scoring_mode,initial_participants) values($1,$2,'Campeonato','Primera',$3::jsonb,'additional','participants',80)",[c,e,JSON.stringify(pairs)]);
+ const marks=pairs.map((r,index)=>({order:index+1,rider:r.rider,horse:r.horse,faults:null,seconds:null,status:'pending'}));
+ await db.query('insert into championship_tiebreaks(championship_id,tied_place,entries) values($1,1,$2::jsonb)',[c,JSON.stringify(marks)]);
+ await db.exec('set role anon');assert.equal((await db.query('select * from championship_tiebreaks')).rows.length,0);await db.exec('reset role');
+ await db.exec('update championship_tiebreaks set visible=true');
+ await db.exec('set role anon');assert.equal((await db.query('select * from championship_tiebreaks')).rows.length,1);await assert.rejects(db.exec('update championship_tiebreaks set finished=true'));await db.exec('reset role');
+ await assert.rejects(db.exec('update championship_tiebreaks set finished=true'));
+ const scored=marks.map((r,index)=>({...r,status:'scored',faults:index*4,seconds:31+index}));
+ await db.query('update championship_tiebreaks set entries=$1::jsonb,finished=true',[JSON.stringify(scored)]);
+ await assert.rejects(db.query('update championship_tiebreaks set entries=$1::jsonb',[JSON.stringify([{...scored[0],horse:'OTHER'},scored[1]])]));
+ assert.equal((await db.query<{initial_participants:number}>('select initial_participants from championship_results')).rows[0].initial_participants,80);
+ await db.close();
+});

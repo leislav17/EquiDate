@@ -103,15 +103,34 @@ export function SummerChampionshipView({classId,embedded=false,hideBack=false,hi
     <label className="block text-sm font-bold text-[#123E59]">Seleccioná el campeonato
       <select className="block mt-1 w-full max-w-md min-h-11 rounded-lg border border-neutral-300 bg-white px-3" value={selection} onChange={e=>setSelection(e.target.value)}><option value="">Elegir serie</option>{summerSeries.map(([label])=><option key={label}>{label}</option>)}</select>
     </label>
-    {series&&<><p className="text-xs font-bold text-[#A61E4D]">{stages.length===4&&stages.every(s=>s.official)?'Puntos oficiales del organizador':'Puntos provisorios · No oficiales'}</p>
+    {series&&<>{!stages.every(s=>s.official)&&<p className="text-xs font-bold text-[#A61E4D]">Puntos provisorios</p>}
       {stages.some(s=>s.pendingOptimal)&&<p className="text-xs text-neutral-600">Los puntos de tiempo óptimo se calculan al conocer el tiempo óptimo.</p>}
       {stages.some(s=>s.entries.some(r=>r.status==='tie'))&&<p className="text-xs text-neutral-600">Puntaje de binomios empatados pendiente de definición.</p>}
       {error&&<p className="text-xs text-neutral-600" role="status">No se pudo actualizar. Se conservan los últimos datos disponibles.</p>}
       {feed.ids!==ids&&!error&&<p className="text-sm text-neutral-500">Consultando clasificación…</p>}
       {!groups.length&&feed.ids===ids&&<p className="text-sm text-neutral-600">Todavía no hay binomios cargados para esta serie.</p>}
       {groups.map(g=><div key={g.category} className="space-y-1"><h3 className="text-sm font-bold uppercase text-[#123E59]">{g.category}</h3>
-        <div className="overflow-x-auto"><table className="min-w-[420px] w-full border-collapse text-xs"><thead className="bg-[#123E59] text-white"><tr><th className="p-2">Puesto</th><th className="text-left p-2">Jinete / Caballo</th>{series[1].map((n,i)=><th key={n} className="p-2">P{n}<span className="block font-normal text-[10px]">{stages[i]?.official?'Oficial':i===3?'Final':''}</span></th>)}<th className="p-2">Total</th></tr></thead>
-        <tbody className="divide-y divide-neutral-200">{g.rows.map(row=><tr key={row.key}><td className="p-2 text-center font-bold text-[#A61E4D]">{row.rank!=null?row.rank+'°':'–'}</td><td className="p-2"><span className="block font-bold text-[#123E59]">{row.rider}</span><span className="italic">{row.horse}</span></td>{row.stages.map((s,i)=><td key={i} className={'text-center p-2 tabular-nums '+(s?.official?'text-[#123E59]':'text-[#A61E4D]')+(i===row.discarded?' line-through opacity-50':'')}>{s?.points!=null?s.points.toLocaleString('es-AR'):s?.status==='eliminated'?'E':s?.status==='retired'?'RET':s?.status==='no_show'?'NSP':'–'}</td>)}<td className="p-2 text-center font-bold tabular-nums">{row.eligible&&row.total!=null?row.total.toLocaleString('es-AR'):'–'}</td></tr>)}</tbody></table></div>
+        <div className="w-full min-w-0 overflow-hidden rounded-xl border border-neutral-200 bg-white">
+          <table className="w-full table-fixed border-collapse text-[clamp(8px,2.6vw,12px)] sm:text-sm">
+            <colgroup><col className="w-[9%]"/><col className="w-[39%]"/>{series[1].map(n=><col key={n} className="w-[10%]"/>)}<col className="w-[12%]"/></colgroup>
+            <thead className="bg-[#123E59] text-white">
+              <tr>
+                <th scope="col" aria-label="Puesto" className="px-0.5 py-2 text-center sm:px-2"><span className="sm:hidden">Pto.</span><span className="hidden sm:inline">Puesto</span></th>
+                <th scope="col" className="px-1 py-2 text-left sm:px-2">Jinete / Caballo</th>
+                {series[1].map(n=><th scope="col" key={n} className="px-0.5 py-2 text-center break-words sm:px-2">P{n}</th>)}
+                <th scope="col" className="px-0.5 py-2 sm:px-2">Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-neutral-200">
+              {g.rows.map(row=><tr key={row.key}>
+                <td className="px-0.5 py-2 text-center font-bold text-[#A61E4D] sm:px-2">{row.rank!=null?row.rank+'°':'–'}</td>
+                <td className="px-1 py-2 text-[10px] leading-snug [overflow-wrap:anywhere] sm:px-2 sm:text-sm"><span className="block font-bold text-[#123E59]">{row.rider}</span><span className="block italic">{row.horse}</span></td>
+                {row.stages.map((s,i)=><td key={i} title={s?.points!=null?s.official?'Puntos del club':'Puntos en vivo':undefined} className={'px-px py-2 text-center font-semibold tabular-nums whitespace-nowrap sm:px-2 '+(s?.official?'text-[#123E59]':s?.points!=null||s?.status&&s.status!=='pending'?'text-[#A61E4D]':'text-neutral-400')+(i===row.discarded?' line-through opacity-50':'')}>{s?.points!=null?s.points.toLocaleString('es-AR'):s?.status==='eliminated'?'E':s?.status==='retired'?'RET':s?.status==='no_show'?'NSP':'–'}</td>)}
+                <td className="px-px py-2 text-center font-bold tabular-nums whitespace-nowrap text-[#123E59] sm:px-2">{row.eligible&&row.total!=null?row.total.toLocaleString('es-AR'):'–'}</td>
+              </tr>)}
+            </tbody>
+          </table>
+        </div>
         {!g.minimumMet&&stages.every(s=>s.finished)&&<p className="text-xs text-neutral-600">No se alcanzó el mínimo de cinco binomios.</p>}</div>)}
     </>}
   </section>;

@@ -1,3 +1,4 @@
+import { useSummerChampionshipAvailability } from '../../hooks/useSummerChampionshipAvailability';
 import { summerSeriesFor } from '../../utils/summerChampionship';
 import { PUBLIC_REFRESH_EVENT } from '../../utils/publicRefresh';
 import { CompactLabel, useCompetitionLabels } from '../CompetitionLabels';
@@ -16,7 +17,7 @@ import { supabase } from '../../lib/supabase';
 import { TransmissionButton } from './TransmissionButton';
 import { CHA_FINAL_CLASS } from '../../utils/accumulatedChampionship';
 
-export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStartList, onOpenListDocument, onOpenLiveResults, onOpenChampionshipResults, onOpenResults, showResults = true, showLiveResults = showResults }: {
+export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStartList, onOpenListDocument, onOpenLiveResults, onOpenChampionshipResults, onOpenResults, showResults = true, showLiveResults = showResults, availableSummerSeries }: {
   eventId: string; date: string; arenaId?: string;
   transmissionDay?: CompetitionDay;
   onOpenStartList?: (classId: string) => void;
@@ -24,9 +25,12 @@ export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStar
   onOpenLiveResults?: (classId: string) => void;
   onOpenChampionshipResults?: (classId: string) => void;
   onOpenResults?: (classId: string) => void;
+  availableSummerSeries?: ReadonlySet<string>;
   showResults?: boolean;
   showLiveResults?: boolean;
 }) {
+  const queriedSummerSeries=useSummerChampionshipAvailability(eventId,undefined,showLiveResults&&!availableSummerSeries);
+  const startedSummer=availableSummerSeries??queriedSummerSeries;
   const labels=useCompetitionLabels();
   const { classes, arenas, streams, events, documents, setViewingDocumentId, startHeads, startVersions, resultHeads, resultVersions } = useEquestrian();
   const transmission = useContext(TransmissionShareContext);
@@ -166,7 +170,7 @@ export function DayProgram({ eventId, date, arenaId, transmissionDay, onOpenStar
                 <Award aria-hidden="true" className="size-5 shrink-0" />{liveLabel}
               </a>
             )}
-            {showLiveResults && supportsLive && (entry.id === CHA_FINAL_CLASS && !publishedClassIds.has(entry.id) || !!summerSeriesFor(entry.eventId,entry.number)) && <a href={listHref('championship-live-results',entry.id)} onClick={e=>{
+            {showLiveResults && supportsLive && (entry.id === CHA_FINAL_CLASS && !publishedClassIds.has(entry.id) || startedSummer.has(summerSeriesFor(entry.eventId,entry.number)?.[0]??'')) && <a href={listHref('championship-live-results',entry.id)} onClick={e=>{
               if (onOpenChampionshipResults && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpenChampionshipResults(entry.id); }
             }} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#A61E4D] bg-white px-3 py-2 text-xs font-bold text-[#A61E4D] hover:bg-rose-50"><Trophy className="size-5 shrink-0" aria-hidden="true"/>Resultados campeonato en vivo</a>}
             {results && <a href={listHref('results',entry.id)} onClick={e => {

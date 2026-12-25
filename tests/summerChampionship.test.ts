@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {base100,scoreSummerStage,summerChampionship,summerSeries,SUMMER_EVENT_ID,summerSeriesFor,summerLiveRanks,mergeSummerOfficial} from '../src/utils/summerChampionship.ts';
+import {base100,scoreSummerStage,summerChampionship,summerSeries,SUMMER_EVENT_ID,summerSeriesFor,summerLiveRanks,mergeSummerOfficial,startedSummerSeries} from '../src/utils/summerChampionship.ts';
 import {liveStandings} from '../src/utils/liveStandings.ts';
 const pair=(rider:string,category='Primera')=>({rider,horse:'HORSE '+rider,category});
 test('64 competition classes belong to exactly one four-stage series',()=>{
@@ -30,4 +30,10 @@ test('official points replace only published categories and preserve other provi
  const provisional={entries:[{...pair('A'),points:100,rank:1},{...pair('B','Segunda'),points:100,rank:1}],finished:false,official:false};
  const merged=mergeSummerOfficial(provisional,[{...pair('A'),points:148,rank:2}]);
  assert.equal(merged.official,false);assert.equal(merged.entries.find(r=>r.rider==='A')?.points,148);assert.equal(merged.entries.find(r=>r.rider==='B')?.points,100);assert.equal(merged.entries.find(r=>r.rider==='A')?.official,true);
+});
+
+test('only championships with a confirmed live or official class are selectable',()=>{
+ const classes=[{id:'a',eventId:SUMMER_EVENT_ID,number:'1'},{id:'b',eventId:SUMMER_EVENT_ID,number:'9'},{id:'c',eventId:SUMMER_EVENT_ID,number:'10'},{id:'d',eventId:'other',number:'1'}];
+ assert.deepEqual([...startedSummerSeries(classes,new Set())],[]);
+ assert.deepEqual([...startedSummerSeries(classes,new Set(['a','b','d']))],['0,60 m','Gold Tour']);
 });

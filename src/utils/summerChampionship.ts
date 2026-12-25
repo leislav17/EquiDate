@@ -99,3 +99,10 @@ export function mergeSummerOfficial(provisional:SummerStage,official:readonly Su
  const remaining=provisional.entries.filter(r=>!supplied.has(norm(summerCategory(r.category))));
  return {...provisional,entries:[...remaining,...official.map(r=>({...r,official:true}))],official:remaining.length===0,finished:provisional.finished||remaining.length===0};
 }
+
+/** A planned or entered class alone does not start its championship. */
+export function startedSummerSeries(classes:readonly {id:string;eventId:string;number:string}[],started:ReadonlySet<string>):Set<string> {
+ const result=new Set<string>();
+ for(const c of classes)if(started.has(c.id)){const series=summerSeriesFor(c.eventId,c.number);if(series)result.add(series[0]);}
+ return result;
+}

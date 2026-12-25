@@ -1,3 +1,4 @@
+import { useSummerChampionshipAvailability } from '../../hooks/useSummerChampionshipAvailability';
 import { SummerChampionshipView } from './SummerChampionshipView';
 import { SUMMER_EVENT_ID } from '../../utils/summerChampionship';
 import { ChampionshipResultsSection } from './ChampionshipResultsSection';
@@ -73,6 +74,7 @@ export const CompetitionDetail: React.FC = () => {
   const dayId = (date: string) => competitionDays.find(day => day.eventId === selectedEventId && day.date === date)?.id || `${selectedEventId}:${date}`;
   const { openDays, isInfoOpen, toggleDay, toggleInfo } = useCompetitionDisclosure(selectedEventId, days.map(day => dayId(day.dateStr)));
   const [championshipOpenFor, setChampionshipOpenFor] = useState<string|null>(null);
+  const availableSummerSeries=useSummerChampionshipAvailability(selectedEventId);
 
   if (!event) {
     return (
@@ -317,14 +319,14 @@ export const CompetitionDetail: React.FC = () => {
                 {/* Day Accordion Content */}
                 {isOpen && (
                   <div className="p-3.5 sm:p-5 border-t border-neutral-100 bg-neutral-50/50 space-y-5 min-w-0">
-                    <DayProgram eventId={event.id} date={day.dateStr}
+                    <DayProgram eventId={event.id} date={day.dateStr} availableSummerSeries={availableSummerSeries}
                       transmissionDay={competitionDays.find(entry => entry.eventId === event.id && entry.date === day.dateStr)} />
                   </div>
                 )}
               </div>
             );
           })}
-          {event.id===SUMMER_EVENT_ID&&(
+          {event.id===SUMMER_EVENT_ID&&availableSummerSeries.size>0&&(
             <div className="bg-white border border-neutral-200/80 rounded-2xl overflow-hidden shadow-xs transition-shadow">
               <button type="button" aria-expanded={championshipOpenFor===event.id}
                 onClick={()=>setChampionshipOpenFor(current=>current===event.id?null:event.id)}
@@ -332,7 +334,7 @@ export const CompetitionDetail: React.FC = () => {
                 <span className="flex items-center gap-2 font-display text-base sm:text-lg font-black tracking-tight text-[#123E59] leading-tight break-words"><Trophy className="size-5 shrink-0" aria-hidden="true"/>CAMPEONATOS</span>
                 {championshipOpenFor===event.id?<ChevronUp className="w-5 h-5 text-neutral-500 shrink-0"/>:<ChevronDown className="w-5 h-5 text-neutral-500 shrink-0"/>}
               </button>
-              {championshipOpenFor===event.id&&<div className="p-3.5 sm:p-5 border-t border-neutral-100 bg-neutral-50/50 min-w-0"><SummerChampionshipView hideHeading/></div>}
+              {championshipOpenFor===event.id&&<div className="p-3.5 sm:p-5 border-t border-neutral-100 bg-neutral-50/50 min-w-0"><SummerChampionshipView hideHeading availableSeries={availableSummerSeries}/></div>}
             </div>
           )}
         </div>

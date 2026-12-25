@@ -47,12 +47,12 @@ function officialResultRows(result:ResultVersion) {
 function displayCategory(series:string,value:string|undefined){
  return /^ECN\d$/.test(series)?series:summerCategory(value);
 }
-export function SummerChampionshipView({classId,embedded=false,hideBack=false,hideHeading=false,onBack,onOpenClassView}:{classId?:string;embedded?:boolean;hideBack?:boolean;hideHeading?:boolean;onBack?:()=>void;onOpenClassView?:OpenClassView}){
+export function SummerChampionshipView({classId,embedded=false,hideBack=false,hideHeading=false,availableSeries,onBack,onOpenClassView}:{classId?:string;embedded?:boolean;hideBack?:boolean;hideHeading?:boolean;availableSeries?:ReadonlySet<string>;onBack?:()=>void;onOpenClassView?:OpenClassView}){
   const {classes,events,startHeads,startVersions,resultHeads,resultVersions,setSelectedEventId}=useEquestrian();
   const entry=classes.find(c=>c.id===classId);
   const initial=entry?summerSeriesFor(entry.eventId,entry.number)?.[0]:'';
   const [chosenSeries,setSelection]=useState<string>('');
-  const selection=classId?(initial??''):chosenSeries;
+  const selection=classId?(initial??''):(availableSeries?.has(chosenSeries)?chosenSeries:'');
   const series=summerSeries.find(([label])=>label===selection);
   const stageClasses=useMemo(()=>series?series[1].map(number=>classes.find(c=>c.eventId===SUMMER_EVENT_ID&&c.number===number)):[],[series,classes]);
   const ids=stageClasses.flatMap(c=>c?[c.id]:[]).join(',');
@@ -102,7 +102,7 @@ export function SummerChampionshipView({classId,embedded=false,hideBack=false,hi
     {!hideHeading&&<div>{entry&&<p className="text-xs font-bold uppercase tracking-wider text-[#A61E4D]">Prueba {entry.number}</p>}<div className="flex items-center gap-2 text-[#123E59]"><Trophy size={23}/><h2 className="font-display text-lg font-bold">{entry?entry.name:"Campeonatos"}</h2></div></div>}
     {entry&&<div className="flex flex-wrap items-center gap-2"><ClassViewSelector classId={entry.id} current="championship-live-results" onOpen={onOpenClassView}/><ClassShareButton view="championship-live-results" classId={entry.id} event={event}/></div>}
     {classId?<h3 className="text-base font-bold text-[#123E59]">Campeonato · {selection}</h3>:<label className="block text-sm font-bold text-[#123E59]">Seleccioná el campeonato
-      <select className="block mt-1 w-full max-w-md min-h-11 rounded-lg border border-neutral-300 bg-white px-3" value={selection} onChange={e=>setSelection(e.target.value)}><option value="">Elegir serie</option>{summerSeries.map(([label])=><option key={label}>{label}</option>)}</select>
+      <select className="block mt-1 w-full max-w-md min-h-11 rounded-lg border border-neutral-300 bg-white px-3" value={selection} onChange={e=>setSelection(e.target.value)}><option value="">Elegir serie</option>{summerSeries.filter(([label])=>availableSeries?.has(label)).map(([label])=><option key={label}>{label}</option>)}</select>
     </label>}
     {series&&<>{!stages.every(s=>s.official)&&<p className="text-xs font-bold text-[#A61E4D]">Puntos provisorios</p>}
       {stages.some(s=>s.pendingOptimal)&&<p className="text-xs text-neutral-600">Los puntos de tiempo óptimo se calculan al conocer el tiempo óptimo.</p>}

@@ -1,5 +1,4 @@
 import { SummerChampionshipView } from './SummerChampionshipView';
-import { summerSeriesFor } from '../../utils/summerChampionship';
 import { PUBLIC_REFRESH_EVENT } from '../../utils/publicRefresh';
 import { LiveMetricHeading, LiveStageHeading } from '../LiveMetricHeading';
 import { ClubCategoryLine, CompactLabel, useCompetitionLabels } from '../CompetitionLabels';
@@ -432,5 +431,5 @@ const LegacyLiveResultsView: React.FC<{classId:string;championshipOnly?:boolean;
 export const LiveResultsView: typeof LegacyLiveResultsView = props => {
   const {classes}=useEquestrian();
   const entry=classes.find(c=>c.id===props.classId);
-  return props.championshipOnly&&entry&&summerSeriesFor(entry.eventId,entry.number) ? <SummerChampionshipView {...props}/> : <LegacyLiveResultsView {...props}/>;
+  return props.championshipOnly&&entry&&entry.id!==CHA_FINAL_CLASS ? <SummerChampionshipView {...props}/> : <LegacyLiveResultsView {...props}/>;
 };

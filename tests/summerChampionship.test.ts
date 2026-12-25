@@ -38,3 +38,11 @@ test('only championships with a confirmed live or official class are selectable'
  assert.deepEqual([...startedSummerSeries(classes,new Set())],[]);
  assert.deepEqual([...startedSummerSeries(classes,new Set(['a','b','d']))],['0,60 m','Gold Tour']);
 });
+
+test('generic points rules support original N, configurable discard and a mandatory final',()=>{
+ const scored=scoreSummerStage([{rider:'A',horse:'H',category:'Primera',rank:1},{rider:'B',horse:'J',category:'Primera',rank:2}],1,'shared','participants',80);
+ assert.deepEqual(scored.map(r=>r.points),[81,79]);
+ const stages=[100,95,80,60,150].map(points=>({entries:[{rider:'A',horse:'H',category:'Primera',rank:1,points}],official:false,finished:true}));
+ const result=summerChampionship(stages,{discard_count:2,final_mandatory:true,minimum_participants:1,tie_break_rule:'shared'})[0].rows[0];
+ assert.equal(result.total,345);assert.deepEqual(result.discardedIndices,[2,3]);
+});

@@ -26,10 +26,15 @@ export type SummerPair={rider:string;horse:string;category?:string;club?:string|
 export type SummerStageEntry=SummerPair & {rank?:number;points:number|null;status?:'pending'|'eliminated'|'retired'|'no_show'|'tie';official?:boolean};
 export type SummerStage={entries:SummerStageEntry[];official:boolean;finished:boolean;pendingOptimal?:boolean};
 export type TiePolicy='shared'|'average'|'pending';
+export type LiveChampionshipDefinition={id:string;title:string;category:string;linked_class_ids:string[];scoring_mode:'base100'|'participants';initial_participants:number|null;final_multiplier:number;stage_tie_policy:TiePolicy;discard_count:number;final_mandatory:boolean;minimum_participants:number;combine_categories:boolean;tie_break_rule:'shared'|'last_result'|'additional'};
+export type PointRules={discard_count:number;final_mandatory:boolean;minimum_participants:number;tie_break_rule:'shared'|'last_result'|'additional'};
+const defaultPointRules:PointRules={discard_count:1,final_mandatory:true,minimum_participants:5,tie_break_rule:'last_result'};
+
 export const summerPairKey=(p:SummerPair)=>JSON.stringify([norm(p.rider),norm(p.horse),norm(summerCategory(p.category))]);
 export const base100=(rank:number)=>championshipPlacementPoints(rank,'base100');
 const rounded=(n:number)=>Math.round(n*100)/100;
-export function scoreSummerStage(rows:(SummerPair&{rank?:number;status?:SummerStageEntry['status']})[],multiplier:number,ties:TiePolicy):SummerStageEntry[]{
+export function scoreSummerStage(rows:(SummerPair&{rank?:number;status?:SummerStageEntry['status']})[],multiplier:number,ties:TiePolicy,mode:'base100'|'participants'='base100',initialParticipants?:number):SummerStageEntry[]{
+  const pointsFor=(rank:number)=>championshipPlacementPoints(rank,mode,initialParticipants);
   const counts=new Map<string,number>();
   for(const row of rows) if(row.rank!=null&&!row.status){const key=norm(summerCategory(row.category))+':'+row.rank;counts.set(key,(counts.get(key)??0)+1);}
   return rows.map(row=>{
@@ -37,7 +42,7 @@ export function scoreSummerStage(rows:(SummerPair&{rank?:number;status?:SummerSt
     if(row.status || row.rank==null)return {...row,category,points:null,status:row.status??'pending'};
     const count=counts.get(norm(category)+':'+row.rank)??1;
     if(count>1&&ties==='pending')return {...row,category,points:null,status:'tie'};
-    const points=ties==='average'&&count>1 ? Array.from({length:count},(_,i)=>base100(row.rank!+i)??0).reduce((a,b)=>a+b,0)/count : base100(row.rank);
+    const points=ties==='average'&&count>1 ? Array.from({length:count},(_,i)=>pointsFor(row.rank!+i)??0).reduce((a,b)=>a+b,0)/count : pointsFor(row.rank);
     return {...row,category,points:points==null?null:rounded(points*multiplier)};
   });
 }
@@ -54,43 +59,46 @@ export function summerLiveRanks(entries:readonly StandingsEntry[],standings:{gro
   }
   return entries.map(row=>({...row,category:summerCategory(row.category),rank:placed.get(row.key),status:row.absent?'no_show' as const:outcomes.get(row.key)}));
 }
-export function summerChampionship(stages:readonly SummerStage[]){
+export function summerChampionship(stages:readonly SummerStage[],rules:PointRules=defaultPointRules){
+  const last=stages.length-1;
   const rows=new Map<string,SummerPair&{key:string;stages:(SummerStageEntry|null)[]}>();
   stages.forEach((stage,i)=>{
     for(const row of stage.entries){
       const key=summerPairKey(row);
-      const existing=rows.get(key)??{key,rider:row.rider,horse:row.horse,club:row.club,category:summerCategory(row.category),stages:[null,null,null,null]};
+      const existing=rows.get(key)??{key,rider:row.rider,horse:row.horse,club:row.club,category:summerCategory(row.category),stages:Array(stages.length).fill(null)};
       // A repeated binomial in one stage is ambiguous: never silently count it twice.
       if(existing.stages[i])existing.stages[i]={...row,points:null,status:'pending'};
       else existing.stages[i]=row;
       rows.set(key,existing);
     }
   });
-  const finalFinished=stages[3]?.finished===true;
+  const finalFinished=stages[last]?.finished===true;
   const finished=stages.every(s=>s.finished);
   const result=[...rows.values()].map(row=>{
-    const previous=row.stages.slice(0,3).map((entry,index)=>({entry,index})).filter(x=>x.entry?.points!=null).sort((a,b)=>b.entry!.points!-a.entry!.points!||a.index-b.index);
-    const counted=previous.slice(0,2);
-    const final=row.stages[3];
+    const previous=row.stages.slice(0,rules.final_mandatory?last:stages.length).map((entry,index)=>({entry,index})).filter(x=>x.entry?.points!=null).sort((a,b)=>b.entry!.points!-a.entry!.points!||a.index-b.index);
+    const count=Math.max(0,(rules.final_mandatory?last:stages.length)-rules.discard_count);
+    const counted=previous.slice(0,count);
+    const final=rules.final_mandatory?row.stages[last]:null;
     const total=rounded(counted.reduce((sum,x)=>sum+x.entry!.points!,0)+(final?.points??0));
     const scored=counted.length+(final?.points!=null?1:0);
-    const eligible=!finalFinished||(scored===3&&final?.points!=null&&!final.status);
-    return {...row,counted:counted.map(x=>x.index),discarded:previous[2]?.index,total:scored?total:null,eligible,rank:undefined as number|undefined};
+    const eligible=!finalFinished||(scored===stages.length-rules.discard_count&&(!rules.final_mandatory||final?.points!=null&&!final.status));
+    const discardedIndices=previous.slice(count).map(x=>x.index);
+    return {...row,counted:counted.map(x=>x.index),discarded:discardedIndices[0],discardedIndices,total:scored?total:null,eligible,rank:undefined as number|undefined};
   });
   // Separate categories; do not claim a final classification in categories with <5 pairs.
   const groups=new Map<string,typeof result>();
   for(const row of result){const category=row.category || 'Sin categoría';const list=groups.get(category)??[];list.push(row);groups.set(category,list);}
   return [...groups].map(([category,rows])=>{
-    const finalRank=(r:typeof rows[number])=>r.stages[3]?.rank??Infinity;
+    const finalRank=(r:typeof rows[number])=>rules.tie_break_rule==='last_result'?(r.stages[last]?.rank??Infinity):0;
     rows.sort((a,b)=>Number(b.eligible)-Number(a.eligible)||(b.total??-1)-(a.total??-1)||(finalRank(a)===finalRank(b)?0:finalRank(a)-finalRank(b))||a.rider.localeCompare(b.rider,'es'));
     let rank=0;let previous:typeof rows[number]|undefined;let classified=0;
     for(const row of rows){
-      if(!row.eligible||row.total==null||category==='Sin categoría'||(finished&&rows.length<5))continue;
+      if(!row.eligible||row.total==null||category==='Sin categoría'||(finished&&rows.length<rules.minimum_participants))continue;
       classified++;
       if(!previous||previous.total!==row.total||finalRank(previous)!==finalRank(row))rank=classified;
       row.rank=rank;previous=row;
     }
-    return {category,rows,minimumMet:rows.length>=5};
+    return {category,rows,minimumMet:rows.length>=rules.minimum_participants};
   });
 }
 

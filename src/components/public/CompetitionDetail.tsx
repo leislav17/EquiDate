@@ -1,7 +1,6 @@
 import { ChampionshipTieBreakPublic } from './ChampionshipTieBreakPublic';
 import { useSummerChampionshipAvailability } from '../../hooks/useSummerChampionshipAvailability';
 import { SummerChampionshipView } from './SummerChampionshipView';
-import { SUMMER_EVENT_ID } from '../../utils/summerChampionship';
 import { ChampionshipResultsSection } from './ChampionshipResultsSection';
 import React, { useMemo, useState } from 'react';
 import { useEquestrian } from '../../context/EquestrianContext';
@@ -327,7 +326,7 @@ export const CompetitionDetail: React.FC = () => {
               </div>
             );
           })}
-          {event.id===SUMMER_EVENT_ID&&availableSummerSeries.size>0&&(
+          {availableSummerSeries.size>0&&(
             <div className="bg-white border border-neutral-200/80 rounded-2xl overflow-hidden shadow-xs transition-shadow">
               <button type="button" aria-expanded={championshipOpenFor===event.id}
                 onClick={()=>setChampionshipOpenFor(current=>current===event.id?null:event.id)}
@@ -335,7 +334,7 @@ export const CompetitionDetail: React.FC = () => {
                 <span className="flex items-center gap-2 font-display text-base sm:text-lg font-black tracking-tight text-[#123E59] leading-tight break-words"><Trophy className="size-5 shrink-0" aria-hidden="true"/>CAMPEONATOS</span>
                 {championshipOpenFor===event.id?<ChevronUp className="w-5 h-5 text-neutral-500 shrink-0"/>:<ChevronDown className="w-5 h-5 text-neutral-500 shrink-0"/>}
               </button>
-              {championshipOpenFor===event.id&&<div className="p-3.5 sm:p-5 border-t border-neutral-100 bg-neutral-50/50 min-w-0"><SummerChampionshipView hideHeading availableSeries={availableSummerSeries}/></div>}
+              {championshipOpenFor===event.id&&<div className="p-3.5 sm:p-5 border-t border-neutral-100 bg-neutral-50/50 min-w-0"><SummerChampionshipView eventId={event.id} hideHeading availableSeries={availableSummerSeries}/></div>}
             </div>
           )}
         </div>

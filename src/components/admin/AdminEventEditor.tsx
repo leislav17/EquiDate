@@ -18,6 +18,7 @@ import {
   CalendarDays,
   FileText,
   Info,
+  Handshake,
   Radio,
   Settings,
   Trophy,
@@ -161,9 +162,9 @@ export const AdminEventEditor: React.FC<AdminEventEditorProps> = ({
     { id: 'info', label: 'Información importante', icon: Info },
     { id: 'schedule', label: 'Jornadas y pruebas', icon: CalendarDays },
     { id: 'documents', label: 'Documentos', icon: FileText },
-    ...(supportsLive ? [{ id: 'live', label: 'Resultados en vivo', icon: Trophy } as const, { id: 'championships', label: 'Campeonatos', icon: Award } as const] : []),
+    ...(supportsLive ? [{ id: 'live', label: 'Resultados en vivo', icon: Award } as const, { id: 'championships', label: 'Campeonatos', icon: Trophy } as const] : []),
     { id: 'transmission', label: 'Transmisión', icon: Radio },
-    { id: 'sponsors', label: 'Sponsors', icon: Award },
+    { id: 'sponsors', label: 'Sponsors', icon: Handshake },
   ];
 
   return (

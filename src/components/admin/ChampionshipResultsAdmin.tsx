@@ -3,8 +3,8 @@ import {calculateWorldCup,emptyWorldCupMark,type WorldCupMark} from '../../utils
 import { ChampionshipTieBreakAdmin } from './ChampionshipTieBreakAdmin';
 import { tieRuleOptions, type ChampionshipTieRule, tiePairKey } from '../../utils/championshipTieBreak';
 import { championshipScoringLabels, championshipPlacementPoints, type ChampionshipScoringMode } from '../../utils/championshipScoring';
-import { SummerChampionshipAdmin } from './SummerChampionshipAdmin';
-import { SUMMER_EVENT_ID } from '../../utils/summerChampionship';
+import { ChampionshipStagePointsAdmin } from './SummerChampionshipAdmin';
+import type { TiePolicy } from '../../utils/summerChampionship';
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
 import { useEquestrian } from '../../context/EquestrianContext';
@@ -12,15 +12,15 @@ import { supabase } from '../../lib/supabase';
 import { compareChampionships } from '../../utils/championshipOrder';
 
 type Entry = { position: number; rider: string; horse: string; club?: string | null };
-type Result = { id: string; title: string; category: string; height_label: string | null; published: boolean; entries: Entry[]; updated_at: string; tie_break_rule:ChampionshipTieRule; scoring_mode:ChampionshipScoringMode|null; initial_participants:number|null; world_cup_marks:Record<string,WorldCupMark>; continental_marks:Record<string,ContinentalMark>; linked_class_ids:string[] };
+type Result = { id: string; title: string; category: string; height_label: string | null; published: boolean; entries: Entry[]; updated_at: string; tie_break_rule:ChampionshipTieRule; scoring_mode:ChampionshipScoringMode|null; initial_participants:number|null; world_cup_marks:Record<string,WorldCupMark>; continental_marks:Record<string,ContinentalMark>; linked_class_ids:string[]; live_enabled:boolean; final_multiplier:number; stage_tie_policy:TiePolicy; discard_count:number; final_mandatory:boolean; minimum_participants:number; combine_categories:boolean };
 type DraftEntry = Omit<Entry,'position'> & { key: number; position: string };
-type Draft = { title: string; category: string; height: string; entries: DraftEntry[]; tieBreakRule:ChampionshipTieRule; scoringMode:ChampionshipScoringMode|''; initialParticipants:string; worldCupMarks:Record<string,WorldCupMark>; continentalMarks:Record<string,ContinentalMark>; linkedClassIds:string[] };
-const fields = 'id,title,category,height_label,published,entries,updated_at,tie_break_rule,scoring_mode,initial_participants,world_cup_marks,continental_marks,linked_class_ids';
+type Draft = { title: string; category: string; height: string; entries: DraftEntry[]; tieBreakRule:ChampionshipTieRule; scoringMode:ChampionshipScoringMode|''; initialParticipants:string; worldCupMarks:Record<string,WorldCupMark>; continentalMarks:Record<string,ContinentalMark>; linkedClassIds:string[]; liveEnabled:boolean; finalMultiplier:number; stageTiePolicy:TiePolicy; discardCount:number; finalMandatory:boolean; minimumParticipants:number; combineCategories:boolean };
+const fields = 'id,title,category,height_label,published,entries,updated_at,tie_break_rule,scoring_mode,initial_participants,world_cup_marks,continental_marks,linked_class_ids,live_enabled,final_multiplier,stage_tie_policy,discard_count,final_mandatory,minimum_participants,combine_categories';
 const input = 'w-full min-h-10 rounded-lg border border-neutral-300 bg-white px-2 text-sm';
 const button = 'inline-flex min-h-10 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-sm font-bold text-[#123E59] disabled:opacity-50';
 const primary = 'inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#123E59] px-3 text-sm font-bold text-white disabled:opacity-50';
 const card = 'space-y-3 rounded-2xl border border-neutral-200 bg-white p-4';
-const blank = (): Draft => ({ title:'',category:'',height:'',entries:[],tieBreakRule:'shared',scoringMode:'',initialParticipants:'',worldCupMarks:{},continentalMarks:{},linkedClassIds:[] });
+const blank = (): Draft => ({ title:'',category:'',height:'',entries:[],tieBreakRule:'shared',scoringMode:'',initialParticipants:'',worldCupMarks:{},continentalMarks:{},linkedClassIds:[],liveEnabled:false,finalMultiplier:1,stageTiePolicy:'shared',discardCount:0,finalMandatory:true,minimumParticipants:1,combineCategories:false });
 const positionLabel = (position: string) => ({'1':'Campeón','2':'Subcampeón','3':'Tercero'})[position] ?? (position ? position+'°' : 'Puesto');
 
 export function ChampionshipResultsAdmin({eventId,onDirtyChange,onBusyChange}:{
@@ -54,7 +54,7 @@ export function ChampionshipResultsAdmin({eventId,onDirtyChange,onBusyChange}:{
     setEditing(result); setError('');setMessage('');setPaste('');
     setDraft(!result||result==='new' ? blank() : {
       title:result.title,category:result.category,height:result.height_label??'',tieBreakRule:result.tie_break_rule??'shared',scoringMode:result.scoring_mode??'',initialParticipants:result.initial_participants==null?'':String(result.initial_participants),
-      worldCupMarks:result.world_cup_marks??{},continentalMarks:result.continental_marks??{},linkedClassIds:result.linked_class_ids??[],
+      worldCupMarks:result.world_cup_marks??{},continentalMarks:result.continental_marks??{},linkedClassIds:result.linked_class_ids??[],liveEnabled:result.live_enabled,finalMultiplier:Number(result.final_multiplier),stageTiePolicy:result.stage_tie_policy,discardCount:result.discard_count,finalMandatory:result.final_mandatory,minimumParticipants:result.minimum_participants,combineCategories:result.combine_categories,
       entries:result.entries.map(row=>({...row,key:++uid.current,position:String(row.position)})),
     });
     onDirtyChange(false);
@@ -81,6 +81,8 @@ export function ChampionshipResultsAdmin({eventId,onDirtyChange,onBusyChange}:{
     if(!title||!category){setError('Completá el nombre del campeonato y la categoría.');return;}
     const initial_participants=(draft.scoringMode==='participants'||draft.scoringMode==='world_cup'||draft.scoringMode==='continental')?Number(draft.initialParticipants):null;
     if(initial_participants!==null&&(!Number.isInteger(initial_participants)||initial_participants<1||initial_participants>1000)){setError('Ingresá la cantidad inicial de participantes del campeonato.');return;}
+    if(draft.liveEnabled&&(draft.linkedClassIds.length<2||draft.linkedClassIds.length>12||!Number.isInteger(draft.discardCount)||draft.discardCount<0||draft.discardCount>=draft.linkedClassIds.length-(draft.finalMandatory?1:0)||!['base100','participants'].includes(draft.scoringMode))){setError('Para habilitar el cálculo en vivo por puntos, vinculá entre 2 y 12 pruebas y revisá el descarte.');return;}
+    if(!Number.isInteger(draft.minimumParticipants)||draft.minimumParticipants<1||draft.minimumParticipants>1000){setError('Ingresá un mínimo válido de binomios.');return;}
     const entries=draft.entries.map(({position,rider,horse,club})=>({position:Number(position),rider:rider.trim(),horse:horse.trim(),club:club?.trim()||null})).sort((a,b)=>a.position-b.position);
     if(entries.some(row=>!Number.isSafeInteger(row.position)||row.position<1||row.position>9999||!row.rider||!row.horse)){
       setError('Cada fila necesita un puesto válido, un jinete y un caballo.');return;
@@ -88,7 +90,7 @@ export function ChampionshipResultsAdmin({eventId,onDirtyChange,onBusyChange}:{
     if(published&&!entries.length){setError('Agregá al menos un binomio antes de publicar.');return;}
     writing.current=true;setBusy(true);onBusyChange(true);
     try {
-      const values={title,category,height_label,entries,published,tie_break_rule:draft.tieBreakRule,scoring_mode:draft.scoringMode||null,initial_participants,world_cup_marks:draft.scoringMode==='world_cup'?Object.fromEntries(draft.entries.map(r=>[tiePairKey(r),draft.worldCupMarks[tiePairKey(r)]??emptyWorldCupMark()])):{},continental_marks:draft.scoringMode==='continental'?Object.fromEntries(draft.entries.map(r=>[tiePairKey(r),draft.continentalMarks[tiePairKey(r)]??emptyContinentalMark()])):{},linked_class_ids:draft.linkedClassIds};
+      const values={title,category,height_label,entries,published,tie_break_rule:draft.tieBreakRule,scoring_mode:draft.scoringMode||null,initial_participants,world_cup_marks:draft.scoringMode==='world_cup'?Object.fromEntries(draft.entries.map(r=>[tiePairKey(r),draft.worldCupMarks[tiePairKey(r)]??emptyWorldCupMark()])):{},continental_marks:draft.scoringMode==='continental'?Object.fromEntries(draft.entries.map(r=>[tiePairKey(r),draft.continentalMarks[tiePairKey(r)]??emptyContinentalMark()])):{},linked_class_ids:draft.linkedClassIds,live_enabled:draft.liveEnabled,final_multiplier:draft.finalMultiplier,stage_tie_policy:draft.stageTiePolicy,discard_count:draft.discardCount,final_mandatory:draft.finalMandatory,minimum_participants:draft.minimumParticipants,combine_categories:draft.combineCategories};
       const query = editing==='new'
         ?supabase.from('championship_results').insert({...values,event_id:eventId})
         :supabase.from('championship_results').update(values).eq('id',editing.id).eq('event_id',eventId).eq('updated_at',editing.updated_at);
@@ -115,7 +117,7 @@ export function ChampionshipResultsAdmin({eventId,onDirtyChange,onBusyChange}:{
     {loading&&<p role="status">Cargando campeonatos…</p>}
     {!loading&&!editing&&(!results.length ? <p className={card}>Todavía no hay campeonatos cargados.</p> : <ul className="space-y-2">{results.map(row=>
       <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-white p-3">
-        <div><strong className="text-[#123E59]">{row.title}</strong><p className="text-sm text-neutral-600">{[row.category,row.height_label,row.published?'Publicado':'Borrador'].filter(Boolean).join(' · ')}</p></div>
+        <div><strong className="text-[#123E59]">{row.title}</strong><p className="text-sm text-neutral-600">{[row.category,row.height_label,row.published?'Publicado':row.live_enabled?'Configurado · En vivo al comenzar':'Borrador'].filter(Boolean).join(' · ')}</p></div>
         <button className={button} type="button" onClick={()=>open(row)}>Editar <span className="sr-only">{row.title}</span></button>
       </li>)}</ul>)}
     {editing&&<div className={card} aria-label="Editar clasificación de campeonato">
@@ -126,7 +128,7 @@ export function ChampionshipResultsAdmin({eventId,onDirtyChange,onBusyChange}:{
           <label className="text-sm font-bold text-[#123E59]">Altura (opcional)<input className={input} maxLength={40} value={draft.height} onChange={e=>edit({height:e.target.value})} placeholder="1,50 m"/></label>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="text-sm font-bold text-[#123E59]">Sistema de campeonato<select className={input} value={draft.scoringMode} onChange={e=>edit({scoringMode:e.target.value as Draft['scoringMode'],...((e.target.value==='world_cup'||e.target.value==='continental')?{tieBreakRule:'additional' as const}:{})})}><option value="">Sin cálculo automático</option>{Object.entries(championshipScoringLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+          <label className="text-sm font-bold text-[#123E59]">Sistema de campeonato<select className={input} value={draft.scoringMode} onChange={e=>edit({scoringMode:e.target.value as Draft['scoringMode'],...(!['base100','participants'].includes(e.target.value)?{liveEnabled:false}:{}),...((e.target.value==='world_cup'||e.target.value==='continental')?{tieBreakRule:'additional' as const}:{})})}><option value="">Sin cálculo automático</option>{Object.entries(championshipScoringLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
           <label className="text-sm font-bold text-[#123E59]">En caso de empate<select className={input} value={draft.tieBreakRule} onChange={e=>edit({tieBreakRule:e.target.value as ChampionshipTieRule})}>{Object.entries(tieRuleOptions).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
         </div>
         {(draft.scoringMode==='participants'||draft.scoringMode==='world_cup'||draft.scoringMode==='continental')&&<label className="block text-sm font-bold text-[#123E59]">Cantidad inicial de participantes<input className={input} type="number" min="1" max="1000" value={draft.initialParticipants} onChange={e=>edit({initialParticipants:e.target.value})}/><span className="block font-normal text-xs text-neutral-600">{draft.scoringMode==='continental'?'Cantidad de binomios que iniciaron la Tabla C.':'Base fija durante todo el campeonato, aunque disminuya la participación.'} {draft.scoringMode!=='continental'&&Number(draft.initialParticipants)>0&&[1,2,3].map(rank=>championshipPlacementPoints(rank,'participants',Number(draft.initialParticipants))).filter(n=>n!=null).join(' · ')}</span></label>}
@@ -144,9 +146,22 @@ export function ChampionshipResultsAdmin({eventId,onDirtyChange,onBusyChange}:{
             </div>;
           })}
           <label className="block text-sm font-bold text-[#123E59]">Agregar prueba<select className={input} value="" onChange={e=>e.target.value&&edit({linkedClassIds:[...draft.linkedClassIds,e.target.value]})}><option value="">Elegí una prueba</option>{eventClasses.filter(c=>!draft.linkedClassIds.includes(c.id)).map(c=><option value={c.id} key={c.id}>P{c.number} · {c.name} · {c.date}</option>)}</select></label>
-          <p className="text-xs text-neutral-600">La vinculación queda guardada con el campeonato. La lectura automática de los resultados en vivo se encuentra pendiente.</p>
+          <p className="text-xs text-neutral-600">La vinculación queda guardada con el campeonato.</p>
         </div>
-        <h3 className="font-bold text-[#123E59]">Clasificación del campeonato</h3>
+        {['base100','participants'].includes(draft.scoringMode)&&<div className="space-y-3 rounded-xl border border-neutral-200 p-3">
+          <h3 className="font-bold text-[#123E59]">Reglas de puntuación</h3>
+          <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={draft.liveEnabled} onChange={e=>edit({liveEnabled:e.target.checked})}/>Calcular campeonato en vivo al comenzar las pruebas</label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-sm font-bold">Coeficiente de la final<select className={input} value={draft.finalMultiplier} onChange={e=>edit({finalMultiplier:Number(e.target.value)})}><option value={1}>×1</option><option value={1.25}>×1,25</option><option value={1.5}>×1,5</option></select></label>
+            <label className="text-sm font-bold">Empates por prueba<select className={input} value={draft.stageTiePolicy} onChange={e=>edit({stageTiePolicy:e.target.value as TiePolicy})}><option value="shared">Mismo puntaje por puesto</option><option value="average">Promedio de puestos ocupados</option><option value="pending">Pendiente de definición</option></select></label>
+            <label className="text-sm font-bold">Cantidad de pruebas a descartar<input className={input} type="number" min="0" max="10" value={draft.discardCount} onChange={e=>edit({discardCount:Number(e.target.value)})}/></label>
+            <label className="text-sm font-bold">Mínimo de binomios por categoría<input className={input} type="number" min="1" max="1000" value={draft.minimumParticipants} onChange={e=>edit({minimumParticipants:Number(e.target.value)})}/></label>
+          </div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.finalMandatory} onChange={e=>edit({finalMandatory:e.target.checked})}/>Final obligatoria (no se puede descartar)</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.combineCategories} onChange={e=>edit({combineCategories:e.target.checked})}/>Agrupar todas las categorías en una única clasificación</label>
+          <p className="text-xs text-neutral-600">Si no agrupás, los resultados se separan por categoría. Usá «Todas» para incluir todas las categorías.</p>
+        </div>}
+        <h3 className="font-bold text-[#123E59]">Clasificación oficial del campeonato</h3>
         {draft.entries.map((row,index)=><div key={row.key} className="grid grid-cols-2 gap-2 rounded-lg bg-neutral-50 p-2 sm:grid-cols-[5.5rem_1fr_1fr_1fr_2.5rem]">
           <label className="text-xs font-bold text-[#123E59]">{positionLabel(row.position)}<input aria-label={'Puesto de la fila '+(index+1)} className={input} type="number" min="1" max="9999" value={row.position} onChange={e=>updateEntry(row.key,{position:e.target.value})}/></label>
           <label className="text-xs font-bold text-[#123E59]">Jinete<input className={input} maxLength={160} value={row.rider} onChange={e=>updateEntry(row.key,{rider:e.target.value})}/></label>
@@ -207,14 +222,14 @@ export function ChampionshipResultsAdmin({eventId,onDirtyChange,onBusyChange}:{
         </details>
         <div className="flex flex-wrap gap-2">
           <button className={button} type="button" onClick={()=>open(null)}>Volver al listado</button>
-          {(editing==='new'||!editing.published)&&<button className={button} type="button" onClick={()=>void save(false)}>Guardar borrador</button>}
+          {(editing==='new'||!editing.published)&&<button className={button} type="button" onClick={()=>void save(false)}>Guardar configuración / borrador</button>}
           <button className={primary} type="button" onClick={()=>void save(true)}>{editing!=='new'&&editing.published?'Guardar cambios publicados':'Publicar clasificación'}</button>
           {editing!=='new'&&editing.published&&<button className={button} type="button" onClick={()=>void save(false)}>Retirar de la vista pública</button>}
         </div>
       </fieldset>
+      {editing!=='new'&&editing.linked_class_ids.length>0&&['base100','participants'].includes(editing.scoring_mode??'')&&<ChampionshipStagePointsAdmin key={editing.id+editing.linked_class_ids.join(',')} classIds={editing.linked_class_ids}/>}
       {draft.tieBreakRule==='additional'&&(editing==='new'||editing.tie_break_rule!=='additional'?<p className="text-sm text-neutral-600">Guardá el campeonato como borrador para preparar el desempate.</p>:<ChampionshipTieBreakAdmin key={editing.id} championship={editing} onBusyChange={value=>{setTieBusy(value);onBusyChange(value);}} onApply={entries=>{const old=editing.entries;const changes=new Map(entries.filter(r=>old.some(o=>tiePairKey(o)===tiePairKey(r)&&o.position!==r.position)).map(r=>[tiePairKey(r),String(r.position)]));edit({entries:draft.entries.map(r=>changes.has(tiePairKey(r))?{...r,position:changes.get(tiePairKey(r))!}:r)});}}/>)}
     </div>}
-    {!editing&&eventId===SUMMER_EVENT_ID&&<SummerChampionshipAdmin/>}
     {error&&<p className="text-sm text-red-700" role="alert">{error}</p>}
     {message&&<p className="text-sm text-green-700" role="status">{message}</p>}
   </section>;

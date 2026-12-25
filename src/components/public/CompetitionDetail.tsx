@@ -1,3 +1,5 @@
+import { SummerChampionshipView } from './SummerChampionshipView';
+import { SUMMER_EVENT_ID } from '../../utils/summerChampionship';
 import { ChampionshipResultsSection } from './ChampionshipResultsSection';
 import React, { useMemo } from 'react';
 import { useEquestrian } from '../../context/EquestrianContext';
@@ -322,6 +324,7 @@ export const CompetitionDetail: React.FC = () => {
           })}
         </div>
 
+        {event.id===SUMMER_EVENT_ID&&<SummerChampionshipView/>}
         <ChampionshipResultsSection key={event.id} eventId={event.id} />
 
         <SponsorSection

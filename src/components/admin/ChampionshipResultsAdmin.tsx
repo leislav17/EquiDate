@@ -1,3 +1,5 @@
+import { SummerChampionshipAdmin } from './SummerChampionshipAdmin';
+import { SUMMER_EVENT_ID } from '../../utils/summerChampionship';
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -90,6 +92,7 @@ export function ChampionshipResultsAdmin({eventId,onDirtyChange,onBusyChange}:{
   }
 
   return <section className="space-y-4" aria-label="Campeonatos oficiales">
+    {eventId===SUMMER_EVENT_ID&&<SummerChampionshipAdmin/>}
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div><h2 className="font-display text-2xl font-bold text-[#123E59]">Campeonatos</h2>
       <p className="text-sm text-neutral-600">Cargá la clasificación oficial tal como la recibís. No se calculan acumulados ni se modifica el vivo o el podio de OBS.</p></div>

@@ -1,3 +1,4 @@
+import { summerSeriesFor } from '../../utils/summerChampionship';
 import { PUBLIC_REFRESH_EVENT } from '../../utils/publicRefresh';
 import { useContext, useEffect, useState } from 'react';
 import { TransmissionShareContext } from './TransmissionShareContext';
@@ -68,8 +69,8 @@ export function ClassViewSelector({ classId, current, live, onOpen }: {
   const supportsLive = (events.find(event => event.id === entry?.eventId)?.discipline || 'jumping') === 'jumping';
   const queried = useLiveAvailability(classId, current === 'start-list' && !official && supportsLive && !!entry);
   const availability = live ?? queried;
-  const hasChampionship = classId === CHA_FINAL_CLASS && !official && supportsLive;
-  if (!entry || (!hasOrder && !(official && current === 'live-results')) || (!official && !hasChampionship && availability !== 'live' && availability !== 'finished')) return null;
+  const hasChampionship = supportsLive && (classId === CHA_FINAL_CLASS && !official || !!(entry && summerSeriesFor(entry.eventId,entry.number)));
+  if (!entry || (!hasOrder && !hasChampionship && !(official && current === 'live-results')) || (!official && !hasChampionship && availability !== 'live' && availability !== 'finished')) return null;
 
   const resultView = official ? 'results' : 'live-results';
   const choices: [ClassView, string][] = [];

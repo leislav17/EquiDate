@@ -12,7 +12,7 @@ import { useNumberedRegistry } from '../../hooks/useNumberedRegistry';
 import { findProfiles, mainProfile, pairKey, profileLabel, rosterFields, rosterNormalize, type Profile, type RegistryFields, type NumberedRosterFields } from '../../utils/numberedRegistry';
 import { nextFeaFilter, nextRosterSort, passesFeaFilter, rosterSortColumns, sortRosterTable, type FeaFilter, type RosterSort, type RosterSortColumn } from '../../utils/rosterTable';
 import { clubDirectory, registryClubSearch } from '../../utils/registryClubs';
-import { matchKey } from '../../utils/feaVerification';
+import { feaVerifiedRosterRoots } from '../../utils/feaVerification';
 import { type RegistryKind } from '../../utils/registry';
 import { RiderSearch } from '../public/RiderSearch';
 import { ClubCatalogManager } from './ClubCatalogManager';
@@ -53,27 +53,7 @@ export function RegistryManager(){
    for(const r of records) {const root=mainProfile(byNumber,r.number); if(!root)continue; const items=map.get(root.number)??[];items.push(r);map.set(root.number,items);}
    return map;
  },[records,byNumber]);
- const feaRoots=useMemo(()=>{
-   const roots=new Set<number>();
-   const localKeys=new Map<string,Set<number>>();
-   const feaKeys=new Map<string,number>();
-   for(const r of records){
-     const root=mainProfile(byNumber,r.number);
-     if(!root)continue;
-     const raw=reference.get(r.source_key);
-     const key=matchKey(r,r.kind);
-     if(r.source_key.startsWith('fea:')&&info.has(r.source_key)){
-       const rawKey=raw ? matchKey(raw,r.kind):null;
-       if(rawKey && rawKey===matchKey(root,r.kind))roots.add(root.number);
-       else if(!root.edited && !r.edited && root.number===r.number) roots.add(root.number);
-       if(rawKey)feaKeys.set(rawKey,(feaKeys.get(rawKey)??0)+1);
-     }else if(key){
-       const numbers=localKeys.get(key)??new Set<number>();numbers.add(root.number);localKeys.set(key,numbers);
-     }
-   }
-   for(const [k,numbers] of localKeys)if(numbers.size===1&&feaKeys.get(k)===1)for(const n of numbers)roots.add(n);
-   return roots;
- },[records,info,reference,byNumber]);
+ const feaRoots=useMemo(()=>feaVerifiedRosterRoots(records,reference,byNumber),[records,reference,byNumber]);
  const directory=useMemo(()=>{
    const clubs=[...labels.clubRows.map(c=>c.name),...records.map(r=>r.club),
       ...[...reference.values()].map(r=>r.club),...[...horseFacts.values()].map(f=>f.club)];

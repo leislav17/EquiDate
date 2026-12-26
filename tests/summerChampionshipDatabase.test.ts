@@ -1,0 +1,28 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+test('official stage points are isolated from marks and private before publication',async()=>{
+ const db=new PGlite();
+ await db.exec(`create role anon; create role authenticated; create schema equidate_private;
+ create table public.events(id uuid primary key,status text);
+ create table public.competition_classes(id uuid primary key,event_id uuid references events(id));
+ grant select on events,competition_classes to anon,authenticated;
+ create function public.equidate_is_admin() returns boolean language sql stable as 'select false';`);
+ await db.exec(readFileSync('supabase/migrations/20261225145000_summer_championship_points.sql','utf8'));
+ const e='00000000-0000-0000-0000-000000000001',c='00000000-0000-0000-0000-000000000002';
+ await db.query("insert into events values($1,'published')",[e]);await db.query('insert into competition_classes values($1,$2)',[c,e]);
+ const rows=[{rider:'A',horse:'B',category:'Primera',rank:1,points:150}];
+ await db.query("insert into championship_stage_points(class_id,entries,source_name) values($1,$2::jsonb,'Club')",[c,JSON.stringify(rows)]);
+ await db.exec('set role anon');assert.equal((await db.query('select * from championship_stage_points')).rows.length,0);await db.exec('reset role');
+ await db.exec("update championship_stage_points set published=true");
+ await db.exec('set role anon');assert.equal((await db.query('select * from championship_stage_points')).rows.length,1);
+ await assert.rejects(db.exec("update championship_stage_points set entries='[]'"));await db.exec('reset role');
+ await assert.rejects(db.query('update championship_stage_points set entries=$1::jsonb',[JSON.stringify([...rows,...rows])]));
+ await assert.rejects(db.query('update championship_stage_points set entries=$1::jsonb',[JSON.stringify([{...rows[0],points:-1}])]));
+ await db.exec(readFileSync('supabase/migrations/20261225152500_championship_multiplier_quarter.sql','utf8'));
+ await db.query('insert into championship_point_rules(event_id,final_multiplier) values($1,1.25)',[e]);
+ assert.equal((await db.query<{final_multiplier:string}>('select final_multiplier from championship_point_rules')).rows[0].final_multiplier,'1.25');
+ await assert.rejects(db.exec('update championship_point_rules set final_multiplier=1.3'));
+ await db.close();
+});

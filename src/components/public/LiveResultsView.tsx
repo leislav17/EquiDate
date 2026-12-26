@@ -1,3 +1,4 @@
+import { SummerChampionshipView } from './SummerChampionshipView';
 import { PUBLIC_REFRESH_EVENT } from '../../utils/publicRefresh';
 import { LiveMetricHeading, LiveStageHeading } from '../LiveMetricHeading';
 import { ClubCategoryLine, CompactLabel, useCompetitionLabels } from '../CompetitionLabels';
@@ -235,7 +236,7 @@ function ChampionshipStandings({ rows, activeKeys, round=1, sponsors, startListK
   </section>;
 }
 
-export const LiveResultsView: React.FC<{classId:string;championshipOnly?:boolean;embedded?:boolean;operatorPreview?:boolean;onBack?:()=>void;hideBack?:boolean;onOpenClassView?:OpenClassView}> = ({classId,championshipOnly=false,embedded=false,operatorPreview=false,onBack,hideBack=false,onOpenClassView}) => {
+const LegacyLiveResultsView: React.FC<{classId:string;championshipOnly?:boolean;embedded?:boolean;operatorPreview?:boolean;onBack?:()=>void;hideBack?:boolean;onOpenClassView?:OpenClassView}> = ({classId,championshipOnly=false,embedded=false,operatorPreview=false,onBack,hideBack=false,onOpenClassView}) => {
   const {classes,events,documents,startHeads,startVersions,resultHeads,resultVersions,refreshData,setSelectedEventId}=useEquestrian();
   const entry=classes.find(c=>c.id===classId);
   const event = events.find(item => item.id === entry?.eventId);
@@ -425,4 +426,10 @@ export const LiveResultsView: React.FC<{classId:string;championshipOnly?:boolean
       {!embedded && <SponsorSection slot="listings_footer" eventId={entry?.eventId} hideGlobalSponsors={events.find(e=>e.id===entry?.eventId)?.hideGlobalSponsors} />}
     </div>
   </section>;
+};
+
+export const LiveResultsView: typeof LegacyLiveResultsView = props => {
+  const {classes}=useEquestrian();
+  const entry=classes.find(c=>c.id===props.classId);
+  return props.championshipOnly&&entry&&entry.id!==CHA_FINAL_CLASS ? <SummerChampionshipView {...props}/> : <LegacyLiveResultsView {...props}/>;
 };

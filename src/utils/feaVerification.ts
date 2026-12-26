@@ -2,6 +2,7 @@ import { registryClub } from './registryClubs.ts';
 import { competitionCategoryLabel } from './competitionCategories.ts';
 import { normalizeRider } from './riders.ts';
 import type { RegistryKind, RegistryListRow } from './registry.ts';
+import { mainProfile, type Profile, type Seed } from './numberedRegistry.ts';
 
 export type FeaEntry = { ordinal:number; name:string; discipline:string; club:string|null; category:string|null };
 export type UnifiedRegistryRow =
@@ -27,6 +28,41 @@ export function matchKey(row:MatchFields,kind:RegistryKind) {
   // A name alone isn't enough, especially for horses with the same name.
   return name && (club || category) ? JSON.stringify([name,club,category]) : null;
 }
+// The numbered registry preserves the FEA source record even when the
+// surviving profile is renamed or another profile is selected during a merge.
+// Check that provenance first; display fields are not an identity.
+export function feaVerifiedRosterRoots(records:Profile[], reference:ReadonlyMap<string,Seed>, byNumber=new Map(records.map(r=>[r.number,r]))) {
+  const roots=new Set<number>();
+  const localKeys=new Map<string,Set<number>>();
+  const feaKeys=new Map<string,number>();
+  const typedKey=(row:MatchFields,kind:RegistryKind)=>{
+    const key=matchKey(row,kind);
+    return key ? kind+':'+key : null;
+  };
+  for(const r of records){
+    const root=mainProfile(byNumber,r.number);
+    if(!root || root.kind!==r.kind)continue;
+    const raw=reference.get(r.source_key);
+    if(r.source_key.startsWith('fea:') && raw?.kind===r.kind){
+      // A source in the current FEA snapshot belongs to this root, independent
+      // of its edited name, club or category, including through merge chains.
+      roots.add(root.number);
+      const rawKey=typedKey(raw,r.kind);
+      if(rawKey)feaKeys.set(rawKey,(feaKeys.get(rawKey)??0)+1);
+    }else{
+      // Preserve the conservative exact-match indicator for not-yet-merged
+      // local profiles. It is not a substitute for explicit provenance.
+      const key=typedKey(r,r.kind);
+      if(key){
+        const numbers=localKeys.get(key)??new Set<number>();
+        numbers.add(root.number);localKeys.set(key,numbers);
+      }
+    }
+  }
+  for(const [key,numbers] of localKeys)if(numbers.size===1&&feaKeys.get(key)===1)for(const n of numbers)roots.add(n);
+  return roots;
+}
+
 function counts<T extends MatchFields>(rows:T[],kind:RegistryKind) {
   const map=new Map<string,T[]>();
   for(const row of rows) {
